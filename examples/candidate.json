@@ -1,0 +1,30 @@
+{
+  "v": 1,
+  "items": [
+    {
+      "kind": "event",
+      "intent": "change",
+      "title": "网络基础调课",
+      "evidence": "本周二上午第1、2节的网络基础调到本周四第5、6节，实训楼302",
+      "when": "本周四第5、6节",
+      "due": null,
+      "minutes": null,
+      "target": "本周二上午第1、2节的网络基础",
+      "place": "实训楼302",
+      "issues": []
+    },
+    {
+      "kind": "action",
+      "intent": "add",
+      "title": "交实验报告",
+      "evidence": "实验报告本周五17点前交",
+      "when": null,
+      "due": "本周五17点前",
+      "minutes": null,
+      "target": null,
+      "place": null,
+      "issues": []
+    }
+  ],
+  "question": null
+}
