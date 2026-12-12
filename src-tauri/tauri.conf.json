@@ -1,0 +1,26 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "DeskPlan",
+  "version": "0.1.0",
+  "identifier": "local.deskplan.desktop",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      { "label": "main", "title": "DeskPlan", "width": 680, "height": 420, "minWidth": 460, "minHeight": 320, "center": true },
+      { "label": "quick", "title": "DeskPlan 快记", "width": 400, "height": 235, "visible": false, "decorations": false, "resizable": false, "alwaysOnTop": true, "skipTaskbar": true }
+    ],
+    "security": {
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-src 'none'",
+      "devCsp": "default-src 'self'; connect-src ipc: http://ipc.localhost ws://localhost:1420; style-src 'self' 'unsafe-inline'; img-src 'self' data:",
+      "capabilities": [
+        { "identifier": "quick-events", "windows": ["quick"], "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"] }
+      ]
+    }
+  },
+  "bundle": { "active": false, "icon": ["icons/icon.ico", "icons/icon.png"] }
+}
