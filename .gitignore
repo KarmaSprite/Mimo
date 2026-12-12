@@ -32,6 +32,7 @@ env/*
 *.mov
 node_modules/
 target/
+/src-tauri/gen/
 .vite/
 coverage/
 .DS_Store
