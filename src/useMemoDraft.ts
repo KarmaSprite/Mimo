@@ -2,11 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { textDocument } from './memoUi';
 import { saveMemo, type Memo, type Save } from './memos';
 
-type Draft = Pick<Save, 'title' | 'plain' | 'body' | 'images'> & { requestId: string | null };
+export type MemoDraft = Pick<Save, 'title' | 'plain' | 'body' | 'images'> & { requestId: string | null };
 type Status = 'saved' | 'editing' | 'saving' | 'failed';
 
 export function useMemoDraft(initial: Memo, onSaved: (memo: Memo) => void) {
-  const [draft, setDraft] = useState<Draft>(() => ({
+  const [draft, setDraft] = useState<MemoDraft>(() => ({
     title: initial.title, plain: initial.plain, body: initial.body ?? textDocument(initial.plain), images: [], requestId: null,
   }));
   const [status, setStatus] = useState<Status>('saved');
@@ -19,7 +19,7 @@ export function useMemoDraft(initial: Memo, onSaved: (memo: Memo) => void) {
   useEffect(() => { onPersisted.current = onSaved; }, [onSaved]);
   useEffect(() => () => clearTimeout(timer.current), []);
 
-  const replace = useCallback((value: Draft) => {
+  const replace = useCallback((value: MemoDraft) => {
     current.current = value;
     setDraft(value);
   }, []);
@@ -72,6 +72,7 @@ export function useMemoDraft(initial: Memo, onSaved: (memo: Memo) => void) {
   return {
     draft, status, error, flush, update,
     hasChanges: () => current.current.requestId !== null,
+    snapshot: () => current.current.requestId ? current.current : null,
     currentMemo: () => saved.current,
     adopt: (memo: Memo) => {
       if (memo.rev >= saved.current.rev) saved.current = memo;

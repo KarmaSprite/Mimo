@@ -267,6 +267,47 @@ describe('主窗口', () => {
     expect(getMemo).not.toHaveBeenCalledWith(memo.id, true);
   });
 
+  it('跨窗遮挡时封存失败草稿，解除后可复制或放弃，保留新的已保存版本', async () => {
+    vi.mocked(listMemos).mockResolvedValue([memo]);
+    vi.mocked(saveMemo).mockRejectedValue('stale_revision');
+    await act(async () => root.render(<MainWindow desktop />));
+    await openFixture();
+
+    const draft = '冲突的合成草稿';
+    const title = () => container.querySelector<HTMLInputElement>('[aria-label="备忘标题"]');
+    const originalTitle = title();
+    if (!originalTitle) throw new Error('找不到备忘标题');
+    await act(async () => inputText(originalTitle, draft));
+    await act(async () => button('返回列表').click());
+    expect(saveMemo).toHaveBeenCalledTimes(1);
+    expect(button('复制草稿')).toBeDefined();
+
+    const redacted = maskPreview({ ...memo, rev: 2 });
+    const listener = vi.mocked(watchMemos).mock.calls[0]?.[0];
+    vi.mocked(listMemos).mockResolvedValue([redacted]);
+    vi.mocked(getMemo).mockResolvedValue(redacted);
+    await act(async () => listener({ id: memo.id, rev: 2, masked: true, source: 'quick' }));
+
+    expect(title()).toBeNull();
+    expect(container.innerHTML).not.toContain(draft);
+    expect(container.textContent).not.toContain('复制草稿');
+    expect(container.textContent).toContain('解除遮挡后可处理');
+
+    const latest = { ...memo, title: '其他窗口已保存的标题', rev: 3 };
+    vi.mocked(listMemos).mockResolvedValue([latest]);
+    vi.mocked(getMemo).mockResolvedValue(latest);
+    await act(async () => listener({ id: memo.id, rev: 3, masked: false, source: 'quick' }));
+    expect(title()?.value).toBe(latest.title);
+    expect(title()?.readOnly).toBe(true);
+
+    await act(async () => button('复制草稿').click());
+    expect(textarea().value).toBe(`${draft}\n${fixture}`);
+    await act(async () => button('放弃草稿').click());
+    expect(title()?.value).toBe(latest.title);
+    expect(title()?.readOnly).toBe(false);
+    expect(saveMemo).toHaveBeenCalledTimes(1);
+  });
+
   it('保存和重开保留正文加粗、清单与撤销结果，粘贴只接收文字', async () => {
     vi.mocked(listMemos).mockResolvedValue([memo]);
     vi.mocked(saveMemo).mockImplementation(async (snapshot) => {

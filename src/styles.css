@@ -503,8 +503,8 @@ kbd {
 
 .file-chip button {
   display: inline-grid;
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   margin: -3px -6px -3px 0;
   place-items: center;
   border: 0;
@@ -660,7 +660,7 @@ kbd {
 .article-content .tiptap [data-type="taskItem"] { display: flex; align-items: baseline; gap: 7px; }
 .article-content .tiptap [data-type="taskItem"] > div { flex: 1; }
 .article-content .tiptap [data-type="taskItem"] input { accent-color: var(--accent); }
-.article-content .tiptap [data-type="taskItem"] [data-task-list] { margin-inline-start: 8px; }
+.article-content .tiptap [data-type="taskItem"] [data-type="taskList"] { margin-inline-start: 8px; }
 
 .edit-footer {
   display: flex;

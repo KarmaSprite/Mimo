@@ -6,7 +6,7 @@ import type { MemoChange } from './MemoList';
 import { addImages, maskPreview, memoError } from './memoUi';
 import { changeMemo, getMemo, type Action, type Memo } from './memos';
 import { RichText } from './RichText';
-import { useMemoDraft } from './useMemoDraft';
+import { useMemoDraft, type MemoDraft } from './useMemoDraft';
 
 export interface MemoEditorHandle {
   flush(): Promise<boolean>;
@@ -17,6 +17,7 @@ export interface MemoEditorHandle {
 interface EditingHandle {
   flush(): Promise<boolean>;
   hasChanges(): boolean;
+  snapshot(): MemoDraft | null;
   currentMemo(): Memo;
   adopt(memo: Memo): void;
 }
@@ -123,7 +124,12 @@ function useHiddenPreview(id: string, enabled: boolean) {
   return { peek, peekError, reveal, revoke };
 }
 
-function HiddenContent({ peek, peekError, quick }: { peek: Memo | null; peekError: boolean; quick: boolean }) {
+function HiddenContent({ peek, peekError, quick, holdingDraft }: {
+  peek: Memo | null;
+  peekError: boolean;
+  quick: boolean;
+  holdingDraft: boolean;
+}) {
   return (
     <div className="hidden-content">
       <div className="hidden-heading">
@@ -136,6 +142,7 @@ function HiddenContent({ peek, peekError, quick }: { peek: Memo | null; peekErro
         {peekError ? '暂时无法查看。' : quick ? '仅悬停眼睛或按住空格时查看文字。' : '在悬浮快记中可以临时查看。'}
       </p>
       <p className="masked-description">只遮挡显示，本地文件仍为明文。</p>
+      {holdingDraft && <p className="masked-description">这条备忘有未保存的编辑，解除遮挡后可处理。</p>}
     </div>
   );
 }
@@ -166,12 +173,26 @@ export function MemoEditor({ id, quick = false, editorRef, onBack, onSaved, onAc
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [conceal, setConceal] = useState(false);
+  const [recovery, setRecovery] = useState<MemoDraft | null>(null);
+  const retained = useRef<MemoDraft | null>(null);
   const surface = useRef<EditingHandle>(null);
   const loadGeneration = useRef(0);
   const acting = useRef(false);
   const pointerOverEye = useRef(false);
   const memo = entry?.memo;
   const { peek, peekError, reveal, revoke } = useHiddenPreview(id, quick && memo?.masked === true && !busy);
+
+  const retainDraft = useCallback(() => {
+    const snapshot = surface.current?.snapshot();
+    if (!snapshot) return;
+    retained.current = snapshot;
+    setRecovery(snapshot);
+  }, []);
+
+  function discardRecovery() {
+    retained.current = null;
+    setRecovery(null);
+  }
 
   const reload = useCallback(async (discardDraft = false) => {
     const attempt = ++loadGeneration.current;
@@ -180,13 +201,14 @@ export function MemoEditor({ id, quick = false, editorRef, onBack, onSaved, onAc
     try {
       const memo = await getMemo(id);
       if (attempt !== loadGeneration.current || (!memo.masked && !discardDraft && surface.current?.hasChanges())) return;
+      if (memo.masked && !discardDraft) retainDraft();
       setEntry({ memo, key: attempt });
     } catch (error) {
       if (attempt !== loadGeneration.current || (!discardDraft && surface.current?.hasChanges())) return;
       setEntry(null);
       setLoadError(memoError(error));
     }
-  }, [id, revoke]);
+  }, [id, retainDraft, revoke]);
 
   useEffect(() => {
     void reload();
@@ -194,19 +216,20 @@ export function MemoEditor({ id, quick = false, editorRef, onBack, onSaved, onAc
   }, [reload]);
 
   useImperativeHandle(editorRef, () => ({
-    flush: () => acting.current ? Promise.resolve(false) : surface.current?.flush() ?? Promise.resolve(true),
+    flush: () => acting.current || retained.current ? Promise.resolve(false) : surface.current?.flush() ?? Promise.resolve(true),
     revoke,
     changed(change) {
       if (change.id !== id || change.source === (quick ? 'quick' : 'main')) return;
       if (change.masked) {
         revoke();
+        retainDraft();
         setEntry((previous) => previous && { ...previous, memo: maskPreview({ ...previous.memo, rev: change.rev }) });
         void reload();
       } else if (!surface.current?.hasChanges()) {
         void reload();
       }
     },
-  }), [id, quick, reload, revoke]);
+  }), [id, quick, reload, retainDraft, revoke]);
 
   function saved(memo: Memo) {
     setEntry((previous) => {
@@ -217,7 +240,7 @@ export function MemoEditor({ id, quick = false, editorRef, onBack, onSaved, onAc
   }
 
   async function act(action: Action) {
-    if (acting.current || !entry) return;
+    if (acting.current || !entry || (retained.current && action !== 'unmask')) return;
     acting.current = true;
     setActionError('');
     setBusy(true);
@@ -250,7 +273,7 @@ export function MemoEditor({ id, quick = false, editorRef, onBack, onSaved, onAc
   return (
     <section className="memo-editor" aria-label="编辑备忘">
       <header className="editor-header">
-        <button type="button" className="button subtle back-button" onClick={onBack} disabled={busy}><ArrowLeft size={17} />返回列表</button>
+        <button type="button" className="button subtle back-button" onClick={onBack} disabled={busy || Boolean(recovery)}><ArrowLeft size={17} />返回列表</button>
         <div className="editor-actions">
           {quick && memo && (
             <button type="button" className="icon-button privacy-eye"
@@ -279,7 +302,7 @@ export function MemoEditor({ id, quick = false, editorRef, onBack, onSaved, onAc
               {memo.masked ? <EyeOff size={19} /> : <Eye size={19} />}
             </button>
           )}
-          {memo && (
+          {memo && !recovery && (
             <details className="action-menu">
               <summary className="icon-button" aria-label="更多备忘操作" title="更多备忘操作"><Ellipsis size={19} /></summary>
               <div className="action-options" aria-label="备忘操作">
@@ -298,6 +321,9 @@ export function MemoEditor({ id, quick = false, editorRef, onBack, onSaved, onAc
       </header>
 
       {loadError && <p className="editor-alert error-text" role="alert">{loadError}</p>}
+      {loadError && recovery && <div className="confirm-panel">
+        <p>保留了这条备忘的未保存草稿。</p><button type="button" className="button subtle" onClick={discardRecovery}>放弃草稿</button>
+      </div>}
       {actionError && <p className="editor-alert error-text" role="alert">{actionError}</p>}
       {!memo && !loadError && <p className="editor-alert" role="status">正在读取备忘…</p>}
       {confirm && (
@@ -307,10 +333,18 @@ export function MemoEditor({ id, quick = false, editorRef, onBack, onSaved, onAc
           <button type="button" className="button danger" disabled={busy} onClick={() => void act('purge')}>彻底删除</button>
         </div>
       )}
-      {memo?.masked && <HiddenContent peek={peek} peekError={peekError} quick={quick} />}
+      {memo?.masked && <HiddenContent peek={peek} peekError={peekError} quick={quick} holdingDraft={Boolean(recovery)} />}
       {memo && !memo.masked && (
         <div className="editing-frame" hidden={conceal}>
-          <EditingSurface key={entry.key} memo={memo} busy={busy} onSaved={saved} onReload={() => void reload(true)} surfaceRef={surface} />
+          {recovery && (
+            <div className="confirm-panel" role="group" aria-label="未保存的草稿">
+              <p>这条备忘已有新版本。可以复制先前未保存的文字，或放弃这份草稿。</p>
+              {recovery.images.length > 0 && <p>草稿含 {recovery.images.length} 张待保存图片。</p>}
+              <CopyDraft text={[recovery.title, recovery.plain].filter(Boolean).join('\n')} />
+              <button type="button" className="button subtle" onClick={discardRecovery}>放弃草稿</button>
+            </div>
+          )}
+          <EditingSurface key={entry.key} memo={memo} busy={busy || Boolean(recovery)} onSaved={saved} onReload={() => void reload(true)} surfaceRef={surface} />
         </div>
       )}
     </section>
