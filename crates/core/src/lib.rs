@@ -1,6 +1,7 @@
 pub mod agenda;
 mod candidate;
 mod course;
+pub mod planner;
 mod time;
 
 use serde::{Deserialize, Serialize};
