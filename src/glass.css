@@ -1,0 +1,140 @@
+/* The OS blurs the desktop once, under the entire main window. Menus and
+   dialogs keep a solid surface so text behind them cannot show through. */
+@media (forced-colors: none) {
+  :root:has(.main-window) {
+    color-scheme: dark;
+    --canvas: #202a42;
+    --paper: #2a354f;
+    --sidebar: rgb(12 21 43 / 17%);
+    --field: rgb(214 226 255 / 6%);
+    --line: rgb(221 230 255 / 17%);
+    --ink: #f7f8ff;
+    --secondary: #c6cfe4;
+    --accent: #c5d3ff;
+    --accent-hover: #dbe4ff;
+    --on-accent: #172340;
+    --hover: rgb(225 234 255 / 10%);
+    --selected: rgb(192 209 255 / 15%);
+    --selected-line: rgb(218 229 255 / 25%);
+    --danger: #ffb6a7;
+    --danger-fill: #543542;
+    --brand-mark: white;
+    --shadow: inset 0 1px rgb(255 255 255 / 4%), 0 3px 10px rgb(6 13 32 / 9%);
+    --menu-shadow: 0 12px 38px rgb(5 10 25 / 38%);
+    scrollbar-color: rgb(199 213 250 / 35%) transparent;
+    scrollbar-width: thin;
+  }
+
+  :root.acrylic { background: transparent; }
+
+  .main-window {
+    background:
+      radial-gradient(ellipse at 8% -20%, rgb(114 150 217 / 16%), transparent 62%),
+      radial-gradient(ellipse at 80% 110%, rgb(179 128 145 / 7%), transparent 60%),
+      linear-gradient(158deg, rgb(21 35 64 / 82%), rgb(24 32 53 / 86%));
+    box-shadow: inset 0 1px rgb(238 244 255 / 18%);
+  }
+
+  .main-header {
+    background: rgb(13 25 51 / 16%);
+    border-color: var(--selected-line);
+  }
+
+  .main-header .brand { letter-spacing: .01em; }
+  .main-header .tray-button { border-color: transparent; }
+  .main-header .page-nav,
+  .main-window .scope-nav {
+    background: rgb(7 15 33 / 16%);
+    border-color: rgb(218 229 255 / 10%);
+  }
+
+  .main-window .scope-button[aria-current="page"] {
+    border-color: var(--line);
+    background: var(--selected);
+    color: var(--ink);
+    box-shadow: var(--shadow);
+  }
+
+  .main-window .button.primary {
+    border-color: rgb(255 255 255 / 38%);
+    box-shadow: inset 0 1px rgb(255 255 255 / 26%), 0 2px 6px rgb(9 18 42 / 16%);
+  }
+
+  .main-window :is(.schedule-date-controls input, .search-field, .rich-editor, .composer-surface,
+      .settings-option:not(:has(input:checked)), .schedule-header-actions .button.subtle) {
+    background-color: var(--field);
+  }
+
+  .main-window .schedule-header-actions .button.subtle:enabled:hover { background-color: var(--hover); }
+  .main-window ::selection { background: #536893; }
+
+  .schedule-header h1 { letter-spacing: .01em; }
+  .schedule-section h2 { color: var(--accent); font-size: 16px; }
+  .schedule-item-heading h3 { font-size: 15px; }
+  .schedule-time { font-size: 13px; color: var(--ink); font-weight: 550; }
+  .schedule-item-meta, .schedule-memo-reason { font-size: 13px; }
+  .schedule-timeline::before, .schedule-timeline .schedule-timed-row::before { content: none; }
+  .schedule-now { color: #ff9183; font-size: 13px; }
+  .schedule-now::before, .schedule-now span::after { background: currentColor; }
+  .schedule-now span::after { height: 2px; border-radius: 2px; }
+
+  .schedule-up-next {
+    border-color: transparent;
+    background: transparent;
+    color: var(--ink);
+    padding-inline: 0;
+  }
+  .schedule-up-next strong { color: #ffca88; }
+  .schedule-up-next time, .schedule-up-next-place { color: var(--secondary); }
+  .schedule-event {
+    --stripe: var(--upcoming-stripe, #90ddc2);
+    position: relative;
+    padding-inline-start: 24px;
+    background: transparent;
+    border-color: transparent;
+    border-radius: 11px;
+  }
+  .schedule-event::before {
+    content: "";
+    position: absolute;
+    inset: 9px auto 9px 7px;
+    width: 5px;
+    background: var(--stripe);
+    border-radius: 4px;
+  }
+  .schedule-deadlines .schedule-event { --stripe: #adc0ff; }
+  .schedule-timed-row:has(.is-past) .schedule-time,
+  .schedule-event.is-past { color: #b1bdd6; }
+  .schedule-event.is-past { --stripe: #899bcd; background: transparent; border-color: transparent; }
+  .schedule-now + .schedule-timed-row { --upcoming-stripe: #ffc47f; }
+  .schedule-now + .schedule-timed-row .schedule-event {
+    background: rgb(223 231 255 / 12%);
+  }
+  .schedule-event.is-conflict {
+    --stripe: var(--danger);
+    border-color: rgb(255 182 167 / 38%);
+    box-shadow: none;
+  }
+  .schedule-memo {
+    background: var(--field);
+    border-color: transparent;
+    border-radius: 11px;
+  }
+  .schedule-empty { border: 1px solid var(--line); background: rgb(211 225 255 / 3%); }
+  .schedule-dialog::backdrop { background: rgb(8 14 29 / 45%); backdrop-filter: blur(8px); }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root.acrylic { background: var(--canvas); }
+  .schedule-dialog::backdrop { backdrop-filter: none; }
+}
+
+/* Keep the action row visible at the supported minimum window height. */
+@media (max-height: 475px) {
+  .schedule-dialog { padding-block: 10px; }
+  .schedule-dialog-heading { margin-block-end: 4px; }
+  .schedule-form fieldset, .schedule-form-times { row-gap: 5px; }
+  .schedule-form input { margin-top: 1px; min-height: 30px; padding-block: 3px; }
+  .schedule-field-hint { margin-top: -3px; }
+  .schedule-dialog-actions { margin-top: 5px; }
+}

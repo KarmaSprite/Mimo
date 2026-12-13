@@ -1,0 +1,49 @@
+:is(.main-window, .quick-window) :is(button, summary) {
+  cursor: default;
+  user-select: none;
+  touch-action: manipulation;
+  transition: background-color 140ms ease, border-color 140ms ease, box-shadow 120ms ease-out;
+}
+
+:is(.main-window, .quick-window) :is(button:enabled, summary):active {
+  box-shadow: inset 0 2px 4px rgb(0 0 0 / 32%), inset 0 -1px 0 rgb(255 255 255 / 12%);
+  transition-duration: 0ms, 0ms, 40ms;
+}
+
+:is(.main-window, .quick-window) button:disabled { opacity: 0.54; }
+
+:is(.main-window, .quick-window) :is(.settings-option, .schedule-action-check):has(input),
+:is(.main-window, .quick-window) input:is([type="checkbox"], [type="radio"]) {
+  cursor: default;
+}
+
+:is(.main-window, .quick-window) :is(button, summary, input[type="checkbox"], input[type="radio"]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+  :is(.main-window, .quick-window) :is(button:enabled, summary) {
+    -webkit-tap-highlight-color: color-mix(in srgb, var(--accent) 30%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.main-window, .quick-window) :is(button, summary),
+  :is(.main-window, .quick-window) :is(button:enabled, summary):active {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  :is(.main-window, .quick-window) button:disabled { color: GrayText; opacity: 1; }
+
+  :is(.main-window, .quick-window) :is(button:enabled, summary):active {
+    outline: 2px dashed Highlight;
+    outline-offset: -2px;
+  }
+
+  :is(.main-window, .quick-window) :is(button:enabled, summary):active:focus-visible {
+    outline-offset: 2px;
+  }
+}
