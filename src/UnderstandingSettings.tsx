@@ -1,3 +1,4 @@
+import { ResidentSettings } from './ResidentSettings';
 import { ArrowLeft, ShieldCheck } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { readPolicy, writePolicy, type Policy, type PolicyInfo } from './understanding';
@@ -68,7 +69,9 @@ export function UnderstandingSettings({ onBack, onChanged }: { onBack: () => voi
   return (
     <section className="understanding-settings" aria-labelledby="settings-title">
       <button type="button" className="button subtle back-button" disabled={busy} onClick={onBack}><ArrowLeft size={17} />返回备忘</button>
-      <h1 id="settings-title">智能理解设置</h1>
+      <h1 id="settings-title">设置</h1>
+      <ResidentSettings />
+      <h2>智能理解设置</h2>
       {error && <p className="error-text" role="status">{error}</p>}
       {!policy && !error && <p role="status">正在读取设置…</p>}
       {!policy && error && <button type="button" className="button subtle" onClick={() => retry((value) => value + 1)}>重新读取</button>}

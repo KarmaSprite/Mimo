@@ -134,7 +134,7 @@ export function ScheduleForm({ day, item, busy, hidden = false, onPreview, onClo
         <label>地点 <small>选填</small><input value={place} maxLength={200} onChange={(event) => setPlace(event.target.value)} /></label>
         <label>提前提醒（分钟） <small>选填</small><input type="number" min={0} max={1440} step={1} value={reminder}
           onChange={(event) => setReminder(event.target.value)} aria-describedby="schedule-reminder-hint" /></label>
-        <p id="schedule-reminder-hint" className="schedule-field-hint">当前仅保存提醒设置。</p>
+        <p id="schedule-reminder-hint" className="schedule-field-hint">托盘运行时提醒，退出期间错过的提醒可在重启后查看。</p>
       </fieldset>
       {error && <p className="error-text" role="alert">{error}</p>}
       <div className="schedule-dialog-actions">

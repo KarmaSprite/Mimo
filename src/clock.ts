@@ -1,0 +1,134 @@
+import { invoke, isTauri } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { listSchedule, type ScheduleItem } from './schedule';
+
+interface ClockState {
+  focus: {
+    running: boolean;
+    remainingMs: number;
+    elapsedMs: number;
+    taskId: string | null;
+    title: string | null;
+    finished: boolean;
+  } | null;
+  reminders: { id: string; title: string; dueMs: number; missed: boolean }[];
+}
+
+type ClockInput =
+  | { action: 'start'; minutes: number; taskId?: string }
+  | { action: 'extend'; minutes: number }
+  | { action: 'pause' | 'resume' | 'stop' }
+  | { action: 'dismiss' | 'snooze'; id: string; minutes?: number };
+
+export function clockDuration(ms: number) {
+  const seconds = Math.ceil(Math.max(0, ms) / 1000);
+  return String(Math.floor(seconds / 60)).padStart(2, '0') + ':' + String(seconds % 60).padStart(2, '0');
+}
+
+// Invalidate the old view synchronously on a change, including a source being masked.
+export function useDayItems(day: string, stamp: number) {
+  const [version, setVersion] = useState(0);
+  const [view, setView] = useState<{ key: string; items: ScheduleItem[] | null }>();
+  const key = [day, stamp, version].join('/');
+  const refresh = useCallback(() => setVersion((value) => value + 1), []);
+  useEffect(() => {
+    if (!day) return;
+    let active = true;
+    void listSchedule(day).then(
+      (result) => { if (active) setView({ key, items: result.items }); },
+      () => { if (active) setView({ key, items: null }); },
+    );
+    window.addEventListener('focus', refresh);
+    return () => {
+      active = false;
+      window.removeEventListener('focus', refresh);
+    };
+  }, [key, day, refresh]);
+  const current = view?.key === key ? view.items : undefined;
+  return { items: current ?? [], loading: current === undefined, failed: current === null, refresh };
+}
+
+export function useClock(stamp: number) {
+  const [snapshot, setSnapshot] = useState<{ value: ClockState; readAt: number }>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [now, setNow] = useState(Date.now);
+  const [visible, setVisible] = useState(() => !document.hidden);
+  const generation = useRef(0);
+  const sending = useRef(false);
+
+  const request = useCallback(async (input?: ClockInput) => {
+    if (input && sending.current) return;
+    const attempt = ++generation.current;
+    if (input) {
+      sending.current = true;
+      setBusy(true);
+    }
+    try {
+      const value = input
+        ? await invoke<ClockState>('clock_action', { input })
+        : await invoke<ClockState>('clock_read');
+      if (attempt !== generation.current) return;
+      const readAt = Date.now();
+      setSnapshot({ value, readAt });
+      setNow(readAt);
+      setError('');
+    } catch {
+      if (attempt === generation.current) {
+        setError(input ? '操作未完成，请刷新后重试。' : '暂时无法读取专注和提醒。');
+      }
+    } finally {
+      if (input) {
+        sending.current = false;
+        setBusy(false);
+      }
+    }
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!isTauri()) return;
+    setSnapshot(undefined);
+    void request();
+    return () => { generation.current += 1; };
+  }, [request, stamp]);
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    let disposed = false;
+    function sync() {
+      if (disposed) return;
+      setVisible(!document.hidden);
+      if (!document.hidden) void request();
+    }
+    const subscription = listen('clock-changed', sync);
+    void subscription.catch(() => undefined);
+    window.addEventListener('focus', sync);
+    document.addEventListener('visibilitychange', sync);
+    return () => {
+      disposed = true;
+      void subscription.then((stop) => stop()).catch(() => undefined);
+      window.removeEventListener('focus', sync);
+      document.removeEventListener('visibilitychange', sync);
+    };
+  }, [request]);
+
+  const focus = snapshot?.value.focus;
+  const deadline = focus?.running && !focus.finished ? snapshot!.readAt + focus.remainingMs : null;
+  useEffect(() => {
+    if (deadline === null || !visible) return;
+    // Only the visible countdown ticks. The native timer owns completion and elapsed time.
+    const tick = window.setInterval(() => {
+      const time = Date.now();
+      setNow(time);
+      if (time >= deadline) {
+        window.clearInterval(tick);
+        void request();
+      }
+    }, 1000);
+    return () => window.clearInterval(tick);
+  }, [deadline, visible, request]);
+  const remaining = deadline === null ? (focus?.remainingMs ?? 25 * 60_000) : deadline - now;
+  const elapsed = focus ? focus.elapsedMs + (deadline === null ? 0 : Math.max(0, Math.min(focus.remainingMs, focus.remainingMs - remaining))) : 0;
+  return { state: snapshot?.value, countdown: clockDuration(remaining), elapsed: clockDuration(elapsed), request, busy, error };
+}

@@ -7,6 +7,8 @@ import './navigation.css';
 import './glass.css';
 import './planner.css';
 import './controls.css';
+import './resident.css';
+import { connectResident } from './resident';
 
 const desktop = isTauri();
 const quick = desktop && getCurrentWindow().label === 'quick';
@@ -14,5 +16,8 @@ const container = document.getElementById('root');
 if (!container) throw new Error('找不到 mimo 界面容器。');
 
 if (quick) document.title = 'mimo 快记';
-else if (desktop) document.documentElement.classList.add('acrylic');
+if (desktop) {
+  document.documentElement.classList.add('acrylic');
+  connectResident();
+}
 createRoot(container).render(quick ? <QuickWindow /> : <MainWindow desktop={desktop} />);

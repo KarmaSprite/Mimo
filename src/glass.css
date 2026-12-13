@@ -1,7 +1,7 @@
 /* The OS blurs the desktop once, under the entire main window. Menus and
    dialogs keep a solid surface so text behind them cannot show through. */
 @media (forced-colors: none) {
-  :root:has(.main-window) {
+  :root:has(.main-window), :root[data-theme=dark] {
     color-scheme: dark;
     --canvas: #202a42;
     --paper: #2a354f;

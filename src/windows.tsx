@@ -1,7 +1,10 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { Archive, ArrowLeft, ArrowUpRight, ArchiveRestore, CalendarDays, FileText, Minus, Plus, Settings2, SquarePen, Trash2, X } from 'lucide-react';
+import { Archive, ArrowLeft, ArchiveRestore, CalendarDays, FileText, Minus, Plus, Settings2, SquarePen, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { MainClock } from './ClockControl';
+import { FloatingWindow, useFloatMode } from './FloatingWindow';
+import { useResident } from './resident';
 import { Composer, useComposer } from './Composer';
 import { listenForQuickInput, type Capture } from './desktop';
 import { useReview } from './Interpretation';
@@ -44,12 +47,12 @@ function useWindowAction() {
   const [error, setError] = useState('');
   const clearError = useCallback(() => setError(''), []);
 
-  const run = useCallback((command: keyof typeof actionFailures) => {
+  const run = useCallback((command: keyof typeof actionFailures, memoId?: string) => {
     if (inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
     setError('');
-    void invoke(command).catch(() => setError(actionFailures[command])).finally(() => {
+    void (memoId ? invoke(command, { memoId }) : invoke(command)).catch(() => setError(actionFailures[command])).finally(() => {
       inFlight.current = false;
       setBusy(false);
     });
@@ -89,7 +92,7 @@ function useWindowInterpretation(label: 'main' | 'quick') {
   }, [reset]);
 
   useEffect(() => {
-    if (label !== 'main' || !isTauri()) return;
+    if (!isTauri()) return;
     let disposed = false;
     const subscription = listen('schedule-changed', () => {
       if (!disposed) setRefreshStamp((stamp) => stamp + 1);
@@ -99,7 +102,7 @@ function useWindowInterpretation(label: 'main' | 'quick') {
       disposed = true;
       void subscription.then((stop) => stop()).catch(() => undefined);
     };
-  }, [label]);
+  }, []);
 
   return { interpretation, refreshStamp, changed, reset };
 }
@@ -108,6 +111,7 @@ export function MainWindow({ desktop, initialPage = 'schedule' }: {
   desktop: boolean;
   initialPage?: 'schedule' | 'list';
 }) {
+  const resident = useResident();
   const [scope, setScope] = useState<Scope>('active');
   const [query, setQuery] = useState('');
   const [page, setPage] = useState<Page>({ kind: desktop ? initialPage : 'list' });
@@ -133,7 +137,7 @@ export function MainWindow({ desktop, initialPage = 'schedule' }: {
   useExitGuard(editor, composer.draft.status);
 
   useEffect(() => {
-    if (!desktop) return;
+    if (!desktop || isTauri()) return;
     let active = true;
     void invoke<boolean>('hotkey_available').then((available) => {
       if (active) setHotkeyAvailable(available);
@@ -160,6 +164,27 @@ export function MainWindow({ desktop, initialPage = 'schedule' }: {
     })();
   }
 
+  const openMemoRequest = useRef<(id: string) => void>(() => {});
+  useLayoutEffect(() => {
+    openMemoRequest.current = (id) => {
+      setSettingsOpen(false);
+      navigate({ kind: 'memo', id }, 'active');
+    };
+  });
+
+  useEffect(() => {
+    if (!desktop || !isTauri()) return;
+    let disposed = false;
+    const listener = listen<string>('open-memo', ({ payload }) => {
+      if (!disposed) openMemoRequest.current(payload);
+    }, { target: 'main' });
+    void listener.catch(() => undefined);
+    return () => {
+      disposed = true;
+      void listener.then((stop) => stop()).catch(() => undefined);
+    };
+  }, [desktop]);
+
   function afterAction(action: Action) {
     collection.refresh();
     if (action === 'archive' || action === 'unarchive' || action === 'trash' || action === 'purge' || action === 'restore') {
@@ -167,6 +192,7 @@ export function MainWindow({ desktop, initialPage = 'schedule' }: {
     }
   }
 
+  const hotkey = isTauri() ? resident.hotkey : hotkeyAvailable;
   const selectedId = page.kind === 'memo' ? page.id : null;
   const panelOpen = page.kind !== 'list';
   const inSchedule = page.kind === 'schedule';
@@ -185,11 +211,13 @@ export function MainWindow({ desktop, initialPage = 'schedule' }: {
         </nav>}
         {desktop && (
           <div className="workspace-actions">
-            {hotkeyAvailable === false && <span className="hotkey-warning" role="status">快捷键未启用，可能已被占用。</span>}
-            <button type="button" className="button subtle quick-launch" disabled={busy} title="打开快记" onClick={() => run('open_quick')}>
-              <SquarePen size={16} />打开快记 {hotkeyAvailable === true && <kbd>Alt + Q</kbd>}
+            <MainClock stamp={refreshStamp} />
+            {resident.paused && <span className="hotkey-warning" role="status">免打扰期间已暂停快记</span>}
+            {hotkey === false && resident.shortcut && !resident.paused && <span className="hotkey-warning" role="status">快捷键未启用，可能已被占用。</span>}
+            <button type="button" className="button subtle quick-launch" disabled={busy || resident.paused} title={resident.paused ? '免打扰期间已暂停快记' : '打开快记'} onClick={() => run('open_quick')}>
+              <SquarePen size={16} />打开快记 {hotkey === true && resident.shortcut && !resident.paused && <kbd>{resident.shortcut.replace(/\s*\+\s*/g, ' + ')}</kbd>}
             </button>
-            <button type="button" className="icon-button" aria-label="智能理解设置" title="智能理解设置" onClick={() => {
+            <button type="button" className="icon-button" aria-label="设置" title="设置" onClick={() => {
               reset();
               if (inSchedule) setPage({ kind: 'schedule' });
               setSettingsOpen(true);
@@ -266,6 +294,12 @@ export function QuickWindow() {
   const { busy, error, clearError, run } = useWindowAction();
   const { interpretation, refreshStamp, changed, reset } = useWindowInterpretation('quick');
   const clearInterpretation = interpretation.clear;
+  const modeChanged = useCallback(() => {
+    editor.current?.revoke();
+    setPreviewActive(true);
+  }, []);
+  const view = useFloatMode(modeChanged);
+  const { setClockOpen } = view;
   const memoChanged = useCallback((change: MemoChange) => {
     changed(change);
     editor.current?.changed(change);
@@ -285,6 +319,7 @@ export function QuickWindow() {
     const attempt = ++navigation.current;
     const previous = editor.current;
     previous?.revoke();
+    setClockOpen(false);
     reset();
     setPreviewActive(capture !== null);
     clearError();
@@ -298,7 +333,7 @@ export function QuickWindow() {
       setSession(capture ? { kind: capture.kind, retained: !replaced } : null);
       if (capture) refresh();
     })();
-  }, [clearError, loadPreview, refresh, reset]);
+  }, [clearError, loadPreview, refresh, reset, setClockOpen]);
 
   useEffect(() => listenForQuickInput(
     displayComposer,
@@ -307,12 +342,12 @@ export function QuickWindow() {
   ), [displayComposer]);
 
   useLayoutEffect(() => {
-    if (session && !selectedId) input.current?.focus({ preventScroll: true });
-  }, [session, selectedId]);
+    if (view.mode === 'quick' && previewActive && !selectedId) input.current?.focus({ preventScroll: true });
+  }, [session, selectedId, view.mode, previewActive]);
 
   useEffect(() => {
     const handleEscape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented || event.repeat) return;
+      if (event.key !== 'Escape' || event.defaultPrevented || event.repeat || document.querySelector('dialog[open]')) return;
       if (event.isComposing || event.keyCode === 229) return;
       event.preventDefault();
       editor.current?.revoke();
@@ -326,9 +361,12 @@ export function QuickWindow() {
   const status = listenerError ? '快记暂时无法接收选区，可以手动输入。' : session?.retained
     ? '保留了上次待保存的草稿。' : session && quickStatus[session.kind];
 
-  function openSource(id: string) {
+  async function openSource(id: string) {
     if (id === selectedId) return;
-    navigation.current += 1;
+    const attempt = ++navigation.current;
+    editor.current?.revoke();
+    if (editor.current && !(await editor.current.flush())) return;
+    if (attempt !== navigation.current) return;
     interpretation.clear();
     setSelectedId(id);
   }
@@ -351,23 +389,16 @@ export function QuickWindow() {
     if (action === 'archive' || action === 'trash') setSelectedId(null);
   }
 
-  function nativeAction(action: 'open_main' | 'hide_window') {
+  async function nativeAction(action: 'open_main' | 'hide_window') {
     editor.current?.revoke();
     interpretation.clear();
-    run(action);
+    if (action === 'open_main' && editor.current && !(await editor.current.flush())) return;
+    run(action, action === 'open_main' && selectedId ? selectedId : undefined);
   }
 
   return (
-    <main className="quick-window">
-      <header className="quick-header">
-        <h1 className="brand"><Mark />mimo 快记</h1>
-        <div className="workspace-actions">
-          <button type="button" className="button subtle" disabled={busy} onClick={() => nativeAction('open_main')}>打开主窗 <ArrowUpRight size={15} /></button>
-          <button type="button" className="icon-button close-button" aria-label="收起快记" aria-keyshortcuts="Escape"
-            title="收起快记（Esc）" disabled={busy} onClick={() => nativeAction('hide_window')}><X size={19} /></button>
-        </div>
-      </header>
-      {error && <p className="quick-status error-text" role="alert">{error}</p>}
+    <FloatingWindow view={view} stamp={refreshStamp} busy={busy} error={error} selectedId={selectedId}
+      memos={collection.memos} onOpen={openSource} onMain={() => void nativeAction('open_main')} onHide={() => void nativeAction('hide_window')}>
       {selectedId ? (
         <MemoEditor key={selectedId} id={selectedId} quick editorRef={editor} onBack={returnToComposer} onSaved={collection.refresh}
           onAction={afterAction} interpretation={interpretation} onSource={openSource} />
@@ -375,18 +406,18 @@ export function QuickWindow() {
         <div className="quick-home">
           <section className="quick-compose" aria-labelledby="quick-title">
             <h2 id="quick-title" className="sr-only">快记内容</h2>
-            <p className="quick-status" role="status">{status || quickStatus.manual}</p>
-            <Composer controller={composer} inputRef={input} labelledBy="quick-title" previewActive={previewActive}
-              refreshStamp={refreshStamp} interpretation={interpretation} onSource={openSource} showPaste={session?.kind !== 'selected'} />
+            {view.mode === 'quick' && <p className="quick-status" role="status">{status || quickStatus.manual}</p>}
+            <Composer controller={composer} inputRef={input} labelledBy="quick-title" previewActive={view.mode === 'wide' || (previewActive && view.mode === 'quick')}
+              refreshStamp={refreshStamp} interpretation={interpretation} onSource={openSource} showPaste={view.mode === 'quick' && session?.kind !== 'selected'} />
           </section>
-          <section className="quick-recent" aria-labelledby="recent-title">
+          {view.mode === 'quick' && <section className="quick-recent" aria-labelledby="recent-title">
             <h2 id="recent-title">备忘</h2>
             <MemoList memos={collection.memos} selectedId={null} compact onSelect={openMemo}
               empty={collection.error ? <><p>暂时无法读取备忘。</p><button type="button" className="button subtle" onClick={collection.refresh}>重新读取</button></>
                 : collection.ready ? '还没有备忘。' : '正在读取备忘…'} />
-          </section>
+          </section>}
         </div>
       )}
-    </main>
+    </FloatingWindow>
   );
 }
