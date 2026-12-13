@@ -236,6 +236,18 @@ describe('快记窗口', () => {
     expect(container.textContent).toContain('已保存到本机');
   });
 
+  it('快记失焦拒绝操作时不误报遮挡成功', async () => {
+    vi.mocked(listMemos).mockResolvedValue([memo]);
+    vi.mocked(getMemo).mockResolvedValue(memo);
+    vi.mocked(changeMemo).mockRejectedValueOnce('quick_inactive');
+    await act(async () => root.render(<QuickWindow />));
+    await openFixture();
+    await act(async () => button('开启遮挡').click());
+    expect(button('开启遮挡')).toBeDefined();
+    expect(container.textContent).toContain('遮挡状态未更改');
+    expect(container.textContent).not.toContain('已开启遮挡');
+  });
+
   it('切换到遮挡时眼睛按钮保持原位，悬停后才读取，移出和失焦撤回预览', async () => {
     vi.spyOn(document, 'hasFocus').mockReturnValue(true);
     vi.mocked(listMemos).mockResolvedValue([memo]);

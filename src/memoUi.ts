@@ -28,6 +28,7 @@ export function memoError(error: unknown) {
     case 'storage_unavailable': return '本地存储暂时无法使用。';
     case 'invalid_image': return '图片无法读取，请检查文件格式和大小。';
     case 'invalid_input': return '输入超出保存限制。';
+    case 'quick_inactive': return '遮挡状态未更改。请先点一下快记窗口，再点击眼睛。';
     case 'masked': return '这条备忘已开启遮挡。';
     default: return '本地写入失败，请重试。';
   }

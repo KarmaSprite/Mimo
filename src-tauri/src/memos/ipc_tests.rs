@@ -169,7 +169,7 @@ fn two_webviews_share_camel_case_commands_and_enforce_privacy() {
     // Mock webviews are unfocused. A background window must never switch privacy off or on.
     assert_eq!(
         invoke(&quick, "memo_change", json!({"input":mask})).unwrap_err(),
-        "masked"
+        "quick_inactive"
     );
     app.state::<MemoDb>()
         .with(|store| store.change(mask))

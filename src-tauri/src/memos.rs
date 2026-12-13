@@ -161,7 +161,7 @@ pub(crate) async fn memo_change<R: tauri::Runtime>(
     input: Change,
 ) -> Result<Memo, String> {
     if matches!(input.action.as_str(), "mask" | "unmask") && !active_quick(&window) {
-        return Err("masked".into());
+        return Err("quick_inactive".into());
     }
     let memo = db.with(|store| store.change(input))?;
     db.analyst.invalidate(&memo.id);
