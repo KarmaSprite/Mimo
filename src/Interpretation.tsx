@@ -1,9 +1,10 @@
 import { CalendarDays, Check, RotateCcw, Sparkles, X } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
   analyze, confirmSuggestion, preview, undoSuggestion,
   type Analysis, type Entry, type Proposal, type Receipt, type Review,
 } from './understanding';
+import { readProfile } from './welcomeProfile';
 import type { MemoChange } from './MemoList';
 
 const calendar = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' });
@@ -263,12 +264,32 @@ function QueryResults({ review, onSource }: { review: Review; onSource: (id: str
   );
 }
 
+function subscribeProfile(refresh: () => void) {
+  window.addEventListener('storage', refresh);
+  window.addEventListener('mimo-profile', refresh);
+  return () => {
+    window.removeEventListener('storage', refresh);
+    window.removeEventListener('mimo-profile', refresh);
+  };
+}
+
+function Question({ text }: { text: string }) {
+  const mode = useSyncExternalStore(subscribeProfile, () => readProfile()?.questions ?? 'smart');
+  if (mode === 'quiet') return <details className="proposal-question"><summary>有一处待核对</summary>{text}</details>;
+  return <>
+    <p className="proposal-question">{text}</p>
+    {mode === 'detail' && <details className="proposal-meta">
+      <summary>如何补充信息</summary>对照原文确认通知日期、时间和地点。可以修改原文或参考日后再整理。
+    </details>}
+  </>;
+}
+
 export function PreviewPanel({ review, onSource }: { review: Review | null; onSource: (id: string) => void }) {
   if (!review || (!review.items.length && !review.results.length && !review.queryDay && !review.question)) return null;
   return (
     <section className="interpretation-panel" aria-label="本地预览">
       <header><Sparkles size={15} /><h3>本地预览</h3></header>
-      {review.question && <p className="proposal-question">{review.question}</p>}
+      {review.question && <Question text={review.question} />}
       <QueryResults review={review} onSource={onSource} />
       {review.items.length > 0 && <p className="proposal-meta">保存原文后可逐项确认。</p>}
       {review.items.map((item, index) => <article className="proposal-card" key={index}><ProposalDetails value={item.value} previous={item.previous} /></article>)}
@@ -297,7 +318,7 @@ export function ReviewPanel({ controller, onSource, previousMemo = false }: {
       {state.error && <p className="error-text" role="status">{state.error}</p>}
       {review && <>
         {review.notice && <p className="proposal-meta">{review.notice}</p>}
-        {review.question && <p className="proposal-question">{review.question}</p>}
+        {review.question && <Question text={review.question} />}
         <QueryResults review={review} onSource={onSource} />
         {review.items.map((item) => (
           <article className="proposal-card" key={item.token}>

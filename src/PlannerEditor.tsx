@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { readProfile, routines } from './welcomeProfile';
 import { dayLabel, localDay, localTime, shiftDay, stamp, timeRange } from './ScheduleEditor';
 import { planCandidates, type PlanDraft, type PlanInterval, type PlanPreview, type PlanTask, type ScheduleItem } from './schedule';
 
@@ -154,12 +155,16 @@ function intervalEnd(day: string, time: string) {
 function AdjustForm({ day, now, busy, hidden, onClose, onPreview }: FormControls & { day: string; now: number }) {
   const candidates = useCandidates(day);
   const [selected, setSelected] = useState<Record<string, TaskOptions>>({});
+  const [routine] = useState(() => routines[readProfile()?.routine ?? 'free']);
   const [start, setStart] = useState(() => {
-    if (day !== localDay(now)) return '00:00';
+    if (day !== localDay(now)) return routine.start;
     const nextMinute = Math.ceil(now / minuteMs) * minuteMs;
-    return localDay(nextMinute) === day ? localTime(nextMinute) : '';
+    if (localDay(nextMinute) !== day) return '';
+    const time = localTime(nextMinute);
+    if (routine.end !== '00:00' && time >= routine.end) return '';
+    return time > routine.start ? time : routine.start;
   });
-  const [end, setEnd] = useState('00:00');
+  const [end, setEnd] = useState(routine.end);
   const [buffer, setBuffer] = useState('');
   const [breaks, setBreaks] = useState<Record<number, { start: string; end: string }>>({});
   const [nextBreak, setNextBreak] = useState(1);

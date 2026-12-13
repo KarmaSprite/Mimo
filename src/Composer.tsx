@@ -3,6 +3,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { ArrowUp, ClipboardCopy, ClipboardPaste, FileImage, Plus, X } from 'lucide-react';
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { PreviewPanel, ReferenceDate, ReviewPanel, todayReference, useLocalPreview, validReference, type ReviewController } from './Interpretation';
+import { VoiceHelp, VoiceInput } from './VoiceInput';
 import { addImages, memoError, textDocument } from './memoUi';
 import { saveMemo, type Memo } from './memos';
 
@@ -207,6 +208,15 @@ export function Composer({ controller, inputRef, labelledBy, disabled = false, p
   const composing = useRef(false);
   const [composition, setComposition] = useState(false);
   const helpId = useId();
+  const voiceId = useId();
+  const [voiceHelp, setVoiceHelp] = useState(false);
+  function toggleVoiceHelp() {
+    setVoiceHelp(!voiceHelp);
+    inputRef.current?.focus();
+  }
+  useLayoutEffect(() => {
+    if (!previewActive || draft.status === 'saved') setVoiceHelp(false);
+  }, [previewActive, draft.status]);
   const busy = disabled || draft.status === 'saving';
   const local = useLocalPreview({ text: draft.text, reference: draft.reference, selected: draft.selected, revision: refreshStamp },
     previewActive && !busy && !composition);
@@ -270,7 +280,7 @@ export function Composer({ controller, inputRef, labelledBy, disabled = false, p
           onCompositionStart={() => { composing.current = true; setComposition(true); }}
           onCompositionEnd={() => { composing.current = false; setComposition(false); }}
           onKeyDown={(event) => {
-            if (event.key !== 'Enter' || event.shiftKey || event.repeat || event.defaultPrevented) return;
+            if (voiceHelp || event.key !== 'Enter' || event.shiftKey || event.repeat || event.defaultPrevented) return;
             if (composing.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
             event.preventDefault();
             if (!disabled) void send();
@@ -293,14 +303,16 @@ export function Composer({ controller, inputRef, labelledBy, disabled = false, p
           <FilePicker onFiles={acceptFiles} onError={setFileError} disabled={busy} />
           {showPaste && <button type="button" className="icon-button" aria-label="粘贴文字" title="粘贴文字"
             disabled={busy || composition} onClick={() => void pasteText()}><ClipboardPaste size={17} /></button>}
-          <p id={helpId}><kbd>Enter</kbd> 保存 <span aria-hidden="true">·</span> <kbd>Shift + Enter</kbd> 换行</p>
+          <p id={helpId}>{voiceHelp ? '核对后点击保存' : <><kbd>Enter</kbd> 保存 <span aria-hidden="true">·</span> <kbd>Shift + Enter</kbd> 换行</>}</p>
           {showOnlySave && <button type="button" className="button subtle" disabled={busy || composition} onClick={() => void send(true)}>仅保存</button>}
+          <VoiceInput active={voiceHelp} onToggle={toggleVoiceHelp} disabled={busy || composition} helpId={voiceId} />
           <button type="button" className="button primary save-button"
             disabled={busy || empty || composition || (showOnlySave && !draft.onlySave && !validReference(draft.reference))} onClick={() => void send()}>
             <ArrowUp size={16} />{draft.status === 'failed' ? '重试' : '保存'}
           </button>
         </div>
       </div>
+      {voiceHelp && <VoiceHelp id={voiceId} onClose={toggleVoiceHelp} />}
       <div className="composer-feedback" aria-live="polite">
         {(fileError || pasteError || draft.error) && <span className="error-text">{fileError || pasteError || draft.error}</span>}
         {draft.status === 'saving' && '正在保存…'}

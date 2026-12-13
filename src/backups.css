@@ -1,0 +1,21 @@
+.backup-settings {
+  margin-block: 24px;
+  overflow-wrap: anywhere;
+}
+.backup-settings p, .backup-item {
+  font-size: 14px;
+  line-height: 1.65;
+}
+.backup-settings p { margin: 8px 0; }
+.backup-actions, .backup-item {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding-block: 6px;
+}
+.backup-item {
+  justify-content: space-between;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+}
+.backup-settings .button { flex-shrink: 0; }

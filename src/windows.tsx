@@ -13,6 +13,8 @@ import { MemoList, SearchField, useMemoCollection, type MemoChange } from './Mem
 import type { Action, Memo, Scope } from './memos';
 import { ScheduleView } from './ScheduleView';
 import { UnderstandingSettings } from './UnderstandingSettings';
+import { Welcome } from './Welcome';
+import { readProfile } from './welcomeProfile';
 import { useExitGuard } from './useExitGuard';
 
 const quickStatus: Record<Capture['kind'], string> = {
@@ -107,14 +109,18 @@ function useWindowInterpretation(label: 'main' | 'quick') {
   return { interpretation, refreshStamp, changed, reset };
 }
 
-export function MainWindow({ desktop, initialPage = 'schedule' }: {
+export function MainWindow({ desktop, initialPage }: {
   desktop: boolean;
   initialPage?: 'schedule' | 'list';
 }) {
   const resident = useResident();
   const [scope, setScope] = useState<Scope>('active');
   const [query, setQuery] = useState('');
-  const [page, setPage] = useState<Page>({ kind: desktop ? initialPage : 'list' });
+  const [profile] = useState(readProfile);
+  const [page, setPage] = useState<Page>({ kind: desktop ? initialPage ?? profile?.home ?? 'schedule' : 'list' });
+  const [startup, setStartup] = useState<'checking' | 'welcome' | 'ready'>(
+    desktop && isTauri() && !profile && !initialPage ? 'checking' : 'ready');
+  const [startupWarning, setStartupWarning] = useState('');
   const [hotkeyAvailable, setHotkeyAvailable] = useState<boolean | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -147,9 +153,20 @@ export function MainWindow({ desktop, initialPage = 'schedule' }: {
     return () => { active = false; };
   }, [desktop]);
 
+  useEffect(() => {
+    if (startup !== 'checking') return;
+    let current = true;
+    void invoke<boolean>('first_run').then((fresh) => {
+      if (current) setStartup(fresh === true ? 'welcome' : 'ready');
+    }, () => {
+      if (current) setStartup('ready');
+    });
+    return () => { current = false; };
+  }, [startup]);
+
   useLayoutEffect(() => {
-    if (page.kind === 'compose') input.current?.focus({ preventScroll: true });
-  }, [page]);
+    if (page.kind === 'compose' && startup === 'ready') input.current?.focus({ preventScroll: true });
+  }, [page, startup]);
 
   function navigate(next: Page, nextScope = scope) {
     if (next.kind === 'memo' && page.kind === 'memo' && next.id === page.id) return;
@@ -167,6 +184,7 @@ export function MainWindow({ desktop, initialPage = 'schedule' }: {
   const openMemoRequest = useRef<(id: string) => void>(() => {});
   useLayoutEffect(() => {
     openMemoRequest.current = (id) => {
+      setStartup('ready');
       setSettingsOpen(false);
       navigate({ kind: 'memo', id }, 'active');
     };
@@ -191,6 +209,13 @@ export function MainWindow({ desktop, initialPage = 'schedule' }: {
       setPage({ kind: 'list' });
     }
   }
+
+  if (startup === 'checking') return <main className="main-window"><p role="status" className="welcome-loading">正在打开 mimo…</p></main>;
+  if (startup === 'welcome') return <Welcome onFinish={(home, warning) => {
+    setPage({ kind: home });
+    setStartupWarning(warning);
+    setStartup('ready');
+  }} />;
 
   const hotkey = isTauri() ? resident.hotkey : hotkeyAvailable;
   const selectedId = page.kind === 'memo' ? page.id : null;
@@ -226,6 +251,8 @@ export function MainWindow({ desktop, initialPage = 'schedule' }: {
           </div>
         )}
       </header>
+      {startupWarning && <p className="workspace-error" role="status">{startupWarning}
+        <button type="button" className="button subtle" onClick={() => setStartupWarning('')}>知道了</button></p>}
       {error && <p className="workspace-error error-text" role="alert">{error}</p>}
 
       {settingsOpen && <UnderstandingSettings onBack={() => setSettingsOpen(false)} onChanged={reset} />}
