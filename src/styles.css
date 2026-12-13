@@ -16,7 +16,7 @@
   --selected-line: #bacdbb;
   --danger: #9b3c32;
   --danger-fill: #faede6;
-  --mark-highlight: #f5f8ee;
+  --brand-mark: #162237;
   --shadow: 0 1px 2px #283b2310, 0 6px 18px #283b2307;
   --menu-shadow: 0 8px 28px #253d2730;
   background: var(--canvas);
@@ -41,7 +41,7 @@
     --selected-line: #52698b;
     --danger: #ffad9f;
     --danger-fill: #3b2b35;
-    --mark-highlight: #36455b;
+    --brand-mark: #fff;
     --shadow: 0 1px 3px #0003;
     --menu-shadow: 0 8px 28px #0006;
   }
@@ -98,8 +98,7 @@ svg { flex-shrink: 0; }
   background: var(--paper);
 }
 
-.brand,
-.quick-header h1 {
+.brand {
   display: flex;
   min-width: 0;
   align-items: center;
@@ -110,30 +109,13 @@ svg { flex-shrink: 0; }
   white-space: nowrap;
 }
 
-.note-mark {
-  position: relative;
-  display: inline-block;
-  width: 24px;
-  height: 25px;
+.brand-mark {
+  width: 36px;
+  aspect-ratio: 64 / 30;
   flex: none;
-  border: 1px solid var(--accent);
-  border-radius: 6px 9px 6px 6px;
-  background: linear-gradient(135deg, var(--mark-highlight), var(--selected));
-  color: var(--accent);
+  background: var(--brand-mark);
+  mask: url("../src-tauri/icons/mark.svg") center / contain no-repeat;
 }
-
-.note-mark::before,
-.note-mark::after {
-  position: absolute;
-  left: 5px;
-  height: 1.5px;
-  border-radius: 1px;
-  background: currentColor;
-  content: "";
-}
-
-.note-mark::before { top: 8px; width: 11px; }
-.note-mark::after { top: 13px; width: 8px; }
 
 .workspace-actions,
 .editor-actions {
@@ -1397,9 +1379,7 @@ kbd {
   background: var(--sidebar);
 }
 
-.quick-header .note-mark { width: 21px; height: 22px; }
-.quick-header .note-mark::before { top: 7px; width: 9px; }
-.quick-header .note-mark::after { top: 12px; width: 6px; }
+.quick-header .brand-mark { width: 30px; }
 .quick-header .workspace-actions { gap: 3px; }
 .close-button { margin-inline-end: -2px; }
 
@@ -1562,7 +1542,8 @@ kbd {
 }
 
 @media (forced-colors: active) {
-  :root { --accent: Highlight; --danger: CanvasText; }
+  :root { --accent: Highlight; --danger: CanvasText; --brand-mark: CanvasText; }
+  .brand-mark { forced-color-adjust: none; }
   .button, .icon-button, .scope-button, .file-chip { border-color: ButtonText; }
   .scope-button[aria-current], .memo-row[aria-current], .settings-option:has(input:checked) { outline: 2px solid Highlight; outline-offset: -2px; }
   .masked-bars span { border: 2px solid CanvasText; }

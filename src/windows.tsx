@@ -56,7 +56,7 @@ function useWindowAction() {
 }
 
 function Mark() {
-  return <span className="note-mark" aria-hidden="true" />;
+  return <span className="brand-mark" aria-hidden="true" />;
 }
 
 function useWindowInterpretation(label: 'main' | 'quick') {
@@ -172,7 +172,7 @@ export function MainWindow({ desktop, initialPage = 'schedule' }: {
   return (
     <main className="main-window">
       <header className="main-header">
-        <div className="brand"><Mark />DeskPlan</div>
+        <div className="brand"><Mark />mimo</div>
         {desktop && !settingsOpen && <nav className="page-nav" aria-label="主导航">
           <button type="button" className="scope-button" aria-current={inSchedule ? 'page' : undefined}
             onClick={() => navigate({ kind: 'schedule' })}><CalendarDays size={16} />日程</button>
@@ -355,7 +355,7 @@ export function QuickWindow() {
   return (
     <main className="quick-window">
       <header className="quick-header">
-        <h1><Mark />快记</h1>
+        <h1 className="brand"><Mark />mimo 快记</h1>
         <div className="workspace-actions">
           <button type="button" className="button subtle" disabled={busy} onClick={() => nativeAction('open_main')}>打开主窗 <ArrowUpRight size={15} /></button>
           <button type="button" className="icon-button close-button" aria-label="收起快记" aria-keyshortcuts="Escape"

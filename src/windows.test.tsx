@@ -98,6 +98,8 @@ describe('主窗日程和备忘导航', () => {
       return false as never;
     });
     await act(async () => root.render(<MainWindow desktop />));
+    expect(container.querySelector('.main-header .brand')?.textContent).toBe('mimo');
+    expect(container.querySelector('.main-header .brand-mark')?.getAttribute('aria-hidden')).toBe('true');
     expect(container.querySelector('.main-workspace')).toBeNull();
     await act(async () => button('打开原文').click());
     expect(vi.mocked(getMemo).mock.calls.at(-1)?.[0]).toBe(memo.id);
@@ -120,6 +122,8 @@ describe('快记窗口', () => {
 
     await act(async () => root.render(<QuickWindow />));
 
+    expect(container.querySelector('.quick-header h1')?.textContent).toBe('mimo 快记');
+    expect(container.querySelector('.quick-header .brand-mark')?.getAttribute('aria-hidden')).toBe('true');
     expect(invoke).toHaveBeenCalledExactlyOnceWith('quick_ready');
     expect(vi.mocked(listen).mock.calls.map(([name, , options]) => [name, options])).toEqual([
       ['capture', { target: 'quick' }],

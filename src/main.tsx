@@ -8,7 +8,7 @@ import './navigation.css';
 const desktop = isTauri();
 const quick = desktop && getCurrentWindow().label === 'quick';
 const container = document.getElementById('root');
-if (!container) throw new Error('找不到 DeskPlan 界面容器。');
+if (!container) throw new Error('找不到 mimo 界面容器。');
 
-if (quick) document.title = 'DeskPlan 快记';
+if (quick) document.title = 'mimo 快记';
 createRoot(container).render(quick ? <QuickWindow /> : <MainWindow desktop={desktop} />);

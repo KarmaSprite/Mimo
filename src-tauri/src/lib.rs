@@ -178,7 +178,7 @@ fn install_tray(app: &AppHandle) -> tauri::Result<()> {
     let menu = Menu::with_items(app, &[&quick, &main, &exit])?;
     TrayIconBuilder::new()
         .icon(app.default_window_icon().expect("bundled icon").clone())
-        .tooltip("DeskPlan · 快记")
+        .tooltip("mimo · 快记")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
@@ -284,7 +284,7 @@ pub fn run() {
             schedule::schedule_reorder
         ])
         .run(tauri::generate_context!())
-        .expect("启动 DeskPlan 失败");
+        .expect("启动 mimo 失败");
 }
 
 pub fn taskbar_probe() -> String {

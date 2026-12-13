@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "DeskPlan",
+  "productName": "mimo",
   "version": "0.1.0",
   "identifier": "local.deskplan.desktop",
   "build": {
@@ -11,8 +11,8 @@
   },
   "app": {
     "windows": [
-      { "label": "main", "title": "DeskPlan", "width": 1000, "height": 680, "minWidth": 480, "minHeight": 420, "center": true, "dragDropEnabled": false },
-      { "label": "quick", "title": "DeskPlan 快记", "width": 440, "height": 470, "visible": false, "decorations": false, "resizable": false, "alwaysOnTop": true, "skipTaskbar": true, "dragDropEnabled": false }
+      { "label": "main", "title": "mimo", "width": 1000, "height": 680, "minWidth": 480, "minHeight": 420, "center": true, "dragDropEnabled": false },
+      { "label": "quick", "title": "mimo 快记", "width": 440, "height": 470, "visible": false, "decorations": false, "resizable": false, "alwaysOnTop": true, "skipTaskbar": true, "dragDropEnabled": false }
     ],
     "security": {
       "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-src 'none'",
@@ -22,5 +22,5 @@
       ]
     }
   },
-  "bundle": { "active": false, "icon": ["icons/icon.ico", "icons/icon.png"] }
+  "bundle": { "active": false, "publisher": "mimo", "icon": ["icons/icon.ico", "icons/icon.png"] }
 }

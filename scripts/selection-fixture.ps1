@@ -5,7 +5,7 @@ Add-Type -AssemblyName System.Windows.Forms
 $sample = (Get-Content -LiteralPath "$PSScriptRoot/../examples/acceptance.json" -Encoding UTF8 -Raw |
     ConvertFrom-Json).cases | Where-Object id -EQ 'M05'
 $form = [Windows.Forms.Form]::new()
-$form.Text = 'DeskPlan · 合成通知选区测试（若未激活请点标题栏）'
+$form.Text = 'mimo · 合成通知选区测试（若未激活请点标题栏）'
 $form.Width = 570
 $form.Height = 160
 $form.StartPosition = 'CenterScreen'
