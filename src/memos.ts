@@ -19,6 +19,7 @@ export interface Memo {
   deletedMs: number | null;
   updatedMs: number;
   attachments: Attachment[];
+  reference?: string | null;
 }
 export interface Save {
   requestId: string;
@@ -28,6 +29,8 @@ export interface Save {
   plain: string;
   body: JSONContent;
   images: File[];
+  selected?: boolean;
+  reference?: string;
 }
 
 export const listMemos = (scope: Scope, query: string) =>

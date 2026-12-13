@@ -18,7 +18,7 @@ export function memoTitle(memo: Memo) {
 }
 
 export function maskPreview(memo: Memo): Memo {
-  return { ...memo, masked: true, title: '', plain: '', body: null, attachments: [] };
+  return { ...memo, masked: true, title: '', plain: '', body: null, attachments: [], reference: null };
 }
 
 export function memoError(error: unknown) {

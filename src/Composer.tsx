@@ -1,23 +1,34 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { ArrowUp, ClipboardCopy, FileImage, Plus, X } from 'lucide-react';
-import { useCallback, useEffect, useId, useRef, useState, type Ref } from 'react';
+import { ArrowUp, ClipboardCopy, ClipboardPaste, FileImage, Plus, X } from 'lucide-react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { PreviewPanel, ReferenceDate, ReviewPanel, todayReference, useLocalPreview, validReference, type ReviewController } from './Interpretation';
 import { addImages, memoError, textDocument } from './memoUi';
 import { saveMemo, type Memo } from './memos';
 
 interface Draft {
   text: string;
   images: File[];
+  selected: boolean;
+  reference: string;
+  onlySave: boolean;
   requestId: string | null;
   status: 'draft' | 'saving' | 'saved' | 'failed';
   error: string;
 }
 
-function blankDraft(text = ''): Draft {
-  return { text, images: [], requestId: null, status: 'draft', error: '' };
+function blankDraft(text = '', selected = false): Draft {
+  return { text, images: [], selected, reference: todayReference(), onlySave: false, requestId: null, status: 'draft', error: '' };
 }
 
-export function useComposer(onSaved: (memo: Memo) => void) {
+interface SavedDraft {
+  reference: string;
+  selected: boolean;
+  actionId: string;
+  organize: boolean;
+}
+
+export function useComposer(onSaved: (memo: Memo, context: SavedDraft) => void, onSaving: () => void) {
   const [draft, setDraft] = useState(blankDraft);
   const current = useRef(draft);
 
@@ -27,39 +38,49 @@ export function useComposer(onSaved: (memo: Memo) => void) {
   }, []);
 
   // A preview can be dismissed or replaced by Alt+Q. A pending or failed write is retained.
-  const loadPreview = useCallback((text = '') => {
+  const loadPreview = useCallback((text = '', selected = false) => {
     const { status } = current.current;
     if (status === 'saving' || status === 'failed') return false;
-    replace(blankDraft(text));
+    replace(blankDraft(text, selected));
     return true;
   }, [replace]);
 
-  function update(change: Partial<Pick<Draft, 'text' | 'images'>>) {
-    if (current.current.status === 'saving') return;
+  function update(change: Partial<Pick<Draft, 'text' | 'images' | 'selected'>>, expected?: Draft) {
     const previous = current.current;
+    if (previous.status === 'saving' || (expected && expected !== previous)) return false;
     replace({ ...previous, ...change, requestId: null, status: previous.status === 'failed' ? 'failed' : 'draft' });
+    return true;
   }
 
-  async function send() {
+  function setReference(reference: string) {
+    const previous = current.current;
+    if (previous.status !== 'saving' && reference !== previous.reference) replace({ ...previous, reference, requestId: null });
+  }
+
+  async function send(saveOnly?: boolean) {
     const previous = current.current;
     if (previous.status === 'saving' || (!previous.text.trim() && previous.images.length === 0)) return;
+    const onlySave = (saveOnly ?? previous.onlySave) || !previous.text.trim();
+    const reference = validReference(previous.reference) ? previous.reference : undefined;
+    if (!onlySave && !reference) return;
     const requestId = previous.requestId ?? crypto.randomUUID();
-    replace({ ...previous, requestId, status: 'saving', error: '' });
+    replace({ ...previous, requestId, onlySave, status: 'saving', error: '' });
+    onSaving();
     let memo: Memo;
     try {
       memo = await saveMemo({
         requestId, id: null, expectedRevision: null, title: '', plain: previous.text,
-        body: textDocument(previous.text), images: previous.images,
+        body: textDocument(previous.text), images: previous.images, selected: previous.selected, reference,
       });
     } catch (error) {
-      replace({ ...previous, requestId, status: 'failed', error: memoError(error) });
+      replace({ ...previous, requestId, onlySave, status: 'failed', error: memoError(error) });
       return;
     }
     replace({ ...blankDraft(), status: 'saved' });
-    onSaved(memo);
+    onSaved(memo, { reference: previous.reference, selected: previous.selected, actionId: requestId, organize: !onlySave });
   }
 
-  return { draft, update, loadPreview, send };
+  return { draft, update, loadPreview, setReference, send };
 }
 
 export function FilePicker({ onFiles, onError, disabled = false }: {
@@ -168,17 +189,62 @@ export function CopyDraft({ text }: { text: string }) {
   );
 }
 
-export function Composer({ controller, inputRef, labelledBy, disabled = false }: {
+export function Composer({ controller, inputRef, labelledBy, disabled = false, previewActive, refreshStamp, interpretation, onSource, showPaste = false }: {
   controller: ReturnType<typeof useComposer>;
-  inputRef?: Ref<HTMLTextAreaElement>;
+  inputRef: RefObject<HTMLTextAreaElement | null>;
   labelledBy: string;
   disabled?: boolean;
+  previewActive: boolean;
+  refreshStamp: number;
+  interpretation: ReviewController;
+  onSource: (id: string) => void;
+  showPaste?: boolean;
 }) {
-  const { draft, update, send } = controller;
+  const { draft, update, send, setReference } = controller;
   const [fileError, setFileError] = useState('');
+  const [pasteFeedback, setPasteFeedback] = useState<{ draft: Draft; stamp: number; text: string } | null>(null);
+  const pasteRequest = useRef<symbol | null>(null);
   const composing = useRef(false);
+  const [composition, setComposition] = useState(false);
   const helpId = useId();
   const busy = disabled || draft.status === 'saving';
+  const local = useLocalPreview({ text: draft.text, reference: draft.reference, selected: draft.selected, revision: refreshStamp },
+    previewActive && !busy && !composition);
+  const empty = !draft.text.trim() && draft.images.length === 0;
+  const showOnlySave = Boolean(draft.text.trim());
+  const pasteError = showPaste && pasteFeedback?.draft === draft && pasteFeedback.stamp === refreshStamp ? pasteFeedback.text : '';
+
+  useLayoutEffect(() => () => {
+    pasteRequest.current = null;
+  }, [busy, composition, draft, previewActive, refreshStamp, showPaste]);
+
+  async function pasteText() {
+    const field = inputRef.current;
+    if (!field || busy || composing.current) return;
+    const { selectionStart, selectionEnd } = field;
+    const request = Symbol();
+    pasteRequest.current = request;
+    setPasteFeedback(null);
+
+    let text: string;
+    try {
+      text = (await navigator.clipboard.readText()).replace(/\r\n?/g, '\n');
+    } catch {
+      if (pasteRequest.current === request) setPasteFeedback({ draft, stamp: refreshStamp, text: '暂时无法读取剪贴板，请在输入框按 Ctrl + V 粘贴。' });
+      return;
+    }
+    if (pasteRequest.current !== request || composing.current) return;
+    if (!text) {
+      setPasteFeedback({ draft, stamp: refreshStamp, text: '剪贴板没有文字，可在输入框按 Ctrl + V 粘贴。' });
+      return;
+    }
+    if (field.selectionStart !== selectionStart || field.selectionEnd !== selectionEnd) return;
+    const next = draft.text.slice(0, selectionStart) + text + draft.text.slice(selectionEnd);
+    if (!update({ text: next, selected: true }, draft)) return;
+    field.setRangeText(text, selectionStart, selectionEnd, 'end');
+    field.focus({ preventScroll: true });
+    interpretation.clearPending();
+  }
 
   function acceptFiles(files: File[]) {
     const next = addImages(draft.images, files);
@@ -200,9 +266,9 @@ export function Composer({ controller, inputRef, labelledBy, disabled = false }:
           autoComplete="off"
           spellCheck={false}
           placeholder="写下一件事…"
-          onChange={(event) => update({ text: event.currentTarget.value })}
-          onCompositionStart={() => { composing.current = true; }}
-          onCompositionEnd={() => { composing.current = false; }}
+          onChange={(event) => { interpretation.clearPending(); update({ text: event.currentTarget.value }); }}
+          onCompositionStart={() => { composing.current = true; setComposition(true); }}
+          onCompositionEnd={() => { composing.current = false; setComposition(false); }}
           onKeyDown={(event) => {
             if (event.key !== 'Enter' || event.shiftKey || event.repeat || event.defaultPrevented) return;
             if (composing.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
@@ -211,7 +277,10 @@ export function Composer({ controller, inputRef, labelledBy, disabled = false }:
           }}
           onPaste={(event) => {
             const files = Array.from(event.clipboardData.files);
-            if (files.length === 0) return;
+            if (files.length === 0) {
+              if (event.clipboardData.getData('text/plain')) update({ selected: true });
+              return;
+            }
             event.preventDefault();
             if (!busy) acceptFiles(files);
           }}
@@ -222,18 +291,31 @@ export function Composer({ controller, inputRef, labelledBy, disabled = false }:
         }} />
         <div className="composer-controls">
           <FilePicker onFiles={acceptFiles} onError={setFileError} disabled={busy} />
+          {showPaste && <button type="button" className="icon-button" aria-label="粘贴文字" title="粘贴文字"
+            disabled={busy || composition} onClick={() => void pasteText()}><ClipboardPaste size={17} /></button>}
           <p id={helpId}><kbd>Enter</kbd> 保存 <span aria-hidden="true">·</span> <kbd>Shift + Enter</kbd> 换行</p>
-          <button type="button" className="button primary save-button" disabled={busy || (!draft.text.trim() && draft.images.length === 0)} onClick={() => void send()}>
+          {showOnlySave && <button type="button" className="button subtle" disabled={busy || composition} onClick={() => void send(true)}>仅保存</button>}
+          <button type="button" className="button primary save-button"
+            disabled={busy || empty || composition || (showOnlySave && !draft.onlySave && !validReference(draft.reference))} onClick={() => void send()}>
             <ArrowUp size={16} />{draft.status === 'failed' ? '重试' : '保存'}
           </button>
         </div>
       </div>
       <div className="composer-feedback" aria-live="polite">
-        {(fileError || draft.error) && <span className="error-text">{fileError || draft.error}</span>}
+        {(fileError || pasteError || draft.error) && <span className="error-text">{fileError || pasteError || draft.error}</span>}
         {draft.status === 'saving' && '正在保存…'}
         {draft.status === 'saved' && '已保存到本机'}
         {draft.status === 'failed' && <CopyDraft text={draft.text} />}
       </div>
+      {showOnlySave && <div className="composer-reference">
+        <ReferenceDate value={draft.reference} onChange={(value) => {
+          interpretation.clearPending();
+          setReference(value);
+        }} disabled={busy} />
+        {!validReference(draft.reference) && <span className="error-text">请选择有效的参考日。</span>}
+      </div>}
+      <PreviewPanel review={local} onSource={onSource} />
+      <ReviewPanel controller={interpretation} onSource={onSource} previousMemo />
     </div>
   );
 }

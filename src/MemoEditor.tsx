@@ -1,12 +1,13 @@
-import { Archive, ArchiveRestore, ArrowLeft, Ellipsis, Eye, EyeOff, Pin, PinOff, RotateCcw, Trash2 } from 'lucide-react';
+import { Archive, ArchiveRestore, ArrowLeft, Ellipsis, Eye, EyeOff, Pin, PinOff, RotateCcw, Sparkles, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import { Attachments } from './Attachments';
 import { CopyDraft, FilePicker, PendingImages } from './Composer';
+import { ReferenceDate, ReviewPanel, validReference, type ReviewController } from './Interpretation';
 import type { MemoChange } from './MemoList';
 import { addImages, maskPreview, memoError } from './memoUi';
 import { changeMemo, getMemo, type Action, type Memo } from './memos';
 import { RichText } from './RichText';
-import { useMemoDraft, type MemoDraft } from './useMemoDraft';
+import { useMemoDraft, type DraftReview, type MemoDraft } from './useMemoDraft';
 
 export interface MemoEditorHandle {
   flush(): Promise<boolean>;
@@ -20,45 +21,64 @@ interface EditingHandle {
   snapshot(): MemoDraft | null;
   currentMemo(): Memo;
   adopt(memo: Memo): void;
+  prepareAnalysis(): Promise<{ memo: Memo; reference: string } | null>;
 }
 
-function EditingSurface({ memo, busy, onSaved, onReload, surfaceRef }: {
+function EditingSurface({ memo, busy, recovering, onSaved, onReload, onDirty, surfaceRef, interpretation, onOrganize }: {
   memo: Memo;
   busy: boolean;
-  onSaved: (memo: Memo) => void;
+  recovering: boolean;
+  onSaved: (memo: Memo, review: DraftReview | null) => void;
   onReload: () => void;
+  onDirty: () => void;
   surfaceRef: Ref<EditingHandle>;
+  interpretation: ReviewController;
+  onOrganize: () => void;
 }) {
   const controller = useMemoDraft(memo, onSaved);
-  const { draft, status, error, flush, update } = controller;
+  const { draft, status, error, flush, update, setComposing, setReference } = controller;
   const [fileError, setFileError] = useState('');
   const [confirmReload, setConfirmReload] = useState(false);
   const canEdit = memo.deletedMs === null;
-  const editable = canEdit && !busy;
+  const editable = canEdit && !busy && !recovering;
   useImperativeHandle(surfaceRef, () => controller);
 
   function add(files: File[]) {
     const next = addImages(draft.images, files);
     setFileError(next.error);
-    if (!next.error) update({ images: next.images });
+    if (!next.error) revise({ images: next.images });
+  }
+
+  function revise(values: Parameters<typeof update>[0]) {
+    if (!editable) return;
+    onDirty();
+    update(values);
   }
 
   return (
     <div className="editing-surface">
+      {canEdit && !recovering && <div className="editor-interpret-actions">
+        <ReferenceDate value={draft.reference} onChange={(value) => { onDirty(); setReference(value); }}
+          disabled={busy || Boolean(interpretation.state?.task)} />
+        <button type="button" className="button subtle"
+          disabled={busy || Boolean(interpretation.state?.pending || interpretation.state?.task) || !validReference(draft.reference) || !draft.plain.trim()}
+          onClick={onOrganize}><Sparkles size={16} />整理</button>
+      </div>}
       <input
         className="title-input" aria-label="备忘标题" placeholder="添加标题" value={draft.title}
         readOnly={!editable} spellCheck={false} autoComplete="off"
-        onChange={(event) => { if (editable) update({ title: event.currentTarget.value }); }}
+        onCompositionStart={() => setComposing(true)} onCompositionEnd={() => setComposing(false)}
+        onChange={(event) => revise({ title: event.currentTarget.value })}
       />
-      <RichText initialBody={draft.body} editable={editable} onUpdate={(body, plain) => { if (editable) update({ body, plain }); }} onFiles={add} />
+      <RichText initialBody={draft.body} editable={editable} onUpdate={(body, plain) => revise({ body, plain })} onFiles={add} onMaterial={() => revise({ selected: true })} onComposition={setComposing} />
       <Attachments memoId={memo.id} items={memo.attachments} />
       <PendingImages images={draft.images} disabled={busy || status === 'saving'} onRemove={(index) => {
         setFileError('');
-        update({ images: draft.images.filter((_, candidate) => candidate !== index) });
+        revise({ images: draft.images.filter((_, candidate) => candidate !== index) });
       }} />
       {(canEdit || status === 'failed') && (
         <footer className="edit-footer">
-          {canEdit && <FilePicker onFiles={add} onError={setFileError} disabled={busy || status === 'saving'} />}
+            {canEdit && <FilePicker onFiles={add} onError={setFileError} disabled={!editable || status === 'saving'} />}
           <div className="edit-feedback" aria-live="polite">
             {fileError && <span className="error-text">{fileError}</span>}
             {!fileError && status === 'saved' && '已保存到本机'}
@@ -159,13 +179,15 @@ const actionInfo = {
 
 type MenuAction = keyof typeof actionInfo;
 
-export function MemoEditor({ id, quick = false, editorRef, onBack, onSaved, onAction }: {
+export function MemoEditor({ id, quick = false, editorRef, onBack, onSaved, onAction, interpretation, onSource }: {
   id: string;
   quick?: boolean;
   editorRef: Ref<MemoEditorHandle>;
   onBack: () => void;
   onSaved: (memo: Memo) => void;
   onAction: (action: Action, memo: Memo) => void;
+  interpretation: ReviewController;
+  onSource: (id: string) => void;
 }) {
   const [entry, setEntry] = useState<{ memo: Memo; key: number } | null>(null);
   const [loadError, setLoadError] = useState('');
@@ -178,8 +200,11 @@ export function MemoEditor({ id, quick = false, editorRef, onBack, onSaved, onAc
   const surface = useRef<EditingHandle>(null);
   const loadGeneration = useRef(0);
   const acting = useRef(false);
+  const organizing = useRef(false);
+  const masking = useRef(false);
   const pointerOverEye = useRef(false);
   const memo = entry?.memo;
+  const { begin, clearFor } = interpretation;
   const { peek, peekError, reveal, revoke } = useHiddenPreview(id, quick && memo?.masked === true && !busy);
 
   const retainDraft = useCallback(() => {
@@ -222,6 +247,7 @@ export function MemoEditor({ id, quick = false, editorRef, onBack, onSaved, onAc
       if (change.id !== id || change.source === (quick ? 'quick' : 'main')) return;
       if (change.masked) {
         revoke();
+        clearFor(id);
         retainDraft();
         setEntry((previous) => previous && { ...previous, memo: maskPreview({ ...previous.memo, rev: change.rev }) });
         void reload();
@@ -229,14 +255,35 @@ export function MemoEditor({ id, quick = false, editorRef, onBack, onSaved, onAc
         void reload();
       }
     },
-  }), [id, quick, reload, retainDraft, revoke]);
+  }), [clearFor, id, quick, reload, retainDraft, revoke]);
 
-  function saved(memo: Memo) {
+  function saved(memo: Memo, review: DraftReview | null) {
     setEntry((previous) => {
       if (!previous || previous.memo.rev > memo.rev || previous.memo.masked) return previous;
       return { ...previous, memo };
     });
     onSaved(memo);
+    if (review && !organizing.current && !masking.current && !retained.current) {
+      startAnalysis(memo, 'edit', review.reference, review.selected);
+    }
+  }
+
+  function startAnalysis(current: Memo, trigger: 'edit' | 'organize', reference: string, selected = false) {
+    if (current.masked || current.deletedMs !== null || !current.plain.trim()) return;
+    begin({ id: current.id, rev: current.rev, reference, trigger, actionId: crypto.randomUUID(), selected });
+  }
+
+  async function organize() {
+    if (!memo || organizing.current || acting.current || retained.current || interpretation.state?.pending) return;
+    organizing.current = true;
+    try {
+      const prepared = await surface.current?.prepareAnalysis();
+      if (prepared && surface.current?.currentMemo() === prepared.memo && !retained.current && !masking.current) {
+        startAnalysis(prepared.memo, 'organize', prepared.reference);
+      }
+    } finally {
+      organizing.current = false;
+    }
   }
 
   async function act(action: Action) {
@@ -244,7 +291,11 @@ export function MemoEditor({ id, quick = false, editorRef, onBack, onSaved, onAc
     acting.current = true;
     setActionError('');
     setBusy(true);
-    if (action === 'mask') setConceal(true);
+    if (action === 'mask') {
+      masking.current = true;
+      clearFor(id);
+      setConceal(true);
+    }
     try {
       if (surface.current && !(await surface.current.flush())) return;
       const current = surface.current?.currentMemo() ?? entry.memo;
@@ -261,6 +312,7 @@ export function MemoEditor({ id, quick = false, editorRef, onBack, onSaved, onAc
       if ((error === 'stale_revision' || error === 'not_found') && !surface.current?.hasChanges()) void reload();
     } finally {
       acting.current = false;
+      masking.current = false;
       setBusy(false);
       setConceal(false);
     }
@@ -344,7 +396,9 @@ export function MemoEditor({ id, quick = false, editorRef, onBack, onSaved, onAc
               <button type="button" className="button subtle" onClick={discardRecovery}>放弃草稿</button>
             </div>
           )}
-          <EditingSurface key={entry.key} memo={memo} busy={busy || Boolean(recovery)} onSaved={saved} onReload={() => void reload(true)} surfaceRef={surface} />
+          <EditingSurface key={entry.key} memo={memo} busy={busy} recovering={Boolean(recovery)} onSaved={saved} onReload={() => void reload(true)}
+            onDirty={() => clearFor(id)} surfaceRef={surface} interpretation={interpretation} onOrganize={() => void organize()} />
+          {!recovery && <ReviewPanel controller={interpretation} onSource={onSource} />}
         </div>
       )}
     </section>

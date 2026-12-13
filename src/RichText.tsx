@@ -28,11 +28,13 @@ function Tool({ name, icon, onClick, active, disabled }: {
   );
 }
 
-export function RichText({ initialBody, editable, onUpdate, onFiles }: {
+export function RichText({ initialBody, editable, onUpdate, onFiles, onMaterial, onComposition }: {
   initialBody: JSONContent;
   editable: boolean;
   onUpdate: (body: JSONContent, plain: string) => void;
   onFiles: (files: File[]) => void;
+  onMaterial?: () => void;
+  onComposition?: (composing: boolean) => void;
 }) {
   const editor = useEditor({
     content: initialBody,
@@ -50,6 +52,7 @@ export function RichText({ initialBody, editable, onUpdate, onFiles }: {
           if (files.length) onFiles(files);
           else {
             const text = event.clipboardData.getData('text/plain');
+            if (text) onMaterial?.();
             if (text) view.pasteText(text, event);
           }
           return true;
@@ -83,7 +86,8 @@ export function RichText({ initialBody, editable, onUpdate, onFiles }: {
           <Tool name="重做" icon={<Redo2 size={17} />} disabled={!selection?.canRedo} onClick={() => editor?.chain().focus().redo().run()} />
         </div>
       )}
-      <EditorContent editor={editor} className="article-content" />
+      <EditorContent editor={editor} className="article-content"
+        onCompositionStart={() => onComposition?.(true)} onCompositionEnd={() => onComposition?.(false)} />
     </div>
   );
 }

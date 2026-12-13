@@ -1,11 +1,14 @@
-import { invoke } from '@tauri-apps/api/core';
-import { Archive, ArrowLeft, ArrowUpRight, ArchiveRestore, FileText, Minus, Plus, SquarePen, Trash2, X } from 'lucide-react';
+import { invoke, isTauri } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
+import { Archive, ArrowLeft, ArrowUpRight, ArchiveRestore, FileText, Minus, Plus, Settings2, SquarePen, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Composer, useComposer } from './Composer';
 import { listenForQuickInput, type Capture } from './desktop';
+import { useReview } from './Interpretation';
 import { MemoEditor, type MemoEditorHandle } from './MemoEditor';
 import { MemoList, SearchField, useMemoCollection, type MemoChange } from './MemoList';
 import type { Action, Memo, Scope } from './memos';
+import { UnderstandingSettings } from './UnderstandingSettings';
 import { useExitGuard } from './useExitGuard';
 
 const quickStatus: Record<Capture['kind'], string> = {
@@ -55,18 +58,57 @@ function Mark() {
   return <span className="note-mark" aria-hidden="true" />;
 }
 
+function useWindowInterpretation(label: 'main' | 'quick') {
+  const interpretation = useReview();
+  const { clear, invalidate } = interpretation;
+  const [refreshStamp, setRefreshStamp] = useState(0);
+
+  const reset = useCallback(() => {
+    clear();
+    setRefreshStamp((stamp) => stamp + 1);
+  }, [clear]);
+
+  const changed = useCallback((change: MemoChange) => {
+    invalidate(change, label);
+    setRefreshStamp((stamp) => stamp + 1);
+  }, [invalidate, label]);
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    let disposed = false;
+    const subscription = listen('policy-changed', () => { if (!disposed) reset(); });
+    void subscription.catch(() => undefined);
+    return () => {
+      disposed = true;
+      void subscription.then((stop) => stop()).catch(() => undefined);
+    };
+  }, [reset]);
+
+  return { interpretation, refreshStamp, changed, reset };
+}
+
 export function MainWindow({ desktop }: { desktop: boolean }) {
   const [scope, setScope] = useState<Scope>('active');
   const [query, setQuery] = useState('');
   const [page, setPage] = useState<Page>({ kind: 'list' });
   const [hotkeyAvailable, setHotkeyAvailable] = useState<boolean | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
   const editor = useRef<MemoEditorHandle>(null);
   const navigation = useRef(0);
   const { busy, error, run } = useWindowAction();
-  const memoChanged = useCallback((change: MemoChange) => editor.current?.changed(change), []);
+  const { interpretation, refreshStamp, changed, reset } = useWindowInterpretation('main');
+  const memoChanged = useCallback((change: MemoChange) => {
+    changed(change);
+    editor.current?.changed(change);
+  }, [changed]);
   const collection = useMemoCollection(scope, query, desktop, memoChanged);
-  const composer = useComposer(collection.refresh);
+  const composer = useComposer((memo, context) => {
+    collection.refresh();
+    if (context.organize && !memo.masked) interpretation.begin({
+      id: memo.id, rev: memo.rev, actionId: context.actionId, selected: context.selected, reference: context.reference, trigger: 'save',
+    });
+  }, interpretation.clear);
   useExitGuard(editor, composer.draft.status);
 
   useEffect(() => {
@@ -90,6 +132,7 @@ export function MainWindow({ desktop }: { desktop: boolean }) {
     void (async () => {
       if (editor.current && !(await editor.current.flush())) return;
       if (attempt !== navigation.current) return;
+      if (next.kind === 'memo') interpretation.clear();
       setScope(nextScope);
       if (scope !== nextScope || next.kind === 'compose') setQuery('');
       setPage(next);
@@ -105,6 +148,7 @@ export function MainWindow({ desktop }: { desktop: boolean }) {
 
   const selectedId = page.kind === 'memo' ? page.id : null;
   const panelOpen = page.kind !== 'list';
+  const openSource = (id: string) => navigate({ kind: 'memo', id });
 
   return (
     <main className="main-window">
@@ -116,13 +160,18 @@ export function MainWindow({ desktop }: { desktop: boolean }) {
             <button type="button" className="button subtle quick-launch" disabled={busy} title="打开快记" onClick={() => run('open_quick')}>
               <SquarePen size={16} />打开快记 {hotkeyAvailable === true && <kbd>Alt + Q</kbd>}
             </button>
+            <button type="button" className="icon-button" aria-label="智能理解设置" title="智能理解设置" onClick={() => {
+              reset();
+              setSettingsOpen(true);
+            }}><Settings2 size={18} /></button>
             <button type="button" className="icon-button tray-button" aria-label="收起到托盘" title="收起到托盘" disabled={busy} onClick={() => run('hide_window')}><Minus size={18} /></button>
           </div>
         )}
       </header>
       {error && <p className="workspace-error error-text" role="alert">{error}</p>}
 
-      <div className="main-workspace" data-panel-open={panelOpen}>
+      {settingsOpen && <UnderstandingSettings onBack={() => setSettingsOpen(false)} onChanged={reset} />}
+      <div className="main-workspace" data-panel-open={panelOpen} hidden={settingsOpen}>
         <aside className="sidebar" aria-label="备忘列表">
           <div className="sidebar-header">
             <div className="sidebar-heading"><h1>{scopeInfo[scope].label}</h1>
@@ -150,7 +199,8 @@ export function MainWindow({ desktop }: { desktop: boolean }) {
 
         <div className="main-detail">
           {selectedId ? (
-            <MemoEditor key={selectedId} id={selectedId} editorRef={editor} onBack={() => navigate({ kind: 'list' })} onSaved={collection.refresh} onAction={afterAction} />
+            <MemoEditor key={selectedId} id={selectedId} editorRef={editor} onBack={() => navigate({ kind: 'list' })} onSaved={collection.refresh}
+              onAction={afterAction} interpretation={interpretation} onSource={openSource} />
           ) : scope !== 'active' ? (
             <div className="detail-empty"><ArchiveRestore size={24} aria-hidden="true" /><p>选择一条备忘查看正文。</p></div>
           ) : (
@@ -158,7 +208,8 @@ export function MainWindow({ desktop }: { desktop: boolean }) {
               {panelOpen && <button type="button" className="button subtle back-button mobile-back" onClick={() => navigate({ kind: 'list' })}><ArrowLeft size={17} />返回列表</button>}
               <h2 id="compose-title">新建备忘</h2>
               <p>写下文字或粘贴图片，内容保存在这台电脑上。</p>
-              <Composer controller={composer} inputRef={input} labelledBy="compose-title" disabled={!desktop} />
+              <Composer controller={composer} inputRef={input} labelledBy="compose-title" disabled={!desktop} previewActive={!settingsOpen}
+                refreshStamp={refreshStamp} interpretation={interpretation} onSource={openSource} />
             </section>
           )}
         </div>
@@ -171,14 +222,25 @@ export function QuickWindow() {
   const [session, setSession] = useState<{ kind: Capture['kind']; retained: boolean } | null>(null);
   const [listenerError, setListenerError] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [previewActive, setPreviewActive] = useState(true);
   const input = useRef<HTMLTextAreaElement>(null);
   const editor = useRef<MemoEditorHandle>(null);
   const navigation = useRef(0);
   const { busy, error, clearError, run } = useWindowAction();
-  const memoChanged = useCallback((change: MemoChange) => editor.current?.changed(change), []);
+  const { interpretation, refreshStamp, changed, reset } = useWindowInterpretation('quick');
+  const clearInterpretation = interpretation.clear;
+  const memoChanged = useCallback((change: MemoChange) => {
+    changed(change);
+    editor.current?.changed(change);
+  }, [changed]);
   const collection = useMemoCollection('active', '', true, memoChanged);
   const { refresh } = collection;
-  const composer = useComposer(refresh);
+  const composer = useComposer((memo, context) => {
+    refresh();
+    if (context.organize && !memo.masked) interpretation.begin({
+      id: memo.id, rev: memo.rev, actionId: context.actionId, selected: context.selected, reference: context.reference, trigger: 'save',
+    });
+  }, interpretation.clear);
   const { loadPreview } = composer;
   useExitGuard(editor, composer.draft.status);
 
@@ -186,17 +248,20 @@ export function QuickWindow() {
     const attempt = ++navigation.current;
     const previous = editor.current;
     previous?.revoke();
+    reset();
+    setPreviewActive(capture !== null);
     clearError();
 
     void (async () => {
       if (previous && !(await previous.flush())) return;
       if (attempt !== navigation.current) return;
-      const replaced = loadPreview(capture?.kind === 'selected' ? capture.text : '');
+      const selected = capture?.kind === 'selected';
+      const replaced = loadPreview(selected ? capture.text : '', selected);
       setSelectedId(null);
       setSession(capture ? { kind: capture.kind, retained: !replaced } : null);
       if (capture) refresh();
     })();
-  }, [clearError, loadPreview, refresh]);
+  }, [clearError, loadPreview, refresh, reset]);
 
   useEffect(() => listenForQuickInput(
     displayComposer,
@@ -214,18 +279,25 @@ export function QuickWindow() {
       if (event.isComposing || event.keyCode === 229) return;
       event.preventDefault();
       editor.current?.revoke();
+      clearInterpretation();
       run('hide_window');
     };
     window.addEventListener('keydown', handleEscape);
     return () => window.removeEventListener('keydown', handleEscape);
-  }, [run]);
+  }, [clearInterpretation, run]);
 
   const status = listenerError ? '快记暂时无法接收选区，可以手动输入。' : session?.retained
     ? '保留了上次待保存的草稿。' : session && quickStatus[session.kind];
 
-  function openMemo(memo: Memo) {
+  function openSource(id: string) {
+    if (id === selectedId) return;
     navigation.current += 1;
-    setSelectedId(memo.id);
+    interpretation.clear();
+    setSelectedId(id);
+  }
+
+  function openMemo(memo: Memo) {
+    openSource(memo.id);
   }
 
   function returnToComposer() {
@@ -244,6 +316,7 @@ export function QuickWindow() {
 
   function nativeAction(action: 'open_main' | 'hide_window') {
     editor.current?.revoke();
+    interpretation.clear();
     run(action);
   }
 
@@ -259,13 +332,15 @@ export function QuickWindow() {
       </header>
       {error && <p className="quick-status error-text" role="alert">{error}</p>}
       {selectedId ? (
-        <MemoEditor key={selectedId} id={selectedId} quick editorRef={editor} onBack={returnToComposer} onSaved={collection.refresh} onAction={afterAction} />
+        <MemoEditor key={selectedId} id={selectedId} quick editorRef={editor} onBack={returnToComposer} onSaved={collection.refresh}
+          onAction={afterAction} interpretation={interpretation} onSource={openSource} />
       ) : (
         <div className="quick-home">
           <section className="quick-compose" aria-labelledby="quick-title">
             <h2 id="quick-title" className="sr-only">快记内容</h2>
             <p className="quick-status" role="status">{status || quickStatus.manual}</p>
-            <Composer controller={composer} inputRef={input} labelledBy="quick-title" />
+            <Composer controller={composer} inputRef={input} labelledBy="quick-title" previewActive={previewActive}
+              refreshStamp={refreshStamp} interpretation={interpretation} onSource={openSource} showPaste={session?.kind !== 'selected'} />
           </section>
           <section className="quick-recent" aria-labelledby="recent-title">
             <h2 id="recent-title">备忘</h2>
