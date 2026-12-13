@@ -111,6 +111,9 @@ pub(crate) fn init(app: &AppHandle, root: Option<PathBuf>) {
     };
     state.detector.update(game::sample(&state.saved.prefs));
     app.manage(Mutex::new(state));
+}
+
+pub(crate) fn activate(app: &AppHandle) {
     refresh(app, None, false);
 }
 

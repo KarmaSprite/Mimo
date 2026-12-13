@@ -1,5 +1,7 @@
+mod backups;
 mod clock;
 mod exit;
+mod locations;
 mod memos;
 mod notify;
 mod platform;
@@ -245,16 +247,31 @@ pub fn run() {
         .manage(exit::ExitGuard::default())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .setup(|app| {
-            let root = app
-                .path()
-                .app_local_data_dir()
-                .ok()
-                .map(|path| path.join("data"));
-            app.manage(memos::MemoDb::new(root.clone()));
+            let startup = locations::resolve(app.handle()).and_then(|paths| {
+                backups::Backups::init(&paths.root, paths.portable)
+                    .map(|(state, active)| (paths, state, active))
+            });
+            let (paths, backup, active) = match startup {
+                Ok(value) => value,
+                Err(message) => {
+                    locations::startup_error(&message);
+                    app.handle().exit(1);
+                    return Ok(());
+                }
+            };
+            app.manage(backup);
+            app.manage(memos::MemoDb::new(Some(active)));
             app.manage(schedule::Previews::default());
             app.manage(schedule::planning::Pending::default());
+            resident::init(app.handle(), Some(paths.root));
+            for config in &app.config().app.windows {
+                tauri::WebviewWindowBuilder::from_config(app, config)?
+                    .data_directory(paths.webview.clone())
+                    .build()?;
+            }
             install_tray(app.handle())?;
-            resident::init(app.handle(), root);
+            resident::activate(app.handle());
+            backups::automatic(app.handle().clone());
             start_worker(app.handle().clone());
             Ok(())
         })
@@ -284,6 +301,10 @@ pub fn run() {
             _ => {}
         })
         .invoke_handler(tauri::generate_handler![
+            backups::first_run,
+            backups::backup_status,
+            backups::backup_create,
+            backups::backup_restore,
             open_main,
             open_quick,
             hide_window,
