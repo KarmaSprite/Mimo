@@ -4,7 +4,7 @@ use std::{fs, path::Path};
 use uuid::Uuid;
 
 pub(crate) const DATABASE: &str = "deskplan.sqlite3";
-pub(crate) const VERSION: i64 = 4;
+pub(crate) const VERSION: i64 = 5;
 
 const V1: &str = "
     CREATE TABLE notes (
@@ -115,7 +115,7 @@ pub(crate) fn upgrade(
 ) -> Result<(), String> {
     match version(connection)? {
         VERSION => return Ok(()),
-        0..=3 => (),
+        0..=4 => (),
         _ => return Err("storage_unavailable".into()),
     }
 
@@ -137,7 +137,7 @@ pub(crate) fn upgrade(
         0 => {
             transaction.execute_batch(V1).map_err(unavailable)?;
         }
-        1..=3 => (),
+        1..=4 => (),
         _ => return Err("storage_unavailable".into()),
     }
     if version(&transaction)? < 2 {
@@ -151,11 +151,16 @@ pub(crate) fn upgrade(
             .execute_batch(include_str!("agenda.sql"))
             .map_err(unavailable)?;
     }
+    if version(&transaction)? < 4 {
+        transaction
+            .execute_batch(include_str!("blocks.sql"))
+            .map_err(unavailable)?;
+        transaction
+            .execute_batch(include_str!("courses.sql"))
+            .map_err(unavailable)?;
+    }
     transaction
-        .execute_batch(include_str!("blocks.sql"))
-        .map_err(unavailable)?;
-    transaction
-        .execute_batch(include_str!("courses.sql"))
+        .execute_batch(include_str!("clock.sql"))
         .map_err(unavailable)?;
     if transaction
         .prepare("PRAGMA foreign_key_check")
@@ -180,6 +185,47 @@ fn version(connection: &Connection) -> Result<i64, String> {
 mod tests {
     use super::*;
     use crate::Store;
+
+    #[test]
+    fn upgrades_v4_without_recreating_blocks_or_duplicating_reminders() {
+        let root = tempfile::tempdir().unwrap();
+        let database = root.path().join(DATABASE);
+        {
+            let old = Connection::open(&database).unwrap();
+            for sql in [
+                V1,
+                V2,
+                include_str!("policy.sql"),
+                include_str!("agenda.sql"),
+                include_str!("blocks.sql"),
+                include_str!("courses.sql"),
+            ] {
+                old.execute_batch(sql).unwrap();
+            }
+            old.execute_batch(r#"INSERT INTO notes (id,rev,title,plain,body_json,created_ms,updated_ms)
+                VALUES ('memo',1,'','会议','{}',1,1);
+                INSERT INTO blocks(id,rev,memo_id,start_ms,end_ms,locked) VALUES('one',1,'memo',60000,120000,1);
+                INSERT INTO schedule_entries(id,rev,active,manual,value_json,dedup_key,reminder_min)
+                VALUES('meeting',1,1,1,'{"kind":"event","title":"会议","startMs":180000}', 'k',1);
+                PRAGMA user_version=4;"#).unwrap();
+        }
+        for _ in 0..2 {
+            let store = Store::open(root.path()).unwrap();
+            assert!(store.blocks().unwrap()[0].locked);
+            assert_eq!(
+                store
+                    .connection
+                    .query_row("SELECT fire_ms FROM clock_sources", [], |row| row
+                        .get::<_, i64>(0))
+                    .unwrap(),
+                120000
+            );
+        }
+        let mut files = fs::read_dir(root.path().join("backups")).unwrap();
+        let backup = Connection::open(files.next().unwrap().unwrap().path()).unwrap();
+        assert_eq!(version(&backup).unwrap(), 4);
+        assert!(files.next().is_none());
+    }
 
     #[test]
     fn upgrades_v3_without_losing_note_order_and_keeps_a_v3_backup() {

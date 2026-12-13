@@ -1,5 +1,6 @@
 mod agenda;
 pub mod blocks;
+pub mod clock;
 pub mod courses;
 mod document;
 mod entries;
