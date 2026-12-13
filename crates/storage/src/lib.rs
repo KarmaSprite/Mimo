@@ -7,6 +7,7 @@ mod entries;
 mod images;
 mod migrations;
 pub mod policy;
+pub mod snapshots;
 
 pub use agenda::AgendaNote;
 pub use entries::Confirmation;

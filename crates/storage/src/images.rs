@@ -86,7 +86,7 @@ pub(crate) fn remove(root: &Path, relative_path: &str) -> Result<(), String> {
     }
 }
 
-fn validate_image(bytes: &[u8]) -> Result<(&'static str, &'static str), String> {
+pub(crate) fn validate_image(bytes: &[u8]) -> Result<(&'static str, &'static str), String> {
     if bytes.is_empty() || bytes.len() > MAX_FILE_SIZE {
         return Err(INVALID_IMAGE.into());
     }
