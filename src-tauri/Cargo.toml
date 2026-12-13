@@ -8,6 +8,9 @@ publish = false
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+deskplan-storage = { path = "../crates/storage" }
+base64 = "0.22"
+serde_json = "1"
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-global-shortcut = "2"
 serde = { version = "1", features = ["derive"] }
