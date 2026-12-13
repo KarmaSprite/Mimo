@@ -1,0 +1,318 @@
+import { Archive, ArchiveRestore, ArrowLeft, Ellipsis, Eye, EyeOff, Pin, PinOff, RotateCcw, Trash2 } from 'lucide-react';
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react';
+import { Attachments } from './Attachments';
+import { CopyDraft, FilePicker, PendingImages } from './Composer';
+import type { MemoChange } from './MemoList';
+import { addImages, maskPreview, memoError } from './memoUi';
+import { changeMemo, getMemo, type Action, type Memo } from './memos';
+import { RichText } from './RichText';
+import { useMemoDraft } from './useMemoDraft';
+
+export interface MemoEditorHandle {
+  flush(): Promise<boolean>;
+  revoke(): void;
+  changed(change: MemoChange): void;
+}
+
+interface EditingHandle {
+  flush(): Promise<boolean>;
+  hasChanges(): boolean;
+  currentMemo(): Memo;
+  adopt(memo: Memo): void;
+}
+
+function EditingSurface({ memo, busy, onSaved, onReload, surfaceRef }: {
+  memo: Memo;
+  busy: boolean;
+  onSaved: (memo: Memo) => void;
+  onReload: () => void;
+  surfaceRef: Ref<EditingHandle>;
+}) {
+  const controller = useMemoDraft(memo, onSaved);
+  const { draft, status, error, flush, update } = controller;
+  const [fileError, setFileError] = useState('');
+  const [confirmReload, setConfirmReload] = useState(false);
+  const canEdit = memo.deletedMs === null;
+  const editable = canEdit && !busy;
+  useImperativeHandle(surfaceRef, () => controller);
+
+  function add(files: File[]) {
+    const next = addImages(draft.images, files);
+    setFileError(next.error);
+    if (!next.error) update({ images: next.images });
+  }
+
+  return (
+    <div className="editing-surface">
+      <input
+        className="title-input" aria-label="备忘标题" placeholder="添加标题" value={draft.title}
+        readOnly={!editable} spellCheck={false} autoComplete="off"
+        onChange={(event) => { if (editable) update({ title: event.currentTarget.value }); }}
+      />
+      <RichText initialBody={draft.body} editable={editable} onUpdate={(body, plain) => { if (editable) update({ body, plain }); }} onFiles={add} />
+      <Attachments memoId={memo.id} items={memo.attachments} />
+      <PendingImages images={draft.images} disabled={busy || status === 'saving'} onRemove={(index) => {
+        setFileError('');
+        update({ images: draft.images.filter((_, candidate) => candidate !== index) });
+      }} />
+      {(canEdit || status === 'failed') && (
+        <footer className="edit-footer">
+          {canEdit && <FilePicker onFiles={add} onError={setFileError} disabled={busy || status === 'saving'} />}
+          <div className="edit-feedback" aria-live="polite">
+            {fileError && <span className="error-text">{fileError}</span>}
+            {!fileError && status === 'saved' && '已保存到本机'}
+            {!fileError && status === 'editing' && '等待保存…'}
+            {!fileError && status === 'saving' && '正在保存…'}
+            {status === 'failed' && <span className="error-text">{error === 'empty_memo' ? '备忘需要标题、正文或图片。' : memoError(error)}</span>}
+          </div>
+          {status === 'failed' && <CopyDraft text={[draft.title, draft.plain].filter(Boolean).join('\n')} />}
+          {status === 'failed' && (error === 'stale_revision' || error === 'not_found' ? (
+            <button type="button" className="button subtle" onClick={() => setConfirmReload(true)}>载入新版本</button>
+          ) : <button type="button" className="button subtle" onClick={() => void flush()}>重试保存</button>)}
+        </footer>
+      )}
+      {confirmReload && (
+        <div className="confirm-panel" role="group" aria-label="确认载入新版本">
+          <p>载入新版本会清除这次未保存的编辑。可先复制草稿。</p>
+          <button type="button" className="button subtle" onClick={() => setConfirmReload(false)}>取消</button>
+          <button type="button" className="button primary" onClick={onReload}>载入新版本</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function useHiddenPreview(id: string, enabled: boolean) {
+  const [peek, setPeek] = useState<Memo | null>(null);
+  const [peekError, setPeekError] = useState(false);
+  const access = useRef(0);
+  const active = useRef(false);
+
+  const revoke = useCallback(() => {
+    access.current += 1;
+    active.current = false;
+    setPeek(null);
+    setPeekError(false);
+  }, []);
+  const reveal = useCallback(() => {
+    if (!enabled || active.current || !document.hasFocus() || document.visibilityState === 'hidden') return;
+    const attempt = ++access.current;
+    active.current = true;
+    void getMemo(id, true).then((memo) => {
+      if (attempt === access.current && document.hasFocus() && document.visibilityState !== 'hidden') setPeek(memo);
+    }, () => {
+      if (attempt === access.current) setPeekError(true);
+    });
+  }, [id, enabled]);
+
+  useLayoutEffect(() => {
+    if (!enabled) revoke();
+  }, [enabled, revoke]);
+
+  useEffect(() => {
+    window.addEventListener('blur', revoke);
+    document.addEventListener('visibilitychange', revoke);
+    return () => {
+      access.current += 1;
+      active.current = false;
+      window.removeEventListener('blur', revoke);
+      document.removeEventListener('visibilitychange', revoke);
+    };
+  }, [revoke]);
+
+  return { peek, peekError, reveal, revoke };
+}
+
+function HiddenContent({ peek, peekError, quick }: { peek: Memo | null; peekError: boolean; quick: boolean }) {
+  return (
+    <div className="hidden-content">
+      <div className="hidden-heading">
+        <h2>{peek ? peek.title.trim() || '备忘正文' : '已隐藏'}</h2>
+      </div>
+      {peek ? <div className="private-peek">{peek.plain || '没有正文文字。'}</div> : (
+        <div className="masked-bars" aria-hidden="true"><span /><span /><span /></div>
+      )}
+      <p className="masked-description">
+        {peekError ? '暂时无法查看。' : quick ? '仅悬停眼睛或按住空格时查看文字。' : '在悬浮快记中可以临时查看。'}
+      </p>
+      <p className="masked-description">只遮挡显示，本地文件仍为明文。</p>
+    </div>
+  );
+}
+
+const actionInfo = {
+  pin: { label: '置顶', icon: Pin },
+  unpin: { label: '取消置顶', icon: PinOff },
+  archive: { label: '归档', icon: Archive },
+  unarchive: { label: '移回备忘', icon: ArchiveRestore },
+  trash: { label: '移到回收站', icon: Trash2 },
+  restore: { label: '恢复', icon: RotateCcw },
+  purge: { label: '彻底删除', icon: Trash2 },
+};
+
+type MenuAction = keyof typeof actionInfo;
+
+export function MemoEditor({ id, quick = false, editorRef, onBack, onSaved, onAction }: {
+  id: string;
+  quick?: boolean;
+  editorRef: Ref<MemoEditorHandle>;
+  onBack: () => void;
+  onSaved: (memo: Memo) => void;
+  onAction: (action: Action, memo: Memo) => void;
+}) {
+  const [entry, setEntry] = useState<{ memo: Memo; key: number } | null>(null);
+  const [loadError, setLoadError] = useState('');
+  const [actionError, setActionError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const [conceal, setConceal] = useState(false);
+  const surface = useRef<EditingHandle>(null);
+  const loadGeneration = useRef(0);
+  const acting = useRef(false);
+  const pointerOverEye = useRef(false);
+  const memo = entry?.memo;
+  const { peek, peekError, reveal, revoke } = useHiddenPreview(id, quick && memo?.masked === true && !busy);
+
+  const reload = useCallback(async (discardDraft = false) => {
+    const attempt = ++loadGeneration.current;
+    revoke();
+    setLoadError('');
+    try {
+      const memo = await getMemo(id);
+      if (attempt !== loadGeneration.current || (!memo.masked && !discardDraft && surface.current?.hasChanges())) return;
+      setEntry({ memo, key: attempt });
+    } catch (error) {
+      if (attempt !== loadGeneration.current || (!discardDraft && surface.current?.hasChanges())) return;
+      setEntry(null);
+      setLoadError(memoError(error));
+    }
+  }, [id, revoke]);
+
+  useEffect(() => {
+    void reload();
+    return () => { loadGeneration.current += 1; };
+  }, [reload]);
+
+  useImperativeHandle(editorRef, () => ({
+    flush: () => acting.current ? Promise.resolve(false) : surface.current?.flush() ?? Promise.resolve(true),
+    revoke,
+    changed(change) {
+      if (change.id !== id || change.source === (quick ? 'quick' : 'main')) return;
+      if (change.masked) {
+        revoke();
+        setEntry((previous) => previous && { ...previous, memo: maskPreview({ ...previous.memo, rev: change.rev }) });
+        void reload();
+      } else if (!surface.current?.hasChanges()) {
+        void reload();
+      }
+    },
+  }), [id, quick, reload, revoke]);
+
+  function saved(memo: Memo) {
+    setEntry((previous) => {
+      if (!previous || previous.memo.rev > memo.rev || previous.memo.masked) return previous;
+      return { ...previous, memo };
+    });
+    onSaved(memo);
+  }
+
+  async function act(action: Action) {
+    if (acting.current || !entry) return;
+    acting.current = true;
+    setActionError('');
+    setBusy(true);
+    if (action === 'mask') setConceal(true);
+    try {
+      if (surface.current && !(await surface.current.flush())) return;
+      const current = surface.current?.currentMemo() ?? entry.memo;
+      const result = await changeMemo(current, action);
+      surface.current?.adopt(result);
+      setEntry((previous) => {
+        if (previous && previous.memo.rev > result.rev) return previous;
+        return { memo: result, key: previous?.key ?? 0 };
+      });
+      setConfirm(false);
+      onAction(action, result);
+    } catch (error) {
+      setActionError(memoError(error));
+      if ((error === 'stale_revision' || error === 'not_found') && !surface.current?.hasChanges()) void reload();
+    } finally {
+      acting.current = false;
+      setBusy(false);
+      setConceal(false);
+    }
+  }
+
+  const actions: MenuAction[] = memo?.deletedMs != null ? ['restore', 'purge'] : [
+    memo?.pinned ? 'unpin' : 'pin', memo?.archived ? 'unarchive' : 'archive', 'trash',
+  ];
+
+  return (
+    <section className="memo-editor" aria-label="编辑备忘">
+      <header className="editor-header">
+        <button type="button" className="button subtle back-button" onClick={onBack} disabled={busy}><ArrowLeft size={17} />返回列表</button>
+        <div className="editor-actions">
+          {quick && memo && (
+            <button type="button" className="icon-button privacy-eye"
+              aria-label={memo.masked ? '关闭遮挡' : '开启遮挡'}
+              title={memo.masked ? '悬停眼睛临时查看，点击关闭遮挡' : '开启遮挡'}
+              aria-keyshortcuts={memo.masked ? 'Space' : undefined}
+              disabled={busy}
+              onPointerEnter={(event) => {
+                if (event.pointerType === 'touch' || pointerOverEye.current) return;
+                pointerOverEye.current = true;
+                reveal();
+              }}
+              onPointerLeave={() => { pointerOverEye.current = false; revoke(); }}
+              onBlur={revoke}
+              onKeyDown={(event) => {
+                if (!memo.masked || event.code !== 'Space') return;
+                event.preventDefault();
+                if (!event.repeat) reveal();
+              }}
+              onKeyUp={(event) => {
+                if (!memo.masked || event.code !== 'Space') return;
+                event.preventDefault();
+                revoke();
+              }}
+              onClick={() => { revoke(); void act(memo.masked ? 'unmask' : 'mask'); }}>
+              {memo.masked ? <EyeOff size={19} /> : <Eye size={19} />}
+            </button>
+          )}
+          {memo && (
+            <details className="action-menu">
+              <summary className="icon-button" aria-label="更多备忘操作" title="更多备忘操作"><Ellipsis size={19} /></summary>
+              <div className="action-options" aria-label="备忘操作">
+                {actions.map((action) => {
+                  const { label, icon: Icon } = actionInfo[action];
+                  return <button type="button" className="button subtle" key={action} disabled={busy} onClick={(event) => {
+                    event.currentTarget.closest('details')?.removeAttribute('open');
+                    if (action === 'purge') setConfirm(true);
+                    else void act(action);
+                  }}><Icon size={16} />{label}</button>;
+                })}
+              </div>
+            </details>
+          )}
+        </div>
+      </header>
+
+      {loadError && <p className="editor-alert error-text" role="alert">{loadError}</p>}
+      {actionError && <p className="editor-alert error-text" role="alert">{actionError}</p>}
+      {!memo && !loadError && <p className="editor-alert" role="status">正在读取备忘…</p>}
+      {confirm && (
+        <div className="confirm-panel" role="group" aria-label="确认彻底删除">
+          <p>彻底删除这条备忘及附件后，将无法恢复。</p>
+          <button type="button" className="button subtle" disabled={busy} onClick={() => setConfirm(false)}>取消</button>
+          <button type="button" className="button danger" disabled={busy} onClick={() => void act('purge')}>彻底删除</button>
+        </div>
+      )}
+      {memo?.masked && <HiddenContent peek={peek} peekError={peekError} quick={quick} />}
+      {memo && !memo.masked && (
+        <div className="editing-frame" hidden={conceal}>
+          <EditingSurface key={entry.key} memo={memo} busy={busy} onSaved={saved} onReload={() => void reload(true)} surfaceRef={surface} />
+        </div>
+      )}
+    </section>
+  );
+}

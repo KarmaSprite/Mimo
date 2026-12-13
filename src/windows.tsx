@@ -1,22 +1,34 @@
 import { invoke } from '@tauri-apps/api/core';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Ref } from 'react';
+import { Archive, ArrowLeft, ArrowUpRight, ArchiveRestore, FileText, Minus, Plus, SquarePen, Trash2, X } from 'lucide-react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Composer, useComposer } from './Composer';
 import { listenForQuickInput, type Capture } from './desktop';
-
-const sample = '周五 17:00 前交实验报告。';
+import { MemoEditor, type MemoEditorHandle } from './MemoEditor';
+import { MemoList, SearchField, useMemoCollection, type MemoChange } from './MemoList';
+import type { Action, Memo, Scope } from './memos';
+import { useExitGuard } from './useExitGuard';
 
 const quickStatus: Record<Capture['kind'], string> = {
-  selected: '已载入选区，可以编辑。',
-  empty: '没有选中文字。',
+  selected: '已载入选区，可以编辑后保存。',
+  empty: '没有选中文字，可以直接输入。',
   unsupported: '当前应用无法读取选区，请先复制再粘贴。',
   protected: '受保护的输入框，无法读取选区。',
   timeout: '获取选区超时，可以手动输入或粘贴。',
-  manual: '可在这里直接输入，或粘贴已复制的内容。',
+  manual: '输入文字，或按 Ctrl + V 粘贴。',
 };
 
 const actionFailures = {
   hide_window: '暂时无法收起，请再试一次。',
   open_quick: '快记暂时无法打开，可从托盘重试。',
   open_main: '主窗口暂时无法打开，可从托盘重试。',
+};
+
+type Page = { kind: 'list' | 'compose' } | { kind: 'memo'; id: string };
+
+const scopeInfo = {
+  active: { label: '备忘', icon: FileText, empty: '还没有备忘。' },
+  archived: { label: '归档', icon: Archive, empty: '还没有归档备忘。' },
+  trash: { label: '回收站', icon: Trash2, empty: '回收站是空的。' },
 };
 
 function useWindowAction() {
@@ -43,34 +55,19 @@ function Mark() {
   return <span className="note-mark" aria-hidden="true" />;
 }
 
-function PaperInput({ label, describedBy, value, onChange, placeholder, inputRef }: {
-  label: string;
-  describedBy: string;
-  value: string;
-  onChange: (text: string) => void;
-  placeholder: string;
-  inputRef: Ref<HTMLTextAreaElement>;
-}) {
-  return (
-    <textarea
-      ref={inputRef}
-      className="paper-input"
-      aria-labelledby={label}
-      aria-describedby={describedBy}
-      autoComplete="off"
-      spellCheck={false}
-      value={value}
-      onChange={(event) => onChange(event.currentTarget.value)}
-      placeholder={placeholder}
-    />
-  );
-}
-
 export function MainWindow({ desktop }: { desktop: boolean }) {
-  const [draft, setDraft] = useState('');
+  const [scope, setScope] = useState<Scope>('active');
+  const [query, setQuery] = useState('');
+  const [page, setPage] = useState<Page>({ kind: 'list' });
   const [hotkeyAvailable, setHotkeyAvailable] = useState<boolean | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
+  const editor = useRef<MemoEditorHandle>(null);
+  const navigation = useRef(0);
   const { busy, error, run } = useWindowAction();
+  const memoChanged = useCallback((change: MemoChange) => editor.current?.changed(change), []);
+  const collection = useMemoCollection(scope, query, desktop, memoChanged);
+  const composer = useComposer(collection.refresh);
+  useExitGuard(editor, composer.draft.status);
 
   useEffect(() => {
     if (!desktop) return;
@@ -83,142 +80,201 @@ export function MainWindow({ desktop }: { desktop: boolean }) {
     return () => { active = false; };
   }, [desktop]);
 
-  const hasSample = draft === sample;
+  useLayoutEffect(() => {
+    if (page.kind === 'compose') input.current?.focus({ preventScroll: true });
+  }, [page]);
+
+  function navigate(next: Page, nextScope = scope) {
+    if (next.kind === 'memo' && page.kind === 'memo' && next.id === page.id) return;
+    const attempt = ++navigation.current;
+    void (async () => {
+      if (editor.current && !(await editor.current.flush())) return;
+      if (attempt !== navigation.current) return;
+      setScope(nextScope);
+      if (scope !== nextScope || next.kind === 'compose') setQuery('');
+      setPage(next);
+    })();
+  }
+
+  function afterAction(action: Action) {
+    collection.refresh();
+    if (action === 'archive' || action === 'unarchive' || action === 'trash' || action === 'purge' || action === 'restore') {
+      setPage({ kind: 'list' });
+    }
+  }
+
+  const selectedId = page.kind === 'memo' ? page.id : null;
+  const panelOpen = page.kind !== 'list';
 
   return (
     <main className="main-window">
       <header className="main-header">
         <div className="brand"><Mark />DeskPlan</div>
         {desktop && (
-          <button className="button subtle tray-button" disabled={busy} onClick={() => run('hide_window')}>
-            收起到托盘
-          </button>
+          <div className="workspace-actions">
+            {hotkeyAvailable === false && <span className="hotkey-warning" role="status">快捷键未启用，可能已被占用。</span>}
+            <button type="button" className="button subtle quick-launch" disabled={busy} title="打开快记" onClick={() => run('open_quick')}>
+              <SquarePen size={16} />打开快记 {hotkeyAvailable === true && <kbd>Alt + Q</kbd>}
+            </button>
+            <button type="button" className="icon-button tray-button" aria-label="收起到托盘" title="收起到托盘" disabled={busy} onClick={() => run('hide_window')}><Minus size={18} /></button>
+          </div>
         )}
       </header>
+      {error && <p className="workspace-error error-text" role="alert">{error}</p>}
 
-      <div className="main-body">
-        <section className="main-note" aria-labelledby="note-title">
-          <h1 id="note-title">随手记</h1>
-          <p className="note-description" id="note-description">文字仅保留在内存中，退出后清空。</p>
-          <PaperInput
-            inputRef={input}
-            label="note-title"
-            describedBy="note-description"
-            value={draft}
-            onChange={setDraft}
-            placeholder="写下一件事…"
-          />
-          <div className="sample-control">
-            <button
-              className="button subtle"
-              disabled={!hasSample && draft.trim() !== ''}
-              onClick={() => {
-                setDraft(hasSample ? '' : sample);
-                input.current?.focus();
-              }}
-            >
-              {hasSample ? '清空样例' : '填入样例'}
-            </button>
+      <div className="main-workspace" data-panel-open={panelOpen}>
+        <aside className="sidebar" aria-label="备忘列表">
+          <div className="sidebar-header">
+            <div className="sidebar-heading"><h1>{scopeInfo[scope].label}</h1>
+              {desktop && <button type="button" className="button primary" onClick={() => navigate({ kind: 'compose' }, 'active')}><Plus size={16} />新建备忘</button>}
+            </div>
+            {desktop && <>
+              <SearchField query={query} onQuery={setQuery} />
+              <nav className="scope-nav" aria-label="备忘分类">
+                {(Object.keys(scopeInfo) as Scope[]).map((item) => {
+                  const { label, icon: Icon } = scopeInfo[item];
+                  return <button type="button" className="scope-button" key={item} aria-current={scope === item ? 'page' : undefined}
+                    onClick={() => navigate({ kind: 'list' }, item)}><Icon size={15} />{label}</button>;
+                })}
+              </nav>
+            </>}
           </div>
-        </section>
-
-        <aside className="quick-guide" aria-labelledby="guide-title">
-          <h2 id="guide-title">快记</h2>
-          <div className="shortcut" aria-label="Alt 加 Q">
-            <kbd>Alt</kbd><span aria-hidden="true">+</span><kbd>Q</kbd>
+          <div className="sidebar-items">
+            <MemoList memos={collection.memos} selectedId={selectedId} onSelect={(memo) => navigate({ kind: 'memo', id: memo.id })} empty={
+              !desktop ? '在桌面应用中保存和搜索备忘。' : collection.error ? <>
+                <p>暂时无法读取备忘。</p><button type="button" className="button subtle" onClick={collection.refresh}>重新读取</button>
+              </> : !collection.ready ? '正在读取备忘…' : query.trim() ? '没有匹配的备忘。' : scopeInfo[scope].empty
+            } />
           </div>
-          <p className="guide-copy" role="status">
-            {!desktop && '在桌面应用中可用。'}
-            {desktop && hotkeyAvailable === null && '正在检查快捷键…'}
-            {desktop && hotkeyAvailable === true && '选中文字后按快捷键，打开选区预览。'}
-            {desktop && hotkeyAvailable === false && '快捷键未启用，可能已被占用。可从托盘打开。'}
-          </p>
-          {desktop && (
-            <button className="button primary" disabled={busy} onClick={() => run('open_quick')}>
-              打开快记 <span aria-hidden="true">↗</span>
-            </button>
-          )}
         </aside>
-        {error && <p className="main-error" role="alert">{error}</p>}
+
+        <div className="main-detail">
+          {selectedId ? (
+            <MemoEditor key={selectedId} id={selectedId} editorRef={editor} onBack={() => navigate({ kind: 'list' })} onSaved={collection.refresh} onAction={afterAction} />
+          ) : scope !== 'active' ? (
+            <div className="detail-empty"><ArchiveRestore size={24} aria-hidden="true" /><p>选择一条备忘查看正文。</p></div>
+          ) : (
+            <section className="main-compose" aria-labelledby="compose-title">
+              {panelOpen && <button type="button" className="button subtle back-button mobile-back" onClick={() => navigate({ kind: 'list' })}><ArrowLeft size={17} />返回列表</button>}
+              <h2 id="compose-title">新建备忘</h2>
+              <p>写下文字或粘贴图片，内容保存在这台电脑上。</p>
+              <Composer controller={composer} inputRef={input} labelledBy="compose-title" disabled={!desktop} />
+            </section>
+          )}
+        </div>
       </div>
     </main>
   );
 }
 
 export function QuickWindow() {
-  const [session, setSession] = useState<{ kind: Capture['kind'] } | null>(null);
-  const [text, setText] = useState('');
+  const [session, setSession] = useState<{ kind: Capture['kind']; retained: boolean } | null>(null);
   const [listenerError, setListenerError] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
+  const editor = useRef<MemoEditorHandle>(null);
+  const navigation = useRef(0);
   const { busy, error, clearError, run } = useWindowAction();
+  const memoChanged = useCallback((change: MemoChange) => editor.current?.changed(change), []);
+  const collection = useMemoCollection('active', '', true, memoChanged);
+  const { refresh } = collection;
+  const composer = useComposer(refresh);
+  const { loadPreview } = composer;
+  useExitGuard(editor, composer.draft.status);
+
+  const displayComposer = useCallback((capture: Capture | null) => {
+    const attempt = ++navigation.current;
+    const previous = editor.current;
+    previous?.revoke();
+    clearError();
+
+    void (async () => {
+      if (previous && !(await previous.flush())) return;
+      if (attempt !== navigation.current) return;
+      const replaced = loadPreview(capture?.kind === 'selected' ? capture.text : '');
+      setSelectedId(null);
+      setSession(capture ? { kind: capture.kind, retained: !replaced } : null);
+      if (capture) refresh();
+    })();
+  }, [clearError, loadPreview, refresh]);
 
   useEffect(() => listenForQuickInput(
-    (capture) => {
-      setText(capture.kind === 'selected' ? capture.text : '');
-      setSession({ kind: capture.kind });
-      clearError();
-    },
-    () => {
-      setText('');
-      setSession(null);
-      clearError();
-    },
+    displayComposer,
+    () => displayComposer(null),
     () => setListenerError(true),
-  ), [clearError]);
+  ), [displayComposer]);
 
   useLayoutEffect(() => {
-    if (session) input.current?.focus({ preventScroll: true });
-  }, [session]);
+    if (session && !selectedId) input.current?.focus({ preventScroll: true });
+  }, [session, selectedId]);
 
   useEffect(() => {
     const handleEscape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented || event.repeat) return;
-      // Esc first belongs to the IME while a candidate is being composed.
       if (event.isComposing || event.keyCode === 229) return;
       event.preventDefault();
+      editor.current?.revoke();
       run('hide_window');
     };
     window.addEventListener('keydown', handleEscape);
     return () => window.removeEventListener('keydown', handleEscape);
   }, [run]);
 
-  const status = listenerError
-    ? '快记暂时无法接收选区，可以手动输入。'
-    : session && quickStatus[session.kind];
+  const status = listenerError ? '快记暂时无法接收选区，可以手动输入。' : session?.retained
+    ? '保留了上次待保存的草稿。' : session && quickStatus[session.kind];
+
+  function openMemo(memo: Memo) {
+    navigation.current += 1;
+    setSelectedId(memo.id);
+  }
+
+  function returnToComposer() {
+    const attempt = ++navigation.current;
+    editor.current?.revoke();
+    void (async () => {
+      if (editor.current && !(await editor.current.flush())) return;
+      if (attempt === navigation.current) setSelectedId(null);
+    })();
+  }
+
+  function afterAction(action: Action) {
+    collection.refresh();
+    if (action === 'archive' || action === 'trash') setSelectedId(null);
+  }
+
+  function nativeAction(action: 'open_main' | 'hide_window') {
+    editor.current?.revoke();
+    run(action);
+  }
 
   return (
     <main className="quick-window">
       <header className="quick-header">
-        <h1 id="quick-title"><Mark />快记</h1>
-        <button
-          className="button subtle close-button"
-          aria-label="收起快记"
-          aria-keyshortcuts="Escape"
-          title="收起快记（Esc）"
-          disabled={busy}
-          onClick={() => run('hide_window')}
-        >
-          <span aria-hidden="true">×</span>
-        </button>
+        <h1><Mark />快记</h1>
+        <div className="workspace-actions">
+          <button type="button" className="button subtle" disabled={busy} onClick={() => nativeAction('open_main')}>打开主窗 <ArrowUpRight size={15} /></button>
+          <button type="button" className="icon-button close-button" aria-label="收起快记" aria-keyshortcuts="Escape"
+            title="收起快记（Esc）" disabled={busy} onClick={() => nativeAction('hide_window')}><X size={19} /></button>
+        </div>
       </header>
-
-      <p className="quick-status" id="quick-status" role="status">
-        {error || status || quickStatus.manual}
-      </p>
-      <PaperInput
-        inputRef={input}
-        label="quick-title"
-        describedBy="quick-status"
-        value={text}
-        onChange={setText}
-        placeholder="输入文字或按 Ctrl + V 粘贴"
-      />
-      <footer className="quick-footer">
-        <p className="discard-note"><kbd>Esc</kbd> 收起后清空</p>
-        <button className="button subtle" disabled={busy} onClick={() => run('open_main')}>
-          打开主窗 <span aria-hidden="true">↗</span>
-        </button>
-      </footer>
+      {error && <p className="quick-status error-text" role="alert">{error}</p>}
+      {selectedId ? (
+        <MemoEditor key={selectedId} id={selectedId} quick editorRef={editor} onBack={returnToComposer} onSaved={collection.refresh} onAction={afterAction} />
+      ) : (
+        <div className="quick-home">
+          <section className="quick-compose" aria-labelledby="quick-title">
+            <h2 id="quick-title" className="sr-only">快记内容</h2>
+            <p className="quick-status" role="status">{status || quickStatus.manual}</p>
+            <Composer controller={composer} inputRef={input} labelledBy="quick-title" />
+          </section>
+          <section className="quick-recent" aria-labelledby="recent-title">
+            <h2 id="recent-title">备忘</h2>
+            <MemoList memos={collection.memos} selectedId={null} compact onSelect={openMemo}
+              empty={collection.error ? <><p>暂时无法读取备忘。</p><button type="button" className="button subtle" onClick={collection.refresh}>重新读取</button></>
+                : collection.ready ? '还没有备忘。' : '正在读取备忘…'} />
+          </section>
+        </div>
+      )}
     </main>
   );
 }
