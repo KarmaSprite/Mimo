@@ -179,11 +179,12 @@ const actionInfo = {
 
 type MenuAction = keyof typeof actionInfo;
 
-export function MemoEditor({ id, quick = false, editorRef, onBack, onSaved, onAction, interpretation, onSource }: {
+export function MemoEditor({ id, quick = false, editorRef, onBack, backLabel = '返回列表', onSaved, onAction, interpretation, onSource }: {
   id: string;
   quick?: boolean;
   editorRef: Ref<MemoEditorHandle>;
   onBack: () => void;
+  backLabel?: string;
   onSaved: (memo: Memo) => void;
   onAction: (action: Action, memo: Memo) => void;
   interpretation: ReviewController;
@@ -325,7 +326,7 @@ export function MemoEditor({ id, quick = false, editorRef, onBack, onSaved, onAc
   return (
     <section className="memo-editor" aria-label="编辑备忘">
       <header className="editor-header">
-        <button type="button" className="button subtle back-button" onClick={onBack} disabled={busy || Boolean(recovery)}><ArrowLeft size={17} />返回列表</button>
+        <button type="button" className="button subtle back-button" onClick={onBack} disabled={busy || Boolean(recovery)}><ArrowLeft size={17} />{backLabel}</button>
         <div className="editor-actions">
           {quick && memo && (
             <button type="button" className="icon-button privacy-eye"

@@ -87,6 +87,27 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
+describe('主窗日程和备忘导航', () => {
+  it('默认显示日程，能回查同一备忘、返回日程、切回备忘列表', async () => {
+    vi.mocked(invoke).mockImplementation(async (command) => {
+      if (command === 'schedule_day') return { items: [{
+        id: 'memo:fixture', rev: 1, kind: 'unassigned', title: memo.title, sourceId: memo.id,
+        sourceRev: 1, sourceLabel: '备忘', bucket: 'note', conflictWith: [], reminderMin: null,
+        evidence: fixture, startMs: null, endMs: null, dueMs: null,
+      }] } as never;
+      return false as never;
+    });
+    await act(async () => root.render(<MainWindow desktop />));
+    expect(container.querySelector('.main-workspace')).toBeNull();
+    await act(async () => button('打开原文').click());
+    expect(vi.mocked(getMemo).mock.calls.at(-1)?.[0]).toBe(memo.id);
+    await act(async () => button('返回日程').click());
+    expect(button('日程').getAttribute('aria-current')).toBe('page');
+    await act(async () => button('备忘').click());
+    expect(container.querySelector('.main-workspace')).not.toBeNull();
+  });
+});
+
 describe('快记窗口', () => {
   it('两项监听均就绪后读取缓存选区，收到 dismiss 后清空', async () => {
     vi.mocked(invoke).mockImplementation(async (command) => {
@@ -220,7 +241,7 @@ describe('快记窗口', () => {
 
 describe('主窗口', () => {
   it('空白启动，开窗与收起不删除当前文字', async () => {
-    await act(async () => root.render(<MainWindow desktop />));
+    await act(async () => root.render(<MainWindow desktop initialPage="list" />));
     expect(textarea().value).toBe('');
     expect(container.textContent).toContain('快捷键未启用');
 
@@ -236,7 +257,7 @@ describe('主窗口', () => {
     vi.mocked(listMemos).mockResolvedValue([memo]);
     vi.mocked(changeMemo).mockResolvedValue({ ...memo, pinned: true, rev: 2 });
     vi.mocked(saveMemo).mockResolvedValue({ ...memo, pinned: true, rev: 3, title: '中文新标题' });
-    await act(async () => root.render(<MainWindow desktop />));
+    await act(async () => root.render(<MainWindow desktop initialPage="list" />));
     await openFixture();
     await act(async () => container.querySelector('summary')?.click());
     await act(async () => button('置顶').click());
@@ -251,7 +272,7 @@ describe('主窗口', () => {
 
   it('跨窗遮挡事件撤下列表和当前正文，主窗不请求私密文本', async () => {
     vi.mocked(listMemos).mockResolvedValue([memo]);
-    await act(async () => root.render(<MainWindow desktop />));
+    await act(async () => root.render(<MainWindow desktop initialPage="list" />));
     await openFixture();
     expect(container.textContent).toContain(fixture);
 
@@ -270,7 +291,7 @@ describe('主窗口', () => {
   it('跨窗遮挡时封存失败草稿，解除后可复制或放弃，保留新的已保存版本', async () => {
     vi.mocked(listMemos).mockResolvedValue([memo]);
     vi.mocked(saveMemo).mockRejectedValue('stale_revision');
-    await act(async () => root.render(<MainWindow desktop />));
+    await act(async () => root.render(<MainWindow desktop initialPage="list" />));
     await openFixture();
 
     const draft = '冲突的合成草稿';
@@ -315,7 +336,7 @@ describe('主窗口', () => {
       vi.mocked(getMemo).mockResolvedValue(saved);
       return saved;
     });
-    await act(async () => root.render(<MainWindow desktop />));
+    await act(async () => root.render(<MainWindow desktop initialPage="list" />));
     await openFixture();
     const field = container.querySelector<HTMLElement & { editor: Editor }>('.tiptap');
     if (!field) throw new Error('找不到富文本编辑器');
@@ -354,7 +375,7 @@ describe('主窗口', () => {
     });
     vi.mocked(readImage).mockResolvedValue(imageUrl);
 
-    await act(async () => root.render(<MainWindow desktop />));
+    await act(async () => root.render(<MainWindow desktop initialPage="list" />));
     await act(async () => {
       inputText(textarea(), fixture);
       paste(textarea(), [file]);

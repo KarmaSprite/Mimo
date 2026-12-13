@@ -102,7 +102,7 @@ async function elapse(milliseconds: number) {
 async function openEditor(initial = memo) {
   replies.set('memo_list', () => [initial]);
   replies.set('memo_get', () => initial);
-  await act(async () => root.render(<MainWindow desktop />));
+  await act(async () => root.render(<MainWindow desktop initialPage="list" />));
   await elapse(0);
   await act(async () => select<HTMLButtonElement>('.memo-row').click());
 }
@@ -147,7 +147,7 @@ afterEach(async () => {
 
 describe('G03 输入和剪贴板', () => {
   it('组合输入、选词、连续编辑与换行只触发一次停顿后的本地解析', async () => {
-    await act(async () => root.render(<MainWindow desktop />));
+    await act(async () => root.render(<MainWindow desktop initialPage="list" />));
     const field = select<HTMLTextAreaElement>('textarea');
     await act(async () => input(field, '明'));
     await elapse(300);
@@ -184,7 +184,7 @@ describe('G03 输入和剪贴板', () => {
   });
 
   it('仅保存写入原文并跳过整理', async () => {
-    await act(async () => root.render(<MainWindow desktop />));
+    await act(async () => root.render(<MainWindow desktop initialPage="list" />));
     const field = select<HTMLTextAreaElement>('textarea');
     await act(async () => input(field, notice));
     await act(async () => input(select<HTMLInputElement>('input[type="date"]'), '2026-12-12'));
@@ -203,7 +203,7 @@ describe('G03 输入和剪贴板', () => {
 
   it.each([false, true])('同一句查询的粘贴标记随预览和保存传递（粘贴 %s）', async (pasted) => {
     replies.set('interpret_preview', () => pasted ? blankReview : { ...blankReview, queryDay: '2026-12-15' });
-    await act(async () => root.render(<MainWindow desktop />));
+    await act(async () => root.render(<MainWindow desktop initialPage="list" />));
     const field = select<HTMLTextAreaElement>('textarea');
     await act(async () => {
       if (pasted) clipboardPaste(field, query);
@@ -341,7 +341,7 @@ describe('G03 整理与确认', () => {
     replies.set('interpret_preview', (args) => args && 'text' in args && args.text === '旧草稿' ? old.promise :
       { ...blankReview, question: '显示新预览' });
 
-    await act(async () => root.render(<MainWindow desktop />));
+    await act(async () => root.render(<MainWindow desktop initialPage="list" />));
     const field = select<HTMLTextAreaElement>('textarea');
     await act(async () => input(field, '旧草稿'));
     await elapse(500);

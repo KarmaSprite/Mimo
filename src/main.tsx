@@ -3,6 +3,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { createRoot } from 'react-dom/client';
 import { MainWindow, QuickWindow } from './windows';
 import './styles.css';
+import './navigation.css';
 
 const desktop = isTauri();
 const quick = desktop && getCurrentWindow().label === 'quick';

@@ -1,0 +1,418 @@
+// @vitest-environment jsdom
+import { invoke } from '@tauri-apps/api/core';
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ScheduleView } from './ScheduleView';
+import type { ScheduleDraft, ScheduleItem, SchedulePreview, ScheduleView as ScheduleData } from './schedule';
+
+vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
+
+const today = '2026-12-17';
+const tomorrow = '2026-12-18';
+const time = (day: string, clock: string) => Date.parse(day + 'T' + clock + ':00+08:00');
+
+function item(props: Pick<ScheduleItem, 'id' | 'kind' | 'title'> & Partial<ScheduleItem>): ScheduleItem {
+  return {
+    rev: 2, day: today, startMs: null, endMs: null, dueMs: null, place: null, evidence: null, sourceId: null, sourceRev: null,
+    sourceLabel: '合成数据', fixed: props.kind === 'fixed', locked: false, conflict: false, conflictWith: [], reason: null, bucket: null,
+    goalDay: null, done: false, reminderMin: null, ...props,
+  };
+}
+
+const fixtures = [
+  item({ id: 'entry:review', kind: 'fixed', title: '工作交接', place: '中厅', startMs: time(today, '11:00'), endMs: time(today, '12:00') }),
+  item({ id: 'entry:retro', kind: 'fixed', title: '早间同步', place: '东厅', startMs: time(today, '08:00'), endMs: time(today, '08:30') }),
+  item({ id: 'entry:report', kind: 'deadline', title: '实验报告', dueMs: time(today, '17:00'),
+    evidence: '实验报告 17 点前交', sourceId: 'report', sourceRev: 12 }),
+  item({ id: 'entry:dated', kind: 'unassigned', title: '上线复查', sourceId: 'dated', sourceRev: 9 }),
+  item({ id: 'memo:laundry', kind: 'unassigned', title: '买洗衣液', bucket: 'action', sourceId: 'laundry', sourceRev: 7 }),
+  item({ id: 'memo:rust', kind: 'unassigned', title: '有空学 Rust', bucket: 'later', sourceId: 'rust', sourceRev: 8, locked: true }),
+  item({ id: 'memo:exam', kind: 'unassigned', title: '准备期末考试', bucket: 'goal', sourceId: 'exam', sourceRev: 9 }),
+  item({ id: 'memo:room', kind: 'unassigned', title: '宿舍门牌 305', bucket: 'note', sourceId: 'room', sourceRev: 10 }),
+];
+
+let root: Root;
+let container: HTMLDivElement;
+let entries: ScheduleItem[];
+let preview: SchedulePreview | null;
+let rank: string[];
+let dayRequest: ((day: string) => Promise<ScheduleData>) | null;
+let previewRequest: (() => Promise<SchedulePreview>) | null;
+const onSource = vi.fn();
+const onCompose = vi.fn();
+
+function readDay(day: string): ScheduleData {
+  const ordered = (a: ScheduleItem, b: ScheduleItem) => {
+    const order = (entry: ScheduleItem) => rank.includes(entry.id) ? rank.indexOf(entry.id) : Infinity;
+    return order(a) - order(b);
+  };
+  const items = entries.filter((entry) => {
+    if (entry.id.startsWith('memo:')) return true;
+    if (entry.kind !== 'fixed') return entry.day === day || (entry.kind === 'unassigned' && !entry.day);
+    if (entry.startMs === null) return false;
+    return entry.startMs < time(nextDate(day), '00:00') && (entry.endMs ?? entry.startMs + 1) > time(day, '00:00');
+  }).sort(ordered);
+  const fixed = items.filter((entry) => entry.kind === 'fixed');
+  return { day, items: items.map((entry) => {
+    const conflicts = fixed.filter((other) => other !== entry && overlaps(entry, other));
+    return { ...entry, conflict: conflicts.length > 0, conflictWith: conflicts.map((other) => other.title) };
+  }) };
+}
+
+function nextDate(day: string) {
+  return new Date(time(day, '00:00') + 32 * 3_600_000).toISOString().slice(0, 10);
+}
+
+function overlaps(first: ScheduleItem, second: ScheduleItem) {
+  return first.kind === 'fixed' && second.kind === 'fixed'
+    && first.startMs !== null && second.startMs !== null
+    && first.startMs < (second.endMs ?? second.startMs + 1)
+    && second.startMs < (first.endMs ?? first.startMs + 1);
+}
+
+function mockPreview(input: ScheduleDraft): SchedulePreview {
+  if (!input.startMs || !input.title) throw new Error('缺少安排标题或开始时间');
+  const after = item({
+    id: 'entry:new', kind: 'fixed', title: input.title, day: new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' }).format(input.startMs),
+    startMs: input.startMs, endMs: input.endMs ?? null, place: input.place || null, evidence: input.evidence ?? null,
+    sourceId: input.sourceId ?? null, sourceRev: input.sourceRev ?? null, reminderMin: input.reminderMin ?? null,
+  });
+  return { token: 'preview-1', before: null, after, conflicts: entries.filter((entry) => overlaps(after, entry)) };
+}
+
+function find<E extends Element>(selector: string, target: ParentNode = container): E {
+  const element = target.querySelector<E>(selector);
+  if (!element) throw new Error('找不到 ' + selector);
+  return element;
+}
+
+function button(label: string, target: ParentNode = container) {
+  const element = [...target.querySelectorAll('button')].find((entry) =>
+    (entry.getAttribute('aria-label') ?? entry.textContent?.trim()) === label,
+  );
+  if (!element) throw new Error('找不到按钮 ' + label);
+  return element;
+}
+
+function dialog() {
+  return find<HTMLDialogElement>('dialog[open]');
+}
+
+function field(label: string, target: ParentNode = dialog()) {
+  const element = [...target.querySelectorAll('label')].find((entry) => entry.textContent?.startsWith(label))?.querySelector('input');
+  if (!element) throw new Error('找不到输入框 ' + label);
+  return element;
+}
+
+const click = async (element: HTMLElement) => act(async () => element.click());
+
+async function setValue(element: HTMLInputElement, value: string) {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(element, value);
+    element.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+
+async function render(refreshStamp = 0) {
+  await act(async () => root.render(<ScheduleView refreshStamp={refreshStamp} onSource={onSource} onCompose={onCompose} />));
+}
+
+const pickDate = (day: string) => setValue(find<HTMLInputElement>('input[aria-label="选择日期"]'), day);
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(time(today, '09:00'));
+  vi.resetAllMocks();
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  entries = structuredClone(fixtures);
+  preview = null;
+  rank = [];
+  dayRequest = null;
+  previewRequest = null;
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'schedule_day') {
+      const { day } = args as { day: string };
+      return (dayRequest ? await dayRequest(day) : readDay(day)) as never;
+    }
+    if (command === 'schedule_preview') {
+      const { input } = args as { input: ScheduleDraft };
+      preview = previewRequest ? await previewRequest() : mockPreview(input);
+      return preview as never;
+    }
+    if (command === 'schedule_confirm') {
+      if (!preview || (args as { token: string }).token !== preview.token) throw 'stale_revision';
+      entries.push(preview.after);
+      return { undoId: 'undo-1', duplicate: false } as never;
+    }
+    if (command === 'schedule_undo') {
+      entries = entries.filter((entry) => entry.id !== 'entry:new');
+      return undefined as never;
+    }
+    if (command === 'schedule_reorder') {
+      rank = (args as { ids: string[] }).ids;
+      return undefined as never;
+    }
+    if (command === 'schedule_note_plan') {
+      const { id, goalDay, done } = args as { id: string; goalDay: string | null; done: boolean };
+      entries = entries.map((entry) => entry.sourceId === id ? { ...entry, goalDay, done } : entry);
+      return undefined as never;
+    }
+    throw new Error('未预期的日程操作 ' + command);
+  });
+  container = document.createElement('div');
+  document.body.append(container);
+  root = createRoot(container);
+});
+
+afterEach(async () => {
+  await act(async () => root.unmount());
+  container.remove();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe('G04 日程页 DOM 交互', () => {
+  it('按日显示过去、现在和下一项，截止及仅含日期的事项可独立回查', async () => {
+    await render();
+    await click(button('今天'));
+    const timeline = find('.schedule-timeline');
+    expect([...timeline.children].map((entry) => entry.querySelector('h3')?.textContent ?? '现在')).toEqual(['早间同步', '现在', '工作交接']);
+    expect(find('.schedule-event.is-past').textContent).toContain('早间同步');
+    expect(find('.schedule-up-next').textContent).toContain('下一项工作交接11:00中厅');
+    const deadlines = find('#schedule-deadlines').parentElement!;
+    expect(deadlines.textContent).toContain('17:00 前');
+    expect(deadlines.textContent).toContain('仅定日期');
+    const report = find('article', deadlines);
+    expect(find('blockquote', report).textContent).toBe('实验报告 17 点前交');
+    await click(button('打开原文', report));
+    expect(onSource).toHaveBeenCalledWith('report');
+
+    await click(button('后一天'));
+    expect(find<HTMLInputElement>('input[type=date]').value).toBe(tomorrow);
+    await click(button('前一天'));
+    expect(find<HTMLInputElement>('input[type=date]').value).toBe(today);
+    await pickDate('2026-12-24');
+    await act(async () => root.render(null));
+    await render();
+    expect(find<HTMLInputElement>('input[type=date]').value).toBe('2026-12-24');
+    await click(button('记备忘'));
+    expect(onCompose).toHaveBeenCalledOnce();
+    await click(button('今天'));
+    expect(find<HTMLInputElement>('input[type=date]').value).toBe(today);
+  });
+
+  it('确认的行动保留原文时刻，不当成固定事件占用时间', async () => {
+    entries.push(item({ id: 'entry:action', kind: 'unassigned', title: '复习英语', startMs: time(today, '11:30') }));
+    await render();
+    await click(button('今天'));
+    const dated = find('#schedule-deadlines').parentElement!;
+    expect(dated.textContent).toContain('11:30 待安排');
+    expect(dated.textContent).toContain('复习英语');
+    expect(find('.schedule-timeline').textContent).not.toContain('复习英语');
+    expect(container.querySelectorAll('.schedule-event.is-conflict')).toHaveLength(0);
+  });
+
+  it('M43 手工会议预览保留重叠双方，取消只关闭，确认和撤销刷新日程', async () => {
+    await render();
+    await click(button('今天'));
+
+    async function fill() {
+      await click(button('添加固定安排'));
+      await setValue(field('标题'), '设计会议');
+      await setValue(field('开始时间'), '11:30');
+      await setValue(field('结束时间'), '12:30');
+      await setValue(field('地点'), '西厅');
+      await setValue(field('提前提醒'), '0');
+      await click(button('查看预览', dialog()));
+    }
+
+    await fill();
+    expect(dialog().textContent).toContain('新增安排设计会议');
+    expect(dialog().textContent).toContain('西厅');
+    expect(dialog().textContent).toContain('提前 0 分钟提醒');
+    expect(dialog().textContent).toContain('工作交接');
+    expect(dialog().textContent).toContain('中厅');
+    await click(button('取消', dialog().querySelector('.schedule-preview')!));
+    expect(invoke).not.toHaveBeenCalledWith('schedule_confirm', expect.anything());
+    expect(container.querySelector('dialog')).toBeNull();
+
+    await fill();
+    await click(button('确认变更', dialog()));
+    expect(invoke).toHaveBeenCalledWith('schedule_confirm', { token: 'preview-1' });
+    const conflicts = [...container.querySelectorAll('.schedule-event.is-conflict')].map((entry) => entry.textContent);
+    expect(conflicts).toEqual([expect.stringContaining('与 设计会议（西厅） 重叠'), expect.stringContaining('与 工作交接（中厅） 重叠')]);
+    await click(button('撤销'));
+    expect(invoke).toHaveBeenCalledWith('schedule_undo', { undoId: 'undo-1' });
+    expect(container.querySelectorAll('.schedule-event.is-conflict')).toHaveLength(0);
+    expect(container.textContent).not.toContain('设计会议');
+  });
+
+  it('跨日只创建一项，日期跳到开始日，撤销回到申请日', async () => {
+    await render();
+    await click(button('今天'));
+    await click(button('添加固定安排'));
+    await setValue(field('标题'), '跨夜维护');
+    await setValue(field('开始日期'), tomorrow);
+    await setValue(field('开始时间'), '23:30');
+    await setValue(field('结束日期'), '2026-12-19');
+    await setValue(field('结束时间'), '01:00');
+    await click(button('查看预览', dialog()));
+    expect(invoke).toHaveBeenCalledWith('schedule_preview', { input: expect.objectContaining({
+      startMs: time(tomorrow, '23:30'), endMs: time('2026-12-19', '01:00'),
+    }) });
+    await click(button('确认变更', dialog()));
+    expect(find<HTMLInputElement>('input[aria-label="选择日期"]').value).toBe(tomorrow);
+    expect(find('.schedule-timeline').textContent).toContain('跨夜维护');
+    await click(button('后一天'));
+    expect(find('.schedule-timeline').textContent).toContain('跨夜维护');
+    expect(invoke).toHaveBeenCalledWith('schedule_confirm', { token: 'preview-1' });
+    expect(entries.filter((entry) => entry.title === '跨夜维护')).toHaveLength(1);
+    await click(button('撤销'));
+    expect(find<HTMLInputElement>('input[aria-label="选择日期"]').value).toBe(today);
+  });
+
+  it('M36 只对未排备忘拖动、按钮排序和恢复，包括已锁顺序的条目', async () => {
+    await render();
+    await click(button('今天'));
+    await click(button('上移 有空学 Rust'));
+    expect(invoke).toHaveBeenLastCalledWith('schedule_day', { day: today });
+    expect(invoke).toHaveBeenCalledWith('schedule_reorder', { day: today, ids: ['memo:rust', 'memo:laundry', 'memo:exam', 'memo:room'] });
+    expect(document.activeElement?.getAttribute('data-memo-id')).toBe('memo:rust');
+
+    const drag = find('[data-memo-id="memo:exam"] [draggable="true"]');
+    const target = find('[data-memo-id="memo:rust"]');
+    const start = new Event('dragstart', { bubbles: true });
+    Object.defineProperty(start, 'dataTransfer', { value: { effectAllowed: '', setData: vi.fn() } });
+    await act(async () => {
+      drag.dispatchEvent(start);
+      target.dispatchEvent(new MouseEvent('dragover', { bubbles: true, cancelable: true, clientY: -1 }));
+      target.dispatchEvent(new MouseEvent('drop', { bubbles: true, cancelable: true, clientY: -1 }));
+    });
+    expect(invoke).toHaveBeenCalledWith('schedule_reorder', { day: today, ids: ['memo:exam', 'memo:rust', 'memo:laundry', 'memo:room'] });
+    await click(button('恢复自动排序'));
+    expect(invoke).toHaveBeenCalledWith('schedule_reorder', { day: today, ids: [] });
+  });
+
+  it('M39 可补考试日期并标记待回顾，普通文本及目标没有完成勾选', async () => {
+    await render();
+    await click(button('今天'));
+    expect(find('[data-memo-id="memo:room"]').querySelector('input[type=checkbox]')).toBeNull();
+    const action = find<HTMLInputElement>('[data-memo-id="memo:laundry"] input[type=checkbox]');
+    await click(action);
+    expect(invoke).toHaveBeenCalledWith('schedule_note_plan', { id: 'laundry', rev: 7, goalDay: null, done: true });
+    expect(find<HTMLInputElement>('[data-memo-id="memo:laundry"] input[type=checkbox]').checked).toBe(true);
+
+    await click(button('补充考试日期'));
+    await setValue(field('考试日期'), '2026-12-16');
+    await click(button('保存考试日期', dialog()));
+    expect(invoke).toHaveBeenCalledWith('schedule_note_plan', { id: 'exam', rev: 9, goalDay: '2026-12-16', done: false });
+    const goal = find('[data-memo-id="memo:exam"]');
+    expect(goal.textContent).toContain('待回顾');
+    expect(goal.querySelector('input[type=checkbox]')).toBeNull();
+  });
+
+  it('从备忘手动添加可留空结束时间，并把当前修订和原文一起预览', async () => {
+    entries = entries.map((entry) => entry.id === 'memo:rust' ? { ...entry, evidence: '等有空再学 Rust' } : entry);
+    await render();
+    await click(button('今天'));
+    await click(button('安排时间', find('[data-memo-id="memo:rust"]')));
+    expect(field('标题').value).toBe('有空学 Rust');
+    await setValue(field('开始时间'), '13:30');
+    await click(button('查看预览', dialog()));
+    expect(invoke).toHaveBeenCalledWith('schedule_preview', { input: expect.objectContaining({
+      startMs: time(today, '13:30'), endMs: undefined, sourceId: 'rust', sourceRev: 8, evidence: '等有空再学 Rust',
+    }) });
+    expect(dialog().textContent).toContain('等有空再学 Rust');
+  });
+
+  it('刷新和失焦立即藏起旧原文，拒绝晚到的来源预览', async () => {
+    let finishPreview: (value: SchedulePreview) => void = () => {};
+    previewRequest = () => new Promise((resolve) => { finishPreview = resolve; });
+    await render();
+    await click(button('今天'));
+    await click(button('安排时间', find('[data-memo-id="memo:rust"]')));
+    await setValue(field('开始时间'), '13:00');
+    await click(button('查看预览', dialog()));
+
+    entries = entries.filter((entry) => entry.sourceId !== 'rust');
+    await render(1);
+    expect(container.textContent).not.toContain('有空学 Rust');
+    expect(container.querySelector('dialog')).toBeNull();
+    await act(async () => finishPreview(mockPreview({ action: 'add', title: '旧原文预览', startMs: time(today, '13:00') })));
+    expect(container.textContent).not.toContain('旧原文预览');
+
+    await act(async () => window.dispatchEvent(new Event('blur')));
+    expect(container.textContent).not.toContain('实验报告');
+    await act(async () => window.dispatchEvent(new Event('focus')));
+    expect(container.textContent).toContain('实验报告');
+    expect(container.textContent).not.toContain('有空学 Rust');
+  });
+
+  it('独立安排保留输入草稿，失焦时撤回含其他事件的预览', async () => {
+    await render();
+    await click(button('今天'));
+    await click(button('添加固定安排'));
+    await setValue(field('标题'), '晚到草稿');
+    await setValue(field('开始时间'), '11:30');
+    await setValue(field('地点'), '西厅');
+    await click(button('查看预览', dialog()));
+    expect(find('.schedule-preview').textContent).toContain('工作交接');
+    await act(async () => window.dispatchEvent(new Event('blur')));
+    expect(container.querySelector('.schedule-preview')).toBeNull();
+    expect(container.textContent).not.toContain('工作交接');
+    expect(field('标题').value).toBe('晚到草稿');
+    await render(1);
+    await act(async () => window.dispatchEvent(new Event('focus')));
+    expect(field('开始时间').value).toBe('11:30');
+    expect(field('地点').value).toBe('西厅');
+    expect(container.querySelector('.schedule-preview')).toBeNull();
+  });
+
+  it('保留没有日期的确认事项供回查，日期边界限制在 2000–2099 年', async () => {
+    entries.push(item({ id: 'entry:unscheduled', kind: 'unassigned', title: '确认后待安排', day: '', sourceId: 'undated' }));
+    await render();
+    await click(button('今天'));
+    const confirmed = find('[data-memo-id="entry:unscheduled"]');
+    expect(confirmed.textContent).toContain('确认后待安排');
+    expect(confirmed.textContent).not.toContain('仅定日期');
+    expect(confirmed.querySelector('[draggable], input, .schedule-memo-actions')).toBeNull();
+    await click(button('打开原文', confirmed));
+    expect(onSource).toHaveBeenCalledWith('undated');
+
+    const date = find<HTMLInputElement>('input[aria-label="选择日期"]');
+    expect(date.min).toBe('2000-01-01');
+    expect(date.max).toBe('2099-12-31');
+    await pickDate('1999-12-31');
+    expect(date.value).toBe(today);
+    await pickDate('2000-01-01');
+    expect(button('前一天').disabled).toBe(true);
+    await pickDate('2099-12-31');
+    expect(button('后一天').disabled).toBe(true);
+    await click(button('添加固定安排'));
+    expect(field('标题').maxLength).toBe(200);
+    expect(field('地点').maxLength).toBe(200);
+    expect(field('开始日期').min).toBe('2000-01-01');
+    expect(field('结束日期').max).toBe('2099-12-31');
+    await click(button('取消', dialog()));
+    await click(button('今天'));
+  });
+
+  it('快速切到另一日再返回时，过时同日结果不会覆盖最新数据', async () => {
+    const pending: Array<{ day: string; resolve: (data: ScheduleData) => void }> = [];
+    dayRequest = (day) => new Promise((resolve) => { pending.push({ day, resolve }); });
+    await render();
+    await click(button('今天'));
+    await click(button('后一天'));
+    await click(button('前一天'));
+    expect(pending.map((request) => request.day)).toEqual([today, tomorrow, today]);
+    await act(async () => pending[2].resolve(readDay(today)));
+    await act(async () => pending[0].resolve({
+      day: today, items: [item({ id: 'entry:old', kind: 'fixed', title: '已遮挡的旧日程' })],
+    }));
+    await act(async () => pending[1].resolve(readDay(tomorrow)));
+    expect(find('.schedule-timeline').textContent).toContain('工作交接');
+    expect(container.textContent).not.toContain('已遮挡的旧日程');
+  });
+
+});

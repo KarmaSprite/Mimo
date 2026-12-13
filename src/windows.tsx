@@ -1,6 +1,6 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { Archive, ArrowLeft, ArrowUpRight, ArchiveRestore, FileText, Minus, Plus, Settings2, SquarePen, Trash2, X } from 'lucide-react';
+import { Archive, ArrowLeft, ArrowUpRight, ArchiveRestore, CalendarDays, FileText, Minus, Plus, Settings2, SquarePen, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Composer, useComposer } from './Composer';
 import { listenForQuickInput, type Capture } from './desktop';
@@ -8,6 +8,7 @@ import { useReview } from './Interpretation';
 import { MemoEditor, type MemoEditorHandle } from './MemoEditor';
 import { MemoList, SearchField, useMemoCollection, type MemoChange } from './MemoList';
 import type { Action, Memo, Scope } from './memos';
+import { ScheduleView } from './ScheduleView';
 import { UnderstandingSettings } from './UnderstandingSettings';
 import { useExitGuard } from './useExitGuard';
 
@@ -26,7 +27,7 @@ const actionFailures = {
   open_main: '主窗口暂时无法打开，可从托盘重试。',
 };
 
-type Page = { kind: 'list' | 'compose' } | { kind: 'memo'; id: string };
+type Page = { kind: 'list' | 'compose' | 'schedule' } | { kind: 'memo'; id: string; fromSchedule?: boolean };
 
 const scopeInfo = {
   active: { label: '备忘', icon: FileText, empty: '还没有备忘。' },
@@ -84,13 +85,29 @@ function useWindowInterpretation(label: 'main' | 'quick') {
     };
   }, [reset]);
 
+  useEffect(() => {
+    if (label !== 'main' || !isTauri()) return;
+    let disposed = false;
+    const subscription = listen('schedule-changed', () => {
+      if (!disposed) setRefreshStamp((stamp) => stamp + 1);
+    });
+    void subscription.catch(() => undefined);
+    return () => {
+      disposed = true;
+      void subscription.then((stop) => stop()).catch(() => undefined);
+    };
+  }, [label]);
+
   return { interpretation, refreshStamp, changed, reset };
 }
 
-export function MainWindow({ desktop }: { desktop: boolean }) {
+export function MainWindow({ desktop, initialPage = 'schedule' }: {
+  desktop: boolean;
+  initialPage?: 'schedule' | 'list';
+}) {
   const [scope, setScope] = useState<Scope>('active');
   const [query, setQuery] = useState('');
-  const [page, setPage] = useState<Page>({ kind: 'list' });
+  const [page, setPage] = useState<Page>({ kind: desktop ? initialPage : 'list' });
   const [hotkeyAvailable, setHotkeyAvailable] = useState<boolean | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -148,12 +165,20 @@ export function MainWindow({ desktop }: { desktop: boolean }) {
 
   const selectedId = page.kind === 'memo' ? page.id : null;
   const panelOpen = page.kind !== 'list';
+  const inSchedule = page.kind === 'schedule';
+  const fromSchedule = page.kind === 'memo' && page.fromSchedule;
   const openSource = (id: string) => navigate({ kind: 'memo', id });
 
   return (
     <main className="main-window">
       <header className="main-header">
         <div className="brand"><Mark />DeskPlan</div>
+        {desktop && !settingsOpen && <nav className="page-nav" aria-label="主导航">
+          <button type="button" className="scope-button" aria-current={inSchedule ? 'page' : undefined}
+            onClick={() => navigate({ kind: 'schedule' })}><CalendarDays size={16} />日程</button>
+          <button type="button" className="scope-button" aria-current={!inSchedule ? 'page' : undefined}
+            onClick={() => navigate({ kind: 'list' }, 'active')}><FileText size={16} />备忘</button>
+        </nav>}
         {desktop && (
           <div className="workspace-actions">
             {hotkeyAvailable === false && <span className="hotkey-warning" role="status">快捷键未启用，可能已被占用。</span>}
@@ -171,7 +196,12 @@ export function MainWindow({ desktop }: { desktop: boolean }) {
       {error && <p className="workspace-error error-text" role="alert">{error}</p>}
 
       {settingsOpen && <UnderstandingSettings onBack={() => setSettingsOpen(false)} onChanged={reset} />}
-      <div className="main-workspace" data-panel-open={panelOpen} hidden={settingsOpen}>
+      {inSchedule && !settingsOpen && (
+        <ScheduleView refreshStamp={refreshStamp}
+          onSource={(id) => navigate({ kind: 'memo', id, fromSchedule: true }, 'active')}
+          onCompose={() => navigate({ kind: 'compose' }, 'active')} />
+      )}
+      {!inSchedule && <div className="main-workspace" data-panel-open={panelOpen} hidden={settingsOpen}>
         <aside className="sidebar" aria-label="备忘列表">
           <div className="sidebar-header">
             <div className="sidebar-heading"><h1>{scopeInfo[scope].label}</h1>
@@ -199,7 +229,9 @@ export function MainWindow({ desktop }: { desktop: boolean }) {
 
         <div className="main-detail">
           {selectedId ? (
-            <MemoEditor key={selectedId} id={selectedId} editorRef={editor} onBack={() => navigate({ kind: 'list' })} onSaved={collection.refresh}
+            <MemoEditor key={selectedId} id={selectedId} editorRef={editor} onSaved={collection.refresh}
+              backLabel={fromSchedule ? '返回日程' : '返回列表'}
+              onBack={() => navigate({ kind: fromSchedule ? 'schedule' : 'list' })}
               onAction={afterAction} interpretation={interpretation} onSource={openSource} />
           ) : scope !== 'active' ? (
             <div className="detail-empty"><ArchiveRestore size={24} aria-hidden="true" /><p>选择一条备忘查看正文。</p></div>
@@ -213,7 +245,7 @@ export function MainWindow({ desktop }: { desktop: boolean }) {
             </section>
           )}
         </div>
-      </div>
+      </div>}
     </main>
   );
 }
