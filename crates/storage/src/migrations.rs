@@ -4,7 +4,7 @@ use std::{fs, path::Path};
 use uuid::Uuid;
 
 pub(crate) const DATABASE: &str = "deskplan.sqlite3";
-pub(crate) const VERSION: i64 = 2;
+pub(crate) const VERSION: i64 = 3;
 
 const V1: &str = "
     CREATE TABLE notes (
@@ -115,7 +115,7 @@ pub(crate) fn upgrade(
 ) -> Result<(), String> {
     match version(connection)? {
         VERSION => return Ok(()),
-        0 | 1 => (),
+        0..=2 => (),
         _ => return Err("storage_unavailable".into()),
     }
 
@@ -137,12 +137,17 @@ pub(crate) fn upgrade(
         0 => {
             transaction.execute_batch(V1).map_err(unavailable)?;
         }
-        1 => (),
+        1 | 2 => (),
         _ => return Err("storage_unavailable".into()),
     }
-    transaction.execute_batch(V2).map_err(unavailable)?;
+    if version(&transaction)? < 2 {
+        transaction.execute_batch(V2).map_err(unavailable)?;
+        transaction
+            .execute_batch(include_str!("policy.sql"))
+            .map_err(unavailable)?;
+    }
     transaction
-        .execute_batch(include_str!("policy.sql"))
+        .execute_batch(include_str!("agenda.sql"))
         .map_err(unavailable)?;
     if transaction
         .prepare("PRAGMA foreign_key_check")
@@ -169,6 +174,43 @@ mod tests {
     use crate::Store;
 
     #[test]
+    fn upgrades_v2_once_preserving_notes_and_confirmations() {
+        let root = tempfile::tempdir().unwrap();
+        let database = root.path().join(DATABASE);
+        {
+            let old = Connection::open(&database).unwrap();
+            old.execute_batch(V1).unwrap();
+            old.execute_batch(V2).unwrap();
+            old.execute_batch(include_str!("policy.sql")).unwrap();
+            old.execute_batch(
+                "INSERT INTO notes (id, rev, title, plain, body_json, created_ms, updated_ms)
+                 VALUES ('old', 1, '', '原文', '{}', 10, 10),('free', 1, '', '未排', '{}', 15, 15);
+                 INSERT INTO revisions SELECT id, rev, title, plain, body_json, updated_ms FROM notes;
+                 INSERT INTO schedule_entries (id, rev, active, manual, source_id, source_rev, value_json, dedup_key)
+                 VALUES ('event', 1, 1, 0, 'old', 1, '{\"kind\":\"action\",\"intent\":\"add\",\"title\":\"报告\",\"evidence\":\"原文\",\"issues\":[]}', 'key');
+                 INSERT INTO entry_origins VALUES ('event','old',1);
+                 PRAGMA user_version=2;",
+            ).unwrap();
+        }
+        for _ in 0..2 {
+            let store = Store::open(root.path()).unwrap();
+            let items = store.entries().unwrap();
+            assert_eq!(items.len(), 1);
+            assert_eq!(items[0].value.evidence, "原文");
+            let notes = store.agenda_notes().unwrap();
+            assert_eq!(notes.len(), 1);
+            assert_eq!(notes[0].plain, "未排");
+            assert_eq!(notes[0].rank, None);
+            assert!(!notes[0].done);
+        }
+        let mut backups = fs::read_dir(root.path().join("backups")).unwrap();
+        let snapshot = Connection::open(backups.next().unwrap().unwrap().path()).unwrap();
+        assert!(backups.next().is_none());
+        assert_eq!(version(&snapshot).unwrap(), 2);
+        assert!(snapshot.prepare("SELECT agenda_rank FROM notes").is_err());
+    }
+
+    #[test]
     fn upgrades_v1_and_keeps_the_original_schema_and_data_in_the_snapshot() {
         let root = tempfile::tempdir().unwrap();
         let database = root.path().join(DATABASE);
@@ -186,7 +228,10 @@ mod tests {
         assert_eq!(upgraded.get("v1", false).unwrap().plain, "旧备忘");
         assert!(upgraded.entries().unwrap().is_empty());
         assert!(!upgraded.selected("v1").unwrap());
-        assert_eq!(version(&Connection::open(&database).unwrap()).unwrap(), 2);
+        assert_eq!(
+            version(&Connection::open(&database).unwrap()).unwrap(),
+            VERSION
+        );
 
         let snapshot = fs::read_dir(root.path().join("backups"))
             .unwrap()

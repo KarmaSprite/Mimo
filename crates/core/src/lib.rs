@@ -1,3 +1,4 @@
+pub mod agenda;
 mod candidate;
 mod course;
 mod time;

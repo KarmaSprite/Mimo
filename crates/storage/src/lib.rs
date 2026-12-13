@@ -1,9 +1,11 @@
+mod agenda;
 mod document;
 mod entries;
 mod images;
 mod migrations;
 pub mod policy;
 
+pub use agenda::AgendaNote;
 pub use entries::Confirmation;
 
 use images::StoredImage;

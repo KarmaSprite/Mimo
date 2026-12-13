@@ -1,4 +1,5 @@
 use crate::{check_updated, next_revision, unavailable, write_failed, Store};
+use deskplan_core::agenda::overlaps;
 use deskplan_core::{CandidateIntent, CandidateKind, Entry, Proposal, Receipt};
 use rusqlite::{params, Connection, OptionalExtension, Row, TransactionBehavior};
 use serde::{Deserialize, Serialize};
@@ -51,6 +52,64 @@ impl Store {
             .collect())
     }
 
+    pub fn add_fixed(
+        &mut self,
+        value: Proposal,
+        reminder_min: Option<u16>,
+        source: Option<(String, i64)>,
+        expected_conflicts: &[(String, i64)],
+    ) -> Result<Receipt, String> {
+        validate_value(&value)?;
+        if value.kind != CandidateKind::Event
+            || value.intent != CandidateIntent::Add
+            || value.start_ms.is_none()
+            || value.due_ms.is_some()
+            || value.target.is_some()
+            || reminder_min.is_some_and(|minutes| minutes > 1440)
+        {
+            return Err("invalid_input".into());
+        }
+        let transaction = self
+            .connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(write_failed)?;
+        if let Some((id, rev)) = &source {
+            validate_source(&transaction, id, *rev, &value.evidence)?;
+        }
+        if let Some(id) = find_duplicate(&transaction, &value)? {
+            return Ok(duplicate(id));
+        }
+
+        let id = Uuid::new_v4().to_string();
+        let saved = SavedEntry {
+            value,
+            active: true,
+            manual: true,
+            source,
+            reminder_min,
+        };
+        let conflicts = find_conflicts(&transaction, &id, &saved)?;
+        let mut expected = expected_conflicts.to_vec();
+        expected.sort_unstable();
+        if conflicts != expected {
+            return Err("stale_revision".into());
+        }
+        let revision = write_entry(&transaction, &id, None, &saved)?;
+        if let Some(source) = &saved.source {
+            add_origin(&transaction, &id, source)?;
+        }
+        let receipt = record_operation(
+            &transaction,
+            &id,
+            revision,
+            None,
+            None,
+            saved.source.as_ref(),
+        )?;
+        transaction.commit().map_err(write_failed)?;
+        Ok(receipt)
+    }
+
     pub fn confirm(&mut self, input: Confirmation) -> Result<Receipt, String> {
         validate_value(&input.proposal)?;
         if input.proposal.evidence.trim().is_empty()
@@ -62,7 +121,12 @@ impl Store {
             .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(write_failed)?;
-        validate_source(&transaction, &input)?;
+        validate_source(
+            &transaction,
+            &input.source_id,
+            input.source_rev,
+            &input.proposal.evidence,
+        )?;
         let key = digest(&(
             &input.source_id,
             input.source_rev,
@@ -106,13 +170,7 @@ impl Store {
         }
         check_conflict(&transaction, &id, &saved)?;
         let revision = write_entry(&transaction, &id, previous.as_ref(), &saved)?;
-        let inserted = transaction
-            .execute(
-                "INSERT INTO entry_origins(entry_id, note_id, note_rev) VALUES (?1, ?2, ?3)
-             ON CONFLICT(entry_id,note_id,note_rev) DO NOTHING",
-                params![id, source.0, source.1],
-            )
-            .map_err(write_failed)?;
+        let inserted = add_origin(&transaction, &id, &source)?;
         let receipt = record_operation(
             &transaction,
             &id,
@@ -257,12 +315,17 @@ impl StoredEntry {
     }
 }
 
-fn validate_source(connection: &Connection, input: &Confirmation) -> Result<(), String> {
+fn validate_source(
+    connection: &Connection,
+    id: &str,
+    rev: i64,
+    evidence: &str,
+) -> Result<(), String> {
     let (revision, masked, plain) = connection
         .query_row(
             "SELECT rev, masked, CASE WHEN masked = 0 THEN plain ELSE '' END
          FROM notes WHERE id = ?1 AND deleted_ms IS NULL",
-            [&input.source_id],
+            [id],
             |row| {
                 Ok((
                     row.get::<_, i64>(0)?,
@@ -277,13 +340,27 @@ fn validate_source(connection: &Connection, input: &Confirmation) -> Result<(), 
     if masked {
         return Err("private".into());
     }
-    if revision != input.source_rev {
+    if revision != rev {
         return Err("stale_revision".into());
     }
-    if !plain.contains(&input.proposal.evidence) {
+    if !plain.contains(evidence) {
         return Err("invalid_input".into());
     }
     Ok(())
+}
+
+fn add_origin(
+    connection: &Connection,
+    entry_id: &str,
+    source: &(String, i64),
+) -> Result<usize, String> {
+    connection
+        .execute(
+            "INSERT INTO entry_origins(entry_id, note_id, note_rev) VALUES (?1, ?2, ?3)
+             ON CONFLICT(entry_id, note_id, note_rev) DO NOTHING",
+            params![entry_id, source.0, source.1],
+        )
+        .map_err(write_failed)
 }
 
 fn validate_value(value: &Proposal) -> Result<(), String> {
@@ -439,33 +516,41 @@ fn busy_time(saved: &SavedEntry) -> Option<(i64, Option<i64>)> {
 }
 
 fn check_conflict(connection: &Connection, id: &str, saved: &SavedEntry) -> Result<(), String> {
+    if find_conflicts(connection, id, saved)?.is_empty() {
+        Ok(())
+    } else {
+        Err("conflict".into())
+    }
+}
+
+fn find_conflicts(
+    connection: &Connection,
+    id: &str,
+    saved: &SavedEntry,
+) -> Result<Vec<(String, i64)>, String> {
     let Some((start, end)) = busy_time(saved) else {
-        return Ok(());
+        return Ok(Vec::new());
     };
     let mut statement = connection
         .prepare(
-            "SELECT busy_start_ms, busy_end_ms FROM schedule_entries
-         WHERE active = 1 AND id <> ?1 AND busy_start_ms IS NOT NULL AND busy_start_ms <= ?2",
+            "SELECT id, rev, busy_start_ms, busy_end_ms FROM schedule_entries
+             WHERE active = 1 AND id <> ?1 AND busy_start_ms IS NOT NULL AND busy_start_ms <= ?2
+             ORDER BY id",
         )
         .map_err(unavailable)?;
     let others = statement
         .query_map(params![id, end.unwrap_or(start)], |row| {
-            Ok((row.get::<_, i64>(0)?, row.get::<_, Option<i64>>(1)?))
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
         })
         .map_err(unavailable)?;
+    let mut conflicts = Vec::new();
     for other in others {
-        let (other_start, other_end) = other.map_err(unavailable)?;
-        let overlaps = match (end, other_end) {
-            (Some(end), Some(other_end)) => start < other_end && other_start < end,
-            (Some(end), None) => start <= other_start && other_start < end,
-            (None, Some(other_end)) => other_start <= start && start < other_end,
-            (None, None) => start == other_start,
-        };
-        if overlaps {
-            return Err("conflict".into());
+        let (other_id, other_rev, other_start, other_end) = other.map_err(unavailable)?;
+        if overlaps(start, end, other_start, other_end) {
+            conflicts.push((other_id, other_rev));
         }
     }
-    Ok(())
+    Ok(conflicts)
 }
 
 fn entry_query(predicate: &str) -> String {
