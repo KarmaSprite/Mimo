@@ -1,3 +1,5 @@
+mod exit;
+mod memos;
 mod platform;
 mod shortcut;
 
@@ -25,6 +27,21 @@ struct Desktop {
 struct QuickSession {
     ready: bool,
     pending: Option<Preview>,
+    picker_started: Option<std::time::Instant>,
+}
+
+impl QuickSession {
+    fn picking_image(&self) -> bool {
+        self.picker_started
+            .is_some_and(|time| time.elapsed() < std::time::Duration::from_secs(300))
+    }
+}
+
+#[tauri::command]
+fn picking_image(window: WebviewWindow, state: tauri::State<'_, Desktop>, active: bool) {
+    if window.label() == "quick" {
+        state.quick.lock().unwrap().picker_started = active.then(std::time::Instant::now);
+    }
 }
 
 #[derive(Clone, Serialize)]
@@ -77,7 +94,12 @@ fn dismiss(app: &AppHandle) -> tauri::Result<()> {
         if quick.is_visible()? {
             quick.hide()?;
         }
-        app.state::<Desktop>().quick.lock().unwrap().pending = None;
+        {
+            let state = app.state::<Desktop>();
+            let mut quick = state.quick.lock().unwrap();
+            quick.pending = None;
+            quick.picker_started = None;
+        }
         app.emit_to("quick", "dismiss", ())?;
     }
     Ok(())
@@ -110,8 +132,13 @@ fn position_quick(window: &WebviewWindow) -> tauri::Result<()> {
     };
     let area = screen.work_area();
     let scale = screen.scale_factor();
-    let x = area.position.x + (area.size.width as i32 - (416.0 * scale) as i32).max(0);
-    let y = area.position.y + (area.size.height as i32 - (251.0 * scale) as i32).max(0);
+    let size = window
+        .outer_size()?
+        .to_logical::<f64>(window.scale_factor()?);
+    let x =
+        area.position.x + (area.size.width as i32 - ((size.width + 16.0) * scale) as i32).max(0);
+    let y =
+        area.position.y + (area.size.height as i32 - ((size.height + 16.0) * scale) as i32).max(0);
     window.set_position(PhysicalPosition::new(x, y))
 }
 
@@ -159,7 +186,7 @@ fn install_tray(app: &AppHandle) -> tauri::Result<()> {
             "quick" => {
                 let _ = present(app, None);
             }
-            "exit" => app.exit(0),
+            "exit" => exit::request(app),
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {
@@ -181,8 +208,15 @@ fn install_tray(app: &AppHandle) -> tauri::Result<()> {
 pub fn run() {
     tauri::Builder::default()
         .manage(Desktop::default())
+        .manage(exit::ExitGuard::default())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .setup(|app| {
+            let root = app
+                .path()
+                .app_local_data_dir()
+                .ok()
+                .map(|path| path.join("data"));
+            app.manage(memos::MemoDb::new(root));
             install_tray(app.handle())?;
             let registered = app
                 .global_shortcut()
@@ -207,7 +241,15 @@ pub fn run() {
                 }
             }
             WindowEvent::Focused(false) if window.label() == "quick" => {
-                let _ = dismiss(window.app_handle());
+                let picking = window
+                    .state::<Desktop>()
+                    .quick
+                    .lock()
+                    .unwrap()
+                    .picking_image();
+                if !picking {
+                    let _ = dismiss(window.app_handle());
+                }
             }
             _ => {}
         })
@@ -216,7 +258,15 @@ pub fn run() {
             open_quick,
             hide_window,
             hotkey_available,
-            quick_ready
+            quick_ready,
+            picking_image,
+            exit::exit_ready,
+            exit::exit_result,
+            memos::memo_list,
+            memos::memo_get,
+            memos::memo_save,
+            memos::memo_change,
+            memos::memo_image
         ])
         .run(tauri::generate_context!())
         .expect("启动 DeskPlan 失败");
@@ -229,6 +279,17 @@ pub fn taskbar_probe() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_recent_open_picker_suppresses_dismiss() {
+        let mut session = QuickSession::default();
+        assert!(!session.picking_image());
+        session.picker_started = Some(std::time::Instant::now());
+        assert!(session.picking_image());
+        session.picker_started =
+            std::time::Instant::now().checked_sub(std::time::Duration::from_secs(301));
+        assert!(!session.picking_image());
+    }
 
     #[test]
     fn only_selected_text_enters_the_preview() {

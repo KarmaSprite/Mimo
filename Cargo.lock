@@ -619,6 +619,7 @@ dependencies = [
  "tauri",
  "tauri-build",
  "tauri-plugin-global-shortcut",
+ "tempfile",
  "windows 0.61.3",
 ]
 

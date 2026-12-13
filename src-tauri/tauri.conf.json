@@ -11,14 +11,14 @@
   },
   "app": {
     "windows": [
-      { "label": "main", "title": "DeskPlan", "width": 680, "height": 420, "minWidth": 460, "minHeight": 320, "center": true },
-      { "label": "quick", "title": "DeskPlan 快记", "width": 400, "height": 235, "visible": false, "decorations": false, "resizable": false, "alwaysOnTop": true, "skipTaskbar": true }
+      { "label": "main", "title": "DeskPlan", "width": 1000, "height": 680, "minWidth": 480, "minHeight": 420, "center": true, "dragDropEnabled": false },
+      { "label": "quick", "title": "DeskPlan 快记", "width": 440, "height": 470, "visible": false, "decorations": false, "resizable": false, "alwaysOnTop": true, "skipTaskbar": true, "dragDropEnabled": false }
     ],
     "security": {
       "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-src 'none'",
       "devCsp": "default-src 'self'; connect-src ipc: http://ipc.localhost ws://localhost:1420; style-src 'self' 'unsafe-inline'; img-src 'self' data:",
       "capabilities": [
-        { "identifier": "quick-events", "windows": ["quick"], "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"] }
+        { "identifier": "memo-events", "windows": ["main", "quick"], "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"] }
       ]
     }
   },
