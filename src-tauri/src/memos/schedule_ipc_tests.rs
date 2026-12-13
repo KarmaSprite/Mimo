@@ -1,3 +1,6 @@
+#[path = "schedule_ipc_tests/g05.rs"]
+mod g05;
+
 use super::{invoke, memo_get, memo_save, Change, MemoDb};
 use crate::{schedule, understanding};
 use chrono::DateTime;
@@ -24,6 +27,7 @@ impl ScheduleIpc {
         let app = mock_builder()
             .manage(MemoDb::new(Some(data.path().to_path_buf())))
             .manage(schedule::Previews::default())
+            .manage(schedule::planning::Pending::default())
             .invoke_handler(tauri::generate_handler![
                 memo_save,
                 memo_get,
@@ -31,6 +35,9 @@ impl ScheduleIpc {
                 understanding::interpret_memo,
                 understanding::confirm_suggestion,
                 understanding::undo_suggestion,
+                schedule::planning::plan_candidates,
+                schedule::planning::plan_preview,
+                schedule::planning::plan_confirm,
                 schedule::schedule_day,
                 schedule::schedule_preview,
                 schedule::schedule_confirm,

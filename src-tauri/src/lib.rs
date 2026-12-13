@@ -220,6 +220,7 @@ pub fn run() {
                 .map(|path| path.join("data"));
             app.manage(memos::MemoDb::new(root));
             app.manage(schedule::Previews::default());
+            app.manage(schedule::planning::Pending::default());
             install_tray(app.handle())?;
             let registered = app
                 .global_shortcut()
@@ -276,6 +277,9 @@ pub fn run() {
             understanding::undo_suggestion,
             understanding::read_policy,
             understanding::write_policy,
+            schedule::planning::plan_candidates,
+            schedule::planning::plan_preview,
+            schedule::planning::plan_confirm,
             schedule::schedule_day,
             schedule::schedule_preview,
             schedule::schedule_confirm,

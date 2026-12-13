@@ -1,3 +1,5 @@
+pub(crate) mod planning;
+
 use crate::{
     memos::{self, MemoDb},
     understanding::reference,
@@ -43,10 +45,12 @@ fn local_day(ms: i64) -> Result<String, String> {
     Ok(day)
 }
 
-#[derive(Serialize, Default)]
+#[derive(Clone, Serialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ScheduleItem {
     id: String,
+    parent_id: Option<String>,
+    minutes: Option<u32>,
     rev: i64,
     kind: &'static str,
     title: String,
@@ -71,9 +75,11 @@ pub(crate) struct ScheduleItem {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct ScheduleView {
     day: String,
     items: Vec<ScheduleItem>,
+    cancelled_course_review: bool,
 }
 
 fn entry_item(entry: &Entry, day: &str, kind: &'static str) -> ScheduleItem {
@@ -83,6 +89,7 @@ fn entry_item(entry: &Entry, day: &str, kind: &'static str) -> ScheduleItem {
     ScheduleItem {
         id: format!("entry:{}", entry.id),
         rev: entry.rev,
+        minutes: value.minutes.map(u32::from),
         kind,
         title: value.title.clone(),
         day: day.to_owned(),
@@ -222,11 +229,38 @@ fn project(store: &Store, day: String) -> Result<ScheduleView, String> {
             }
         }
     }
+    let (extra, cancelled_course_review) = planning::extra_items(store, &day)?;
+    let mut scheduled = std::collections::HashSet::new();
+    for item in extra {
+        if item
+            .start_ms
+            .is_some_and(|ms| overlaps(ms, item.end_ms, start, Some(end)))
+        {
+            if let Some(id) = &item.parent_id {
+                scheduled.insert(id.clone());
+            }
+            items.push(item);
+        }
+    }
+    untimed.retain(|item| !scheduled.contains(&item.id));
     items.sort_by_key(|i| i.start_ms);
     mark_conflicts(&mut items);
     deadlines.sort_by_key(|i| i.due_ms);
     items.extend(deadlines);
     items.extend(untimed);
+    items.extend(
+        sorted_notes(store, &day)?
+            .into_iter()
+            .filter(|n| !scheduled.contains(&n.id)),
+    );
+    Ok(ScheduleView {
+        day,
+        items,
+        cancelled_course_review,
+    })
+}
+
+fn sorted_notes(store: &Store, day: &str) -> Result<Vec<ScheduleItem>, String> {
     let mut notes: Vec<_> = store
         .agenda_notes()?
         .into_iter()
@@ -241,8 +275,10 @@ fn project(store: &Store, day: String) -> Result<ScheduleView, String> {
             p.rank,
         )
     });
-    items.extend(notes.into_iter().map(|(p, n)| note_item(n, p, &day)));
-    Ok(ScheduleView { day, items })
+    Ok(notes
+        .into_iter()
+        .map(|(p, n)| note_item(n, p, day))
+        .collect())
 }
 
 #[tauri::command]
@@ -257,6 +293,8 @@ pub(crate) async fn schedule_day(
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct ScheduleDraft {
     action: String,
+    id: Option<String>,
+    rev: Option<i64>,
     title: String,
     start_ms: i64,
     end_ms: Option<i64>,
@@ -276,6 +314,9 @@ pub(crate) struct Preview {
 }
 
 struct Ticket {
+    version: i64,
+    additional: Vec<(String, i64)>,
+    edit: Option<(String, i64)>,
     value: Proposal,
     reminder_min: Option<u16>,
     source: Option<(String, i64)>,
@@ -315,6 +356,18 @@ fn eligible(store: &Store, id: &str, rev: i64) -> Result<AgendaNote, String> {
         .ok_or_else(|| "stale_revision".to_owned())
 }
 
+fn related_busy(store: &Store, value: &Proposal) -> Result<Vec<ScheduleItem>, String> {
+    let start = value.start_ms.ok_or("invalid_input")?;
+    Ok(planning::extra_items(store, &local_day(start)?)?
+        .0
+        .into_iter()
+        .filter(|i| {
+            i.start_ms
+                .is_some_and(|ms| overlaps(start, value.end_ms, ms, i.end_ms))
+        })
+        .collect())
+}
+
 fn preview(store: &Store, previews: &Previews, draft: ScheduleDraft) -> Result<Preview, String> {
     let title = draft.title.trim();
     let place = draft
@@ -322,8 +375,29 @@ fn preview(store: &Store, previews: &Previews, draft: ScheduleDraft) -> Result<P
         .as_deref()
         .map(str::trim)
         .filter(|v| !v.is_empty());
-    if draft.action != "add"
-        || title.is_empty()
+    let version = store.plan_version()?;
+    let editing = match (draft.action.as_str(), draft.id.as_deref(), draft.rev) {
+        ("add", None, None) => None,
+        ("edit", Some(id), Some(rev))
+            if draft.source_id.is_none() && draft.source_rev.is_none() =>
+        {
+            let key = id.strip_prefix("entry:").ok_or("invalid_input")?;
+            let entry = store
+                .entries()?
+                .into_iter()
+                .find(|e| {
+                    e.id == key
+                        && e.rev == rev
+                        && e.manual
+                        && !e.masked
+                        && fixed_start(&e.value).is_some()
+                })
+                .ok_or("stale_revision")?;
+            Some(entry)
+        }
+        _ => return Err("invalid_input".into()),
+    };
+    if title.is_empty()
         || title.chars().count() > 200
         || place.is_some_and(|v| v.chars().count() > 200)
         || draft.end_ms.is_some_and(|v| v <= draft.start_ms)
@@ -364,6 +438,9 @@ fn preview(store: &Store, previews: &Previews, draft: ScheduleDraft) -> Result<P
     let mut conflicts = vec![];
     let mut keys = vec![];
     for entry in store.entries()? {
+        if editing.as_ref().is_some_and(|old| old.id == entry.id) {
+            continue;
+        }
         if fixed_start(&entry.value)
             .is_some_and(|ms| overlaps(draft.start_ms, draft.end_ms, ms, entry.value.end_ms))
         {
@@ -371,6 +448,16 @@ fn preview(store: &Store, previews: &Previews, draft: ScheduleDraft) -> Result<P
             keys.push((entry.id, entry.rev));
         }
     }
+    let extra = related_busy(store, &value)?;
+    let additional = extra.iter().map(|e| (e.id.clone(), e.rev)).collect();
+    conflicts.extend(extra);
+    let before = editing.as_ref().map(|e| {
+        entry_item(
+            e,
+            &e.value.day.clone().unwrap_or_else(|| day.clone()),
+            "fixed",
+        )
+    });
     let entry = Entry {
         id: "preview".into(),
         rev: 0,
@@ -385,6 +472,9 @@ fn preview(store: &Store, previews: &Previews, draft: ScheduleDraft) -> Result<P
     after.conflict = !conflicts.is_empty();
     after.conflict_with = conflicts.iter().map(|i| i.title.clone()).collect();
     let token = previews.issue(Ticket {
+        version,
+        additional,
+        edit: editing.map(|e| (e.id, e.rev)),
         value: entry.value,
         reminder_min: entry.reminder_min,
         source: entry.source_id.zip(entry.source_rev),
@@ -393,7 +483,7 @@ fn preview(store: &Store, previews: &Previews, draft: ScheduleDraft) -> Result<P
     })?;
     Ok(Preview {
         token,
-        before: None,
+        before,
         after,
         conflicts,
     })
@@ -425,18 +515,48 @@ pub(crate) async fn schedule_confirm(
         if let Some((id, rev)) = &ticket.source {
             eligible(store, id, *rev)?;
         }
-        store.add_fixed(
+        if let Some((id, rev)) = ticket.edit {
+            return store.edit_entry_at(
+                &id,
+                rev,
+                ticket.value,
+                ticket.reminder_min,
+                Some(ticket.version),
+            );
+        }
+        // Independent fixed events may be confirmed in either order. SQLite
+        // rechecks entry conflicts and this snapshot inside the write transaction.
+        let version = store.plan_version()?;
+        if version != ticket.version {
+            let live: Vec<_> = related_busy(store, &ticket.value)?
+                .into_iter()
+                .map(|i| (i.id, i.rev))
+                .collect();
+            if live != ticket.additional {
+                return Err("stale_revision".into());
+            }
+        }
+        store.add_fixed_at(
             ticket.value,
             ticket.reminder_min,
             ticket.source,
             &ticket.conflicts,
+            Some(version),
         )
     })
 }
 
 #[tauri::command]
 pub(crate) async fn schedule_undo(db: State<'_, MemoDb>, undo_id: String) -> Result<(), String> {
-    db.with(|s| s.undo(&undo_id))
+    db.with(|s| {
+        if let Some(token) = undo_id.strip_prefix("blocks:") {
+            s.undo_blocks(token)
+        } else if let Some(token) = undo_id.strip_prefix("course:") {
+            s.undo_course(token)
+        } else {
+            s.undo(&undo_id)
+        }
+    })
 }
 
 #[tauri::command]
