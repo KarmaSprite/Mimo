@@ -68,6 +68,13 @@ pub(crate) fn exit_result(
     }
 }
 
+#[tauri::command]
+pub(crate) fn request_exit(window: WebviewWindow) {
+    if window.label() == "main" {
+        request(window.app_handle());
+    }
+}
+
 pub(crate) fn request(app: &AppHandle) {
     let (token, waiting) = app.state::<ExitGuard>().0.lock().unwrap().begin();
     if waiting == 0 {

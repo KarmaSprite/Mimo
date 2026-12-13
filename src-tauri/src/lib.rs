@@ -317,6 +317,7 @@ pub fn run() {
             clock::clock_read,
             clock::clock_action,
             picking_image,
+            exit::request_exit,
             exit::exit_ready,
             exit::exit_result,
             memos::memo_list,

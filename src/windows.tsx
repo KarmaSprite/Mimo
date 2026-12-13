@@ -140,7 +140,7 @@ export function MainWindow({ desktop, initialPage }: {
       id: memo.id, rev: memo.rev, actionId: context.actionId, selected: context.selected, reference: context.reference, trigger: 'save',
     });
   }, interpretation.clear);
-  useExitGuard(editor, composer.draft.status);
+  useExitGuard(editor, composer.draft);
 
   useEffect(() => {
     if (!desktop || isTauri()) return;
@@ -340,7 +340,7 @@ export function QuickWindow() {
     });
   }, interpretation.clear);
   const { loadPreview } = composer;
-  useExitGuard(editor, composer.draft.status);
+  useExitGuard(editor, composer.draft);
 
   const displayComposer = useCallback((capture: Capture | null) => {
     const attempt = ++navigation.current;

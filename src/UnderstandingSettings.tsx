@@ -1,3 +1,4 @@
+import { invoke, isTauri } from '@tauri-apps/api/core';
 import { BackupSettings } from './BackupSettings';
 import { HomeSettings } from './Welcome';
 import { ResidentSettings } from './ResidentSettings';
@@ -121,6 +122,11 @@ export function UnderstandingSettings({ onBack, onChanged }: { onBack: () => voi
           {message && <span role="status">{message}</span>}
         </div>
       </form>}
+      {isTauri() && <div className="settings-actions">
+        <button type="button" className="button subtle" disabled={busy} onClick={() => {
+          void invoke('request_exit').catch(() => setError('退出失败，请从托盘重试。'));
+        }}>彻底退出</button>
+      </div>}
     </section>
   );
 }

@@ -69,6 +69,15 @@ afterEach(async () => {
 });
 
 describe('G07 首次启动与本地偏好', () => {
+  it('设置里的退出和托盘共用保存检查', async () => {
+    await launch();
+    await click('跳过');
+    await click('设置');
+    await click('彻底退出');
+    expect(commands('request_exit')).toHaveLength(1);
+    expect(commands('exit_result')).toHaveLength(0);
+  });
+
   it('M52 跳过即写，改首页和身份后重启只打开日程，两种入口都在', async () => {
     await launch();
     await click('跳过');
