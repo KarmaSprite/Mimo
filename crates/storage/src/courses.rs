@@ -3,6 +3,7 @@ use crate::{check_updated, unavailable, write_failed, Store};
 use deskplan_core::{CourseRange, CourseStatus};
 use rusqlite::{params, OptionalExtension, TransactionBehavior};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
@@ -36,7 +37,37 @@ pub struct Instance {
     pub review: bool,
 }
 
+/// The source files have no durable occurrence IDs. A local date, first period
+/// and title survive reordered rows, room changes and timetable corrections.
+pub fn local_course_id(day: &str, first: u16, title: &str) -> String {
+    let mut hash = Sha256::new();
+    hash.update(day.as_bytes());
+    hash.update(first.to_be_bytes());
+    hash.update(title.as_bytes());
+    format!("local:{:x}", hash.finalize())
+}
+
 impl Store {
+    /// Count replacements by original placement, even when a local exception
+    /// has moved an instance into a different week or cancelled it.
+    pub fn course_sources(&self, start: i64, end: i64) -> Result<Vec<String>, String> {
+        if start >= end {
+            return Err("invalid_input".into());
+        }
+        let mut stmt = self
+            .connection
+            .prepare(
+                "SELECT id FROM course_instances WHERE NOT missing
+            AND json_extract(base_json,'$.start_ms') < ?2
+            AND json_extract(base_json,'$.end_ms') > ?1 ORDER BY id",
+            )
+            .map_err(unavailable)?;
+        let rows = stmt
+            .query_map(params![start, end], |r| r.get(0))
+            .map_err(unavailable)?;
+        rows.collect::<rusqlite::Result<_>>().map_err(unavailable)
+    }
+
     /// A fresh range replaces only the original occurrences in this interval.
     /// A changed base never silently discards a local move or cancellation.
     pub fn sync_courses(
@@ -44,6 +75,29 @@ impl Store {
         start: i64,
         end: i64,
         range: &CourseRange,
+    ) -> Result<(), String> {
+        self.sync_range(start, end, range, None)
+    }
+
+    pub fn sync_courses_at(
+        &mut self,
+        start: i64,
+        end: i64,
+        range: &CourseRange,
+        version: i64,
+    ) -> Result<(), String> {
+        if range.occurrences.is_empty() {
+            return Err("invalid_input".into());
+        }
+        self.sync_range(start, end, range, Some(version))
+    }
+
+    fn sync_range(
+        &mut self,
+        start: i64,
+        end: i64,
+        range: &CourseRange,
+        expected: Option<i64>,
     ) -> Result<(), String> {
         if start >= end {
             return Err("invalid_input".into());
@@ -55,6 +109,16 @@ impl Store {
             .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(write_failed)?;
+        if let Some(version) = expected {
+            let current: i64 = tx
+                .query_row("SELECT version FROM plan_state WHERE id=1", [], |r| {
+                    r.get(0)
+                })
+                .map_err(unavailable)?;
+            if current != version {
+                return Err("stale_revision".into());
+            }
+        }
         let mut old: HashMap<String, (String, bool, bool)> = {
             let mut q = tx
                 .prepare(

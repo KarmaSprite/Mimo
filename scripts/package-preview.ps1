@@ -25,7 +25,7 @@ mimo 0.1.0  |  Windows x64  |  本地预览
 便携数据在同目录的 data 和 webview。安装版使用 %LOCALAPPDATA%\local.deskplan.desktop.preview，与开发版隔离。
 卸载预览版保留数据。设置中可手动创建、校验和恢复备份。遮挡和备份均为明文，请妥善保管。
 默认仅本地。请勿填入个人密钥或使用私密内容验收。Windows 听写由用户按 Win + H 主动启动，需要联网。
-便携版用应用内提醒，安装版需系统允许通知。游戏、跨屏、麦克风等兼容性待复核。未接入真实课表。
+便携版用应用内提醒，安装版需系统允许通知。游戏、跨屏、麦克风等兼容性待复核。可在设置中导入本地课表文件，实际学校导出样本待验证。
 本构建未签名，未正式交测。不要上传或转发。第三方组件清单见 THIRD-PARTY.txt。
 "@
 Set-Content -Encoding utf8BOM -LiteralPath "$portable\README.txt" -Value $note

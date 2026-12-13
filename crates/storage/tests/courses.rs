@@ -178,3 +178,47 @@ fn period_only_input_requires_explicit_times() {
     let unmapped = json!({"id": "A1", "title": course.title, "periods": [5, 6]});
     assert!(serde_json::from_value::<CourseOccurrence>(unmapped).is_err());
 }
+
+#[test]
+fn imported_range_uses_original_placement_and_rechecks_preview_inside_the_transaction() {
+    let root = tempdir().unwrap();
+    let mut store = Store::open(root.path()).unwrap();
+    let mut other = Store::open(root.path()).unwrap();
+    let (mut fixture, start, end) = fixture();
+    store
+        .sync_courses_at(start, end, &fixture, store.plan_version().unwrap())
+        .unwrap();
+    let a = instance(&store, "A1");
+    let in_range = store.course_sources(start, end).unwrap();
+    let version = store.plan_version().unwrap();
+    let moved = Class {
+        start_ms: end + 1,
+        end_ms: end + 5,
+        ..a.value.clone()
+    };
+    apply(&mut other, &a, Some(&moved));
+    assert_eq!(store.course_sources(start, end).unwrap(), in_range);
+    assert!(store.course_sources(end, end + 10).unwrap().is_empty());
+    fixture.occurrences.retain(|c| c.id != "A1");
+    assert_eq!(
+        store.sync_courses_at(start, end, &fixture, version),
+        Err("stale_revision".into())
+    );
+    assert_eq!(instance(&store, "A1").value, moved);
+    let version = store.plan_version().unwrap();
+    store
+        .sync_courses_at(start, end, &fixture, version)
+        .unwrap();
+    assert!(instance(&store, "A1").review);
+    assert!(!store
+        .course_sources(start, end)
+        .unwrap()
+        .contains(&"A1".to_owned()));
+    let version = store.plan_version().unwrap();
+    fixture.occurrences.clear();
+    assert_eq!(
+        store.sync_courses_at(start, end, &fixture, version),
+        Err("invalid_input".into())
+    );
+    assert_eq!(store.plan_version().unwrap(), version);
+}

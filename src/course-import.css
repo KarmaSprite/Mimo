@@ -1,0 +1,27 @@
+.course-import, .course-import fieldset, .course-import label {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  gap: 9px;
+}
+.course-import { border-bottom: 1px solid var(--line); padding-bottom: 17px; }
+.course-import fieldset { margin: 0; padding: 0; border: 0; }
+.course-import :is(p, label, summary) { font-size: 13px; color: var(--secondary); overflow-wrap: anywhere; }
+.course-import summary { color: var(--accent); padding-block: 3px; }
+.course-import label { gap: 4px; }
+.course-import :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 6px;
+  font: inherit;
+}
+.course-import .term-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(144px,100%), 1fr)); gap: 10px; }
+.course-import .period-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 13px; }
+.course-import .period-row span { min-width: 56px; }
+.course-import .period-row input { flex: 1 0 110px; }
+.course-import-preview { background: var(--selected); padding: 12px; border-radius: 8px; }
+.course-import-preview strong, .course-import .error-text { color: var(--danger); }

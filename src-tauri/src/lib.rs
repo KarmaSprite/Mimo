@@ -1,5 +1,6 @@
 mod backups;
 mod clock;
+mod course_import;
 mod exit;
 mod locations;
 mod memos;
@@ -263,6 +264,7 @@ pub fn run() {
             app.manage(memos::MemoDb::new(Some(active)));
             app.manage(schedule::Previews::default());
             app.manage(schedule::planning::Pending::default());
+            app.manage(course_import::Pending::default());
             resident::init(app.handle(), Some(paths.root));
             for config in &app.config().app.windows {
                 tauri::WebviewWindowBuilder::from_config(app, config)?
@@ -305,6 +307,8 @@ pub fn run() {
             backups::backup_status,
             backups::backup_create,
             backups::backup_restore,
+            course_import::course_preview,
+            course_import::course_confirm,
             open_main,
             open_quick,
             hide_window,

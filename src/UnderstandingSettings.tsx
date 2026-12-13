@@ -1,5 +1,6 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { BackupSettings } from './BackupSettings';
+import { CourseImportSettings } from './CourseImportSettings';
 import { HomeSettings } from './Welcome';
 import { ResidentSettings } from './ResidentSettings';
 import { ArrowLeft, ShieldCheck } from 'lucide-react';
@@ -75,6 +76,7 @@ export function UnderstandingSettings({ onBack, onChanged }: { onBack: () => voi
       <h1 id="settings-title">设置</h1>
       <HomeSettings />
       <ResidentSettings />
+      <CourseImportSettings />
       <BackupSettings />
       <h2>智能理解设置</h2>
       {error && <p className="error-text" role="status">{error}</p>}
