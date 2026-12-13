@@ -8,6 +8,9 @@ use tauri::{AppHandle, Manager};
 
 // Never access the clipboard. Only the explicit shortcut starts a UIA operation.
 pub(super) fn start(app: &AppHandle) {
+    if super::resident::paused(app) || !app.state::<Desktop>().hotkey.load(Ordering::Acquire) {
+        return;
+    }
     let Some(hwnd) = platform::foreground() else {
         return;
     };
@@ -36,7 +39,10 @@ pub(super) fn start(app: &AppHandle) {
         // A late provider cannot reopen the window or replace an active draft.
         let ui = handle.clone();
         let _ = handle.run_on_main_thread(move || {
-            if platform::foreground() == Some(hwnd) {
+            if platform::foreground() == Some(hwnd)
+                && !super::resident::paused(&ui)
+                && ui.state::<Desktop>().hotkey.load(Ordering::Acquire)
+            {
                 let _ = present(&ui, Some(capture));
             }
         });

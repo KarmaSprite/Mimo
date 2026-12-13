@@ -16,7 +16,7 @@ use std::{
     sync::Mutex,
     time::{Duration, Instant},
 };
-use tauri::{State, WebviewWindow};
+use tauri::{Emitter, State, WebviewWindow};
 use uuid::Uuid;
 
 fn parse_day(day: &str) -> Result<NaiveDate, String> {
@@ -499,12 +499,13 @@ pub(crate) async fn schedule_preview(
 }
 
 #[tauri::command]
-pub(crate) async fn schedule_confirm(
+pub(crate) async fn schedule_confirm<R: tauri::Runtime>(
+    window: WebviewWindow<R>,
     db: State<'_, MemoDb>,
     previews: State<'_, Previews>,
     token: String,
 ) -> Result<Receipt, String> {
-    db.with(|store| {
+    let receipt = db.with(|store| {
         let ticket = previews
             .0
             .lock()
@@ -543,11 +544,28 @@ pub(crate) async fn schedule_confirm(
             &ticket.conflicts,
             Some(version),
         )
-    })
+    })?;
+    announce(&window);
+    Ok(receipt)
+}
+
+fn announce<R: tauri::Runtime>(window: &WebviewWindow<R>) {
+    // The submitting view refreshes from its receipt. Invalidate only its peer.
+    let peer = if window.label() == "main" {
+        "quick"
+    } else {
+        "main"
+    };
+    let _ = window.emit_to(peer, "schedule-changed", ());
+    let _ = window.emit("clock-changed", ());
 }
 
 #[tauri::command]
-pub(crate) async fn schedule_undo(db: State<'_, MemoDb>, undo_id: String) -> Result<(), String> {
+pub(crate) async fn schedule_undo<R: tauri::Runtime>(
+    window: WebviewWindow<R>,
+    db: State<'_, MemoDb>,
+    undo_id: String,
+) -> Result<(), String> {
     db.with(|s| {
         if let Some(token) = undo_id.strip_prefix("blocks:") {
             s.undo_blocks(token)
@@ -556,11 +574,14 @@ pub(crate) async fn schedule_undo(db: State<'_, MemoDb>, undo_id: String) -> Res
         } else {
             s.undo(&undo_id)
         }
-    })
+    })?;
+    announce(&window);
+    Ok(())
 }
 
 #[tauri::command]
-pub(crate) async fn schedule_reorder(
+pub(crate) async fn schedule_reorder<R: tauri::Runtime>(
+    window: WebviewWindow<R>,
     db: State<'_, MemoDb>,
     day: String,
     ids: Vec<String>,
@@ -574,7 +595,9 @@ pub(crate) async fn schedule_reorder(
                 .ok_or("invalid_input")
         })
         .collect::<Result<Vec<_>, _>>()?;
-    db.with(|s| s.order_notes(&ids))
+    db.with(|s| s.order_notes(&ids))?;
+    announce(&window);
+    Ok(())
 }
 
 #[tauri::command]

@@ -1,6 +1,9 @@
+mod clock;
 mod exit;
 mod memos;
+mod notify;
 mod platform;
+mod resident;
 mod schedule;
 mod shortcut;
 mod understanding;
@@ -14,9 +17,8 @@ use std::sync::{
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    AppHandle, Emitter, Manager, PhysicalPosition, WebviewWindow, WindowEvent,
+    AppHandle, Emitter, Manager, WebviewWindow, WindowEvent,
 };
-use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 #[derive(Default)]
 struct Desktop {
@@ -82,8 +84,10 @@ fn hotkey_available(state: tauri::State<'_, Desktop>) -> bool {
 #[tauri::command]
 fn quick_ready(window: WebviewWindow, state: tauri::State<'_, Desktop>) -> tauri::Result<()> {
     if window.label() == "quick" {
+        let mode = resident::mode(window.app_handle());
         let mut session = state.quick.lock().unwrap();
         session.ready = true;
+        window.app_handle().emit_to("quick", "float-mode", mode)?;
         if let Some(preview) = session.pending.take() {
             window.app_handle().emit_to("quick", "capture", preview)?;
         }
@@ -93,7 +97,7 @@ fn quick_ready(window: WebviewWindow, state: tauri::State<'_, Desktop>) -> tauri
 
 fn dismiss(app: &AppHandle) -> tauri::Result<()> {
     if let Some(quick) = app.get_webview_window("quick") {
-        if quick.is_visible()? {
+        if !resident::collapse(app) && quick.is_visible()? {
             quick.hide()?;
         }
         {
@@ -117,41 +121,32 @@ fn hide_window(window: WebviewWindow) -> tauri::Result<()> {
 }
 
 #[tauri::command]
-fn open_main(app: AppHandle) -> tauri::Result<()> {
+fn open_main(app: AppHandle, memo_id: Option<String>) -> tauri::Result<()> {
     dismiss(&app)?;
     if let Some(main) = app.get_webview_window("main") {
         main.unminimize()?;
         main.show()?;
         main.set_focus()?;
+        if let Some(id) = memo_id {
+            main.emit_to("main", "open-memo", id)?;
+        }
     }
     Ok(())
-}
-
-fn position_quick(window: &WebviewWindow) -> tauri::Result<()> {
-    let point = window.cursor_position()?;
-    let Some(screen) = window.monitor_from_point(point.x, point.y)? else {
-        return window.center();
-    };
-    let area = screen.work_area();
-    let scale = screen.scale_factor();
-    let size = window
-        .outer_size()?
-        .to_logical::<f64>(window.scale_factor()?);
-    let x =
-        area.position.x + (area.size.width as i32 - ((size.width + 16.0) * scale) as i32).max(0);
-    let y =
-        area.position.y + (area.size.height as i32 - ((size.height + 16.0) * scale) as i32).max(0);
-    window.set_position(PhysicalPosition::new(x, y))
 }
 
 fn present(app: &AppHandle, capture: Option<Capture>) -> tauri::Result<()> {
     let Some(quick) = app.get_webview_window("quick") else {
         return Ok(());
     };
-    if quick.is_visible()? {
+    if resident::paused(app) {
+        return Ok(());
+    }
+    if quick.is_visible()? && resident::mode(app) == "quick" {
         return quick.set_focus();
     }
-    let _ = position_quick(&quick);
+    if resident::float_mode(app.clone(), "quick".into()).is_err() {
+        return Ok(());
+    }
     {
         let state = app.state::<Desktop>();
         let mut session = state.quick.lock().unwrap();
@@ -174,19 +169,27 @@ fn open_quick(app: AppHandle) -> tauri::Result<()> {
 fn install_tray(app: &AppHandle) -> tauri::Result<()> {
     let quick = MenuItem::with_id(app, "quick", "打开快记", true, None::<&str>)?;
     let main = MenuItem::with_id(app, "main", "打开主窗", true, None::<&str>)?;
+    let floating = MenuItem::with_id(app, "floating", "展开日程和备忘", true, None::<&str>)?;
+    let pause = MenuItem::with_id(app, "pause", "暂停或恢复悬浮窗与快捷键", true, None::<&str>)?;
     let exit = MenuItem::with_id(app, "exit", "彻底退出", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&quick, &main, &exit])?;
+    let menu = Menu::with_items(app, &[&quick, &floating, &main, &pause, &exit])?;
     TrayIconBuilder::new()
         .icon(app.default_window_icon().expect("bundled icon").clone())
-        .tooltip("mimo · 快记")
+        .tooltip("mimo · 日程和备忘")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
             "main" => {
-                let _ = open_main(app.clone());
+                let _ = open_main(app.clone(), None);
             }
             "quick" => {
                 let _ = present(app, None);
+            }
+            "floating" => {
+                let _ = resident::float_mode(app.clone(), "wide".into());
+            }
+            "pause" => {
+                resident::toggle_manual(app);
             }
             "exit" => exit::request(app),
             _ => {}
@@ -200,11 +203,40 @@ fn install_tray(app: &AppHandle) -> tauri::Result<()> {
                     ..
                 }
             ) {
-                let _ = present(tray.app_handle(), None);
+                let app = tray.app_handle();
+                if resident::paused(app) {
+                    let _ = open_main(app.clone(), None);
+                } else if resident::mode(app) == "quick"
+                    && app
+                        .get_webview_window("quick")
+                        .is_some_and(|w| w.is_visible().unwrap_or(false))
+                {
+                    let _ = present(app, None);
+                } else {
+                    let _ = resident::float_mode(app.clone(), "wide".into());
+                }
             }
         })
         .build(app)?;
     Ok(())
+}
+
+fn start_worker(app: AppHandle) {
+    std::thread::spawn(move || {
+        let mut cycle = 0u8;
+        loop {
+            resident::tick(&app);
+            if cycle == 0 {
+                let foreground = ["main", "quick"].iter().any(|label| {
+                    app.get_webview_window(label)
+                        .is_some_and(|w| w.is_focused().unwrap_or(false))
+                });
+                let _ = clock::tick(&app, resident::silent(&app), foreground);
+            }
+            cycle = (cycle + 1) % 5;
+            std::thread::sleep(std::time::Duration::from_secs(2));
+        }
+    });
 }
 
 pub fn run() {
@@ -218,21 +250,12 @@ pub fn run() {
                 .app_local_data_dir()
                 .ok()
                 .map(|path| path.join("data"));
-            app.manage(memos::MemoDb::new(root));
+            app.manage(memos::MemoDb::new(root.clone()));
             app.manage(schedule::Previews::default());
             app.manage(schedule::planning::Pending::default());
             install_tray(app.handle())?;
-            let registered = app
-                .global_shortcut()
-                .on_shortcut("Alt+Q", |app, _, event| {
-                    if event.state == ShortcutState::Pressed {
-                        shortcut::start(app);
-                    }
-                })
-                .is_ok();
-            app.state::<Desktop>()
-                .hotkey
-                .store(registered, Ordering::Release);
+            resident::init(app.handle(), root);
+            start_worker(app.handle().clone());
             Ok(())
         })
         .on_window_event(|window, event| match event {
@@ -244,6 +267,9 @@ pub fn run() {
                     let _ = window.hide();
                 }
             }
+            WindowEvent::Moved(_) if window.label() == "quick" => {
+                resident::move_event(window.app_handle())
+            }
             WindowEvent::Focused(false) if window.label() == "quick" => {
                 let picking = window
                     .state::<Desktop>()
@@ -251,7 +277,7 @@ pub fn run() {
                     .lock()
                     .unwrap()
                     .picking_image();
-                if !picking {
+                if !picking && !resident::pinned(window.app_handle()) {
                     let _ = dismiss(window.app_handle());
                 }
             }
@@ -263,6 +289,12 @@ pub fn run() {
             hide_window,
             hotkey_available,
             quick_ready,
+            resident::resident_read,
+            resident::resident_write,
+            resident::float_mode,
+            resident::float_drag,
+            clock::clock_read,
+            clock::clock_action,
             picking_image,
             exit::exit_ready,
             exit::exit_result,

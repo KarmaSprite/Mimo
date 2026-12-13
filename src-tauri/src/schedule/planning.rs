@@ -688,10 +688,15 @@ pub(crate) async fn plan_preview(
     db.with(|store| build_preview(store, &pending, input, Utc::now().timestamp_millis()))
 }
 #[tauri::command]
-pub(crate) async fn plan_confirm(
+pub(crate) async fn plan_confirm<R: tauri::Runtime>(
+    window: tauri::WebviewWindow<R>,
     db: State<'_, MemoDb>,
     pending: State<'_, Pending>,
     token: String,
 ) -> Result<Receipt, String> {
-    db.with(|store| pending.commit(store, &token, Utc::now().timestamp_millis()))
+    let receipt = db.with(|store| pending.commit(store, &token, Utc::now().timestamp_millis()))?;
+    if !receipt.duplicate {
+        super::announce(&window);
+    }
+    Ok(receipt)
 }
