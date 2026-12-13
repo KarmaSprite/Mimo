@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import './backups.css';
 
 interface Snapshot { id: string; createdMs: number; sizeBytes: number }
-interface Report { portable: boolean; items: Snapshot[]; pending?: string; outcome?: string; dailyError?: string }
+interface Report { portable: boolean; profile?: string; items: Snapshot[]; pending?: string; outcome?: string; dailyError?: string }
 
 function detail(code: unknown) {
   switch (code) {
@@ -56,7 +56,7 @@ export function BackupSettings() {
   return <section className="backup-settings" aria-labelledby="backup-title">
     <h2 id="backup-title">本地备份</h2>
     <p>有记录时，运行期间每 24 小时自动备份一次，手动和自动合计保留最近 7 份。图片、回收站和遮挡内容均以明文保存。</p>
-    {report && <p>位置为{report.portable ? '便携版目录下的 data\\backups' : '%LOCALAPPDATA%\\local.deskplan.desktop\\data\\backups'}。仅恢复自己保管的备份。</p>}
+    {report && <p>位置为{report.portable ? '便携版目录下的 data\\backups' : '%LOCALAPPDATA%\\' + report.profile + '\\data\\backups'}。仅恢复自己保管的备份。</p>}
     {report?.outcome === 'restored' && <p role="status">上次启动已恢复数据。智能理解已切回仅本地。</p>}
     {report?.outcome && report.outcome !== 'restored' && <p role="alert">恢复未完成，仍使用原库。{detail(report.outcome)}</p>}
     {report?.dailyError && <p role="alert">备份失败。{detail(report.dailyError)}</p>}

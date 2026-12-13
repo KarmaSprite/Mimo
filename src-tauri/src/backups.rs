@@ -107,6 +107,7 @@ pub(crate) struct Backups {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Report {
     portable: bool,
+    profile: Option<String>,
     items: Vec<Snapshot>,
     pending: Option<String>,
     outcome: Option<String>,
@@ -235,6 +236,15 @@ impl Backups {
         let session = self.session.lock().map_err(|_| "storage_unavailable")?;
         Ok(Report {
             portable: self.portable,
+            profile: if self.portable {
+                None
+            } else {
+                self.root
+                    .parent()
+                    .and_then(Path::file_name)
+                    .and_then(|name| name.to_str())
+                    .map(str::to_owned)
+            },
             items: snapshots::list(&self.vault)?,
             pending: session.pointer.pending.clone(),
             outcome: session.outcome.clone(),
