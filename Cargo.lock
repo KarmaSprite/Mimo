@@ -613,6 +613,8 @@ name = "deskplan"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "chrono",
+ "deskplan-core",
  "deskplan-storage",
  "serde",
  "serde_json",
@@ -620,6 +622,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-global-shortcut",
  "tempfile",
+ "uuid",
  "windows 0.61.3",
 ]
 
@@ -629,6 +632,7 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "chrono-tz",
+ "regex",
  "serde",
  "serde_json",
 ]
@@ -637,6 +641,7 @@ dependencies = [
 name = "deskplan-storage"
 version = "0.1.0"
 dependencies = [
+ "deskplan-core",
  "image",
  "rusqlite",
  "serde",

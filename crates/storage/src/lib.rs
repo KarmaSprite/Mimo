@@ -1,6 +1,10 @@
 mod document;
+mod entries;
 mod images;
 mod migrations;
+pub mod policy;
+
+pub use entries::Confirmation;
 
 use images::StoredImage;
 use rusqlite::{params, Connection, OptionalExtension, Row, TransactionBehavior};
@@ -32,6 +36,7 @@ pub struct Memo {
     pub title: String,
     pub plain: String,
     pub body: Option<Value>,
+    pub reference: Option<String>,
     pub masked: bool,
     pub pinned: bool,
     pub archived: bool,
@@ -101,7 +106,7 @@ impl Store {
         let search = format!(
             "SELECT id, rev, masked, pinned, archived, deleted_ms, updated_ms,
                     CASE WHEN masked = 0 THEN title ELSE '' END,
-                    CASE WHEN masked = 0 THEN plain ELSE '' END, NULL
+                    CASE WHEN masked = 0 THEN plain ELSE '' END, NULL, NULL
              FROM notes WHERE ({predicate}) AND (?2 IS NULL OR deleted_ms > ?2) AND
              (?1 = '' OR (masked = 0 AND
                 (instr(lower(title), lower(?1)) > 0 OR instr(lower(plain), lower(?1)) > 0)))
@@ -138,6 +143,19 @@ impl Store {
     }
 
     pub fn save(&mut self, input: Save) -> Result<Memo, String> {
+        self.save_from(input, false)
+    }
+
+    pub fn save_from(&mut self, input: Save, selected: bool) -> Result<Memo, String> {
+        self.save_dated(input, selected, None)
+    }
+
+    pub fn save_dated(
+        &mut self,
+        input: Save,
+        selected: bool,
+        reference: Option<String>,
+    ) -> Result<Memo, String> {
         validate_request_id(&input.request_id)?;
         document::validate(&input.body)?;
         if input.images.len() > MAX_IMAGES_PER_SAVE {
@@ -148,7 +166,7 @@ impl Store {
             (Some(_), Some(revision)) if revision > 0 => "edit",
             _ => return Err("invalid_input".into()),
         };
-        let payload_hash = save_payload_hash(&input)?;
+        let payload_hash = save_payload_hash(&input, selected, reference.as_deref())?;
         let transaction = self
             .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
@@ -185,14 +203,18 @@ impl Store {
                 let updated = transaction
                     .execute(
                         "UPDATE notes SET rev = ?1, title = ?2, plain = ?3,
-                                          body_json = ?4, updated_ms = ?5
-                         WHERE id = ?6 AND rev = ?7",
+                                          body_json = ?4, updated_ms = ?5,
+                                          selected = selected OR ?6,
+                                          reference_day = coalesce(?7, reference_day)
+                         WHERE id = ?8 AND rev = ?9",
                         params![
                             next_revision(state.rev)?,
                             input.title,
                             input.plain,
                             body,
                             now,
+                            selected,
+                            reference,
                             id,
                             state.rev
                         ],
@@ -205,9 +227,10 @@ impl Store {
                 let id = Uuid::new_v4().to_string();
                 transaction
                     .execute(
-                        "INSERT INTO notes (id, rev, title, plain, body_json, created_ms, updated_ms)
-                         VALUES (?1, 1, ?2, ?3, ?4, ?5, ?5)",
-                        params![id, input.title, input.plain, body, now],
+                        "INSERT INTO notes
+                             (id, rev, title, plain, body_json, created_ms, updated_ms, selected, reference_day)
+                         VALUES (?1, 1, ?2, ?3, ?4, ?5, ?5, ?6, ?7)",
+                        params![id, input.title, input.plain, body, now, selected, reference],
                     )
                     .map_err(write_failed)?;
                 id
@@ -393,6 +416,7 @@ fn read_memo(row: &Row<'_>) -> rusqlite::Result<Memo> {
         title: row.get(7)?,
         plain: row.get(8)?,
         body,
+        reference: row.get(10)?,
         attachments: Vec::new(),
     })
 }
@@ -403,7 +427,8 @@ fn load_memo(connection: &Connection, id: &str, reveal: bool) -> Result<Memo, St
             "SELECT id, rev, masked, pinned, archived, deleted_ms, updated_ms,
                     CASE WHEN masked = 0 OR ?2 THEN title ELSE '' END,
                     CASE WHEN masked = 0 OR ?2 THEN plain ELSE '' END,
-                    CASE WHEN masked = 0 OR ?2 THEN body_json ELSE NULL END
+                    CASE WHEN masked = 0 OR ?2 THEN body_json ELSE NULL END,
+                    CASE WHEN masked = 0 OR ?2 THEN reference_day ELSE NULL END
              FROM notes WHERE id = ?1",
             params![id, reveal],
             read_memo,
@@ -615,6 +640,7 @@ fn purged_memo(id: String, rev: i64, time: i64) -> Memo {
         title: String::new(),
         plain: String::new(),
         body: None,
+        reference: None,
         masked: false,
         pinned: false,
         archived: false,
@@ -719,18 +745,31 @@ fn validate_request_id(id: &str) -> Result<(), String> {
     }
 }
 
-fn save_payload_hash(input: &Save) -> Result<String, String> {
-    let metadata = serde_json::to_vec(&(
+fn save_payload_hash(
+    input: &Save,
+    selected: bool,
+    reference: Option<&str>,
+) -> Result<String, String> {
+    let fields = (
         &input.id,
         input.expected_revision,
         &input.title,
         &input.plain,
         &input.body,
-    ))
+    );
+    // A missing date keeps the metadata format used by earlier save receipts.
+    let metadata = match reference {
+        Some(reference) => serde_json::to_vec(&(fields, reference)),
+        None => serde_json::to_vec(&fields),
+    }
     .map_err(write_failed)?;
     let mut digest = Sha256::new();
     digest.update((metadata.len() as u64).to_be_bytes());
     digest.update(metadata);
+    // Preserve fingerprints already written by V1 for ordinary saves.
+    if selected {
+        digest.update([1]);
+    }
     for image in &input.images {
         digest.update((image.len() as u64).to_be_bytes());
         digest.update(image);

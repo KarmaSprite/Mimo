@@ -32,3 +32,6 @@ pub enum ErrorCode {
     AmbiguousLocalTime,
     NonexistentLocalTime,
 }
+mod proposal;
+pub use proposal::{Entry, Interpretation, Proposal, Receipt};
+pub mod interpret;

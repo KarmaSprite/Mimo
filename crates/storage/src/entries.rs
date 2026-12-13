@@ -1,0 +1,635 @@
+use crate::{check_updated, next_revision, unavailable, write_failed, Store};
+use deskplan_core::{CandidateIntent, CandidateKind, Entry, Proposal, Receipt};
+use rusqlite::{params, Connection, OptionalExtension, Row, TransactionBehavior};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use uuid::Uuid;
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Confirmation {
+    pub source_id: String,
+    pub source_rev: i64,
+    pub proposal: Proposal,
+    pub target: Option<(String, i64)>,
+    pub automatic: bool,
+}
+
+#[derive(Clone, PartialEq, Eq, Deserialize, Serialize)]
+struct SavedEntry {
+    value: Proposal,
+    active: bool,
+    manual: bool,
+    source: Option<(String, i64)>,
+    reminder_min: Option<u16>,
+}
+
+struct StoredEntry {
+    id: String,
+    rev: i64,
+    masked: bool,
+    saved: SavedEntry,
+}
+
+const ENTRY_MASK: &str = "(e.retained_mask OR EXISTS (
+    SELECT 1 FROM entry_origins o JOIN notes n ON n.id = o.note_id
+    WHERE o.entry_id = e.id AND n.masked = 1
+))";
+
+impl Store {
+    pub fn entries(&self) -> Result<Vec<Entry>, String> {
+        let query =
+            entry_query("e.active = 1 ORDER BY e.busy_start_ms IS NULL, e.busy_start_ms, e.id");
+        let mut statement = self.connection.prepare(&query).map_err(unavailable)?;
+        let rows = statement.query_map([], read_entry).map_err(unavailable)?;
+        let entries = rows
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(unavailable)?;
+        Ok(entries
+            .into_iter()
+            .filter_map(StoredEntry::into_view)
+            .collect())
+    }
+
+    pub fn confirm(&mut self, input: Confirmation) -> Result<Receipt, String> {
+        validate_value(&input.proposal)?;
+        if input.proposal.evidence.trim().is_empty()
+            || (input.proposal.intent == CandidateIntent::Add) != input.target.is_none()
+        {
+            return Err("invalid_input".into());
+        }
+        let transaction = self
+            .connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(write_failed)?;
+        validate_source(&transaction, &input)?;
+        let key = digest(&(
+            &input.source_id,
+            input.source_rev,
+            &input.proposal,
+            &input.target,
+        ))?;
+        if let Some(existing) = prior_confirmation(&transaction, &key)? {
+            return Ok(existing);
+        }
+        let previous = input
+            .target
+            .as_ref()
+            .map(|(id, rev)| checked_entry(&transaction, id, *rev))
+            .transpose()?;
+        let mut saved = match &previous {
+            Some(previous) => apply_proposal(&previous.saved, &input.proposal)?,
+            None => SavedEntry {
+                value: input.proposal.clone(),
+                active: true,
+                manual: false,
+                source: None,
+                reminder_min: None,
+            },
+        };
+        if input.automatic {
+            validate_automatic(&transaction, &input, previous.as_ref(), &saved)?;
+        }
+        if previous.is_none() {
+            if let Some(id) = find_duplicate(&transaction, &saved.value)? {
+                return Ok(duplicate(id));
+            }
+        }
+
+        let source = (input.source_id, input.source_rev);
+        saved.source = Some(source.clone());
+        let id = previous
+            .as_ref()
+            .map_or_else(|| Uuid::new_v4().to_string(), |entry| entry.id.clone());
+        if previous.as_ref().is_some_and(|entry| entry.saved == saved) {
+            return Ok(duplicate(id));
+        }
+        check_conflict(&transaction, &id, &saved)?;
+        let revision = write_entry(&transaction, &id, previous.as_ref(), &saved)?;
+        let inserted = transaction
+            .execute(
+                "INSERT INTO entry_origins(entry_id, note_id, note_rev) VALUES (?1, ?2, ?3)
+             ON CONFLICT(entry_id,note_id,note_rev) DO NOTHING",
+                params![id, source.0, source.1],
+            )
+            .map_err(write_failed)?;
+        let receipt = record_operation(
+            &transaction,
+            &id,
+            revision,
+            previous.as_ref(),
+            Some(&key),
+            (inserted > 0).then_some(&source),
+        )?;
+        transaction.commit().map_err(write_failed)?;
+        Ok(receipt)
+    }
+
+    pub fn edit_entry(
+        &mut self,
+        id: &str,
+        rev: i64,
+        mut value: Proposal,
+        reminder_min: Option<u16>,
+    ) -> Result<Receipt, String> {
+        validate_value(&value)?;
+        if reminder_min.is_some_and(|minutes| minutes > 1440) {
+            return Err("invalid_input".into());
+        }
+        let transaction = self
+            .connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(write_failed)?;
+        let previous = checked_entry(&transaction, id, rev)?;
+        if value.kind != previous.saved.value.kind {
+            return Err("invalid_input".into());
+        }
+        value.intent = CandidateIntent::Add;
+        value.evidence = previous.saved.value.evidence.clone();
+        value.target = None;
+        let saved = SavedEntry {
+            value,
+            manual: true,
+            reminder_min,
+            ..previous.saved.clone()
+        };
+        check_conflict(&transaction, id, &saved)?;
+        let revision = write_entry(&transaction, id, Some(&previous), &saved)?;
+        let receipt = record_operation(&transaction, id, revision, Some(&previous), None, None)?;
+        transaction.commit().map_err(write_failed)?;
+        Ok(receipt)
+    }
+
+    pub fn undo(&mut self, undo_id: &str) -> Result<(), String> {
+        let transaction = self
+            .connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(write_failed)?;
+        let operation = transaction
+            .query_row(
+                "SELECT entry_id, before_json, result_rev, added_note_id, added_note_rev, undone
+             FROM entry_operations WHERE id = ?1",
+                [undo_id],
+                |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, Option<String>>(1)?,
+                        row.get::<_, i64>(2)?,
+                        row.get::<_, Option<String>>(3)?,
+                        row.get::<_, Option<i64>>(4)?,
+                        row.get::<_, bool>(5)?,
+                    ))
+                },
+            )
+            .optional()
+            .map_err(unavailable)?
+            .ok_or_else(|| "not_found".to_owned())?;
+        let (id, before, revision, note_id, note_rev, undone) = operation;
+        if undone {
+            return Ok(());
+        }
+        let current = load_entry(&transaction, &id)?;
+        check_editable(&current, revision)?;
+        let saved = match before {
+            Some(before) => serde_json::from_str(&before).map_err(unavailable)?,
+            None => SavedEntry {
+                active: false,
+                source: None,
+                ..current.saved.clone()
+            },
+        };
+        check_conflict(&transaction, &id, &saved)?;
+        write_entry(&transaction, &id, Some(&current), &saved)?;
+        if let Some((note_id, note_rev)) = note_id.zip(note_rev) {
+            transaction.execute(
+                "DELETE FROM entry_origins WHERE entry_id = ?1 AND note_id = ?2 AND note_rev = ?3",
+                params![id, note_id, note_rev],
+            ).map_err(write_failed)?;
+        }
+        transaction
+            .execute(
+                "UPDATE entry_operations SET undone = 1 WHERE id = ?1",
+                [undo_id],
+            )
+            .map_err(write_failed)?;
+        transaction.commit().map_err(write_failed)
+    }
+}
+
+impl StoredEntry {
+    fn into_view(self) -> Option<Entry> {
+        let mut saved = self.saved;
+        if self.masked {
+            let (start, end) = busy_time(&saved)?;
+            saved = SavedEntry {
+                active: true,
+                source: None,
+                manual: false,
+                reminder_min: None,
+                value: Proposal {
+                    kind: CandidateKind::Event,
+                    intent: CandidateIntent::Add,
+                    title: "忙碌".into(),
+                    evidence: String::new(),
+                    time_text: None,
+                    start_ms: Some(start),
+                    end_ms: end,
+                    due_ms: None,
+                    day: None,
+                    minutes: None,
+                    place: None,
+                    target: None,
+                    issues: Vec::new(),
+                },
+            };
+        }
+        let (source_id, source_rev) = saved.source.unzip();
+        Some(Entry {
+            id: self.id,
+            rev: self.rev,
+            masked: self.masked,
+            manual: saved.manual,
+            source_id,
+            source_rev,
+            reminder_min: saved.reminder_min,
+            value: saved.value,
+        })
+    }
+}
+
+fn validate_source(connection: &Connection, input: &Confirmation) -> Result<(), String> {
+    let (revision, masked, plain) = connection
+        .query_row(
+            "SELECT rev, masked, CASE WHEN masked = 0 THEN plain ELSE '' END
+         FROM notes WHERE id = ?1 AND deleted_ms IS NULL",
+            [&input.source_id],
+            |row| {
+                Ok((
+                    row.get::<_, i64>(0)?,
+                    row.get::<_, bool>(1)?,
+                    row.get::<_, String>(2)?,
+                ))
+            },
+        )
+        .optional()
+        .map_err(unavailable)?
+        .ok_or_else(|| "not_found".to_owned())?;
+    if masked {
+        return Err("private".into());
+    }
+    if revision != input.source_rev {
+        return Err("stale_revision".into());
+    }
+    if !plain.contains(&input.proposal.evidence) {
+        return Err("invalid_input".into());
+    }
+    Ok(())
+}
+
+fn validate_value(value: &Proposal) -> Result<(), String> {
+    if value.title.trim().is_empty()
+        || value
+            .end_ms
+            .is_some_and(|end| value.start_ms.is_none_or(|start| end <= start))
+        || value
+            .minutes
+            .is_some_and(|minutes| !(1..=1440).contains(&minutes))
+        || value.day.as_deref().is_some_and(|day| !valid_day(day))
+    {
+        return Err("invalid_input".into());
+    }
+    Ok(())
+}
+
+fn valid_day(day: &str) -> bool {
+    let [year, month, date] = day
+        .split('-')
+        .collect::<Vec<_>>()
+        .try_into()
+        .unwrap_or(["", "", ""]);
+    if year.len() != 4
+        || month.len() != 2
+        || date.len() != 2
+        || !day
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || byte == b'-')
+    {
+        return false;
+    }
+    let (Ok(year), Ok(month), Ok(date)) =
+        (year.parse::<u16>(), month.parse::<u8>(), date.parse::<u8>())
+    else {
+        return false;
+    };
+    let last = match month {
+        2 if year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        _ => return false,
+    };
+    year > 0 && (1..=last).contains(&date)
+}
+
+fn apply_proposal(previous: &SavedEntry, proposal: &Proposal) -> Result<SavedEntry, String> {
+    if previous.value.kind != proposal.kind {
+        return Err("invalid_input".into());
+    }
+    let mut updated = previous.clone();
+    updated.value.evidence.clone_from(&proposal.evidence);
+    updated.value.target = None;
+    match proposal.intent {
+        CandidateIntent::Change => {
+            if proposal.start_ms.is_none()
+                && proposal.due_ms.is_none()
+                && proposal.day.is_none()
+                && proposal.place.is_none()
+                && proposal.minutes.is_none()
+            {
+                return Err("invalid_input".into());
+            }
+            if proposal.start_ms.is_some() {
+                updated.value.start_ms = proposal.start_ms;
+                updated.value.end_ms = proposal.end_ms;
+            }
+            if proposal.due_ms.is_some() {
+                updated.value.due_ms = proposal.due_ms;
+            }
+            if proposal.start_ms.is_some() || proposal.due_ms.is_some() || proposal.day.is_some() {
+                updated.value.day.clone_from(&proposal.day);
+                updated.value.time_text.clone_from(&proposal.time_text);
+            }
+            if proposal.place.is_some() {
+                updated.value.place.clone_from(&proposal.place);
+            }
+            if proposal.minutes.is_some() {
+                updated.value.minutes = proposal.minutes;
+            }
+            updated.value.issues.clone_from(&proposal.issues);
+        }
+        CandidateIntent::Cancel => updated.active = false,
+        CandidateIntent::Link => (),
+        CandidateIntent::Add => return Err("invalid_input".into()),
+    }
+    Ok(updated)
+}
+
+fn validate_automatic(
+    connection: &Connection,
+    input: &Confirmation,
+    previous: Option<&StoredEntry>,
+    next: &SavedEntry,
+) -> Result<(), String> {
+    let value = &input.proposal;
+    if !value.issues.is_empty() || (value.start_ms.is_none() && value.due_ms.is_none()) {
+        return Err("invalid_input".into());
+    }
+    let (auto_add, follow) = connection
+        .query_row(
+            "SELECT auto_add, follow FROM ai_policy WHERE singleton = 1",
+            [],
+            |row| Ok((row.get::<_, bool>(0)?, row.get::<_, bool>(1)?)),
+        )
+        .map_err(unavailable)?;
+    let associated: i64 = connection
+        .query_row(
+            "SELECT count(*) FROM schedule_entries e WHERE e.active = 1 AND EXISTS (
+            SELECT 1 FROM entry_origins o WHERE o.entry_id = e.id AND o.note_id = ?1
+         )",
+            [&input.source_id],
+            |row| row.get(0),
+        )
+        .map_err(unavailable)?;
+    match (value.intent, previous) {
+        (CandidateIntent::Add, None) if auto_add && associated == 0 => Ok(()),
+        (CandidateIntent::Change, Some(previous)) if follow && associated == 1 => {
+            let old = &previous.saved;
+            if old.manual
+                || !old
+                    .source
+                    .as_ref()
+                    .is_some_and(|(id, rev)| id == &input.source_id && *rev < input.source_rev)
+                || next.value.place != old.value.place
+                || next.value.minutes != old.value.minutes
+                || (next.value.start_ms, next.value.end_ms, next.value.due_ms)
+                    == (old.value.start_ms, old.value.end_ms, old.value.due_ms)
+                || next
+                    .value
+                    .due_ms
+                    .zip(next.value.end_ms.or(next.value.start_ms))
+                    .is_some_and(|(due, end)| end > due)
+            {
+                return Err("invalid_input".into());
+            }
+            Ok(())
+        }
+        _ => Err("invalid_input".into()),
+    }
+}
+
+fn busy_time(saved: &SavedEntry) -> Option<(i64, Option<i64>)> {
+    if saved.active && saved.value.kind == CandidateKind::Event {
+        saved
+            .value
+            .start_ms
+            .map(|start| (start, saved.value.end_ms))
+    } else {
+        None
+    }
+}
+
+fn check_conflict(connection: &Connection, id: &str, saved: &SavedEntry) -> Result<(), String> {
+    let Some((start, end)) = busy_time(saved) else {
+        return Ok(());
+    };
+    let mut statement = connection
+        .prepare(
+            "SELECT busy_start_ms, busy_end_ms FROM schedule_entries
+         WHERE active = 1 AND id <> ?1 AND busy_start_ms IS NOT NULL AND busy_start_ms <= ?2",
+        )
+        .map_err(unavailable)?;
+    let others = statement
+        .query_map(params![id, end.unwrap_or(start)], |row| {
+            Ok((row.get::<_, i64>(0)?, row.get::<_, Option<i64>>(1)?))
+        })
+        .map_err(unavailable)?;
+    for other in others {
+        let (other_start, other_end) = other.map_err(unavailable)?;
+        let overlaps = match (end, other_end) {
+            (Some(end), Some(other_end)) => start < other_end && other_start < end,
+            (Some(end), None) => start <= other_start && other_start < end,
+            (None, Some(other_end)) => other_start <= start && start < other_end,
+            (None, None) => start == other_start,
+        };
+        if overlaps {
+            return Err("conflict".into());
+        }
+    }
+    Ok(())
+}
+
+fn entry_query(predicate: &str) -> String {
+    format!(
+        "SELECT e.id, e.rev, {ENTRY_MASK}, e.active, e.manual, e.source_id, e.source_rev,
+                    e.reminder_min, e.value_json FROM schedule_entries e WHERE {predicate}"
+    )
+}
+
+fn read_entry(row: &Row<'_>) -> rusqlite::Result<StoredEntry> {
+    let value = serde_json::from_str(&row.get::<_, String>(8)?).map_err(|error| {
+        rusqlite::Error::FromSqlConversionFailure(8, rusqlite::types::Type::Text, Box::new(error))
+    })?;
+    Ok(StoredEntry {
+        id: row.get(0)?,
+        rev: row.get(1)?,
+        masked: row.get(2)?,
+        saved: SavedEntry {
+            value,
+            active: row.get(3)?,
+            manual: row.get(4)?,
+            source: row.get::<_, Option<String>>(5)?.zip(row.get(6)?),
+            reminder_min: row.get(7)?,
+        },
+    })
+}
+
+fn load_entry(connection: &Connection, id: &str) -> Result<StoredEntry, String> {
+    connection
+        .query_row(&entry_query("e.id = ?1"), [id], read_entry)
+        .optional()
+        .map_err(unavailable)?
+        .ok_or_else(|| "not_found".to_owned())
+}
+
+fn check_editable(entry: &StoredEntry, revision: i64) -> Result<(), String> {
+    if entry.masked {
+        return Err("private".into());
+    }
+    if entry.rev != revision {
+        return Err("stale_revision".into());
+    }
+    Ok(())
+}
+
+fn checked_entry(connection: &Connection, id: &str, revision: i64) -> Result<StoredEntry, String> {
+    let entry = load_entry(connection, id)?;
+    check_editable(&entry, revision)?;
+    if !entry.saved.active {
+        return Err("not_found".into());
+    }
+    Ok(entry)
+}
+
+fn write_entry(
+    connection: &Connection,
+    id: &str,
+    previous: Option<&StoredEntry>,
+    state: &SavedEntry,
+) -> Result<i64, String> {
+    let old_rev = previous.map_or(0, |entry| entry.rev);
+    let revision = next_revision(old_rev)?;
+    let value_json = serde_json::to_string(&state.value).map_err(write_failed)?;
+    let key = dedup_key(&state.value)?;
+    let (start, end) = busy_time(state).map_or((None, None), |(start, end)| (Some(start), end));
+    let (source_id, source_rev) = state.source.as_ref().map(|(id, rev)| (id, rev)).unzip();
+    let updated = connection.execute(
+        "INSERT INTO schedule_entries(id, rev, active, manual, source_id, source_rev, reminder_min,
+                                      value_json, dedup_key, busy_start_ms, busy_end_ms)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+         ON CONFLICT(id) DO UPDATE SET rev = excluded.rev, active = excluded.active, manual = excluded.manual,
+             source_id = excluded.source_id, source_rev = excluded.source_rev, reminder_min = excluded.reminder_min,
+             value_json = excluded.value_json, dedup_key = excluded.dedup_key,
+             busy_start_ms = excluded.busy_start_ms, busy_end_ms = excluded.busy_end_ms
+         WHERE schedule_entries.rev = ?12",
+        params![id, revision, state.active, state.manual, source_id, source_rev, state.reminder_min,
+                value_json, key, start, end, old_rev],
+    ).map_err(write_failed)?;
+    check_updated(updated)?;
+    Ok(revision)
+}
+
+fn digest(value: &impl Serialize) -> Result<String, String> {
+    let bytes = serde_json::to_vec(value).map_err(write_failed)?;
+    Ok(format!("{:x}", Sha256::digest(bytes)))
+}
+
+fn dedup_key(value: &Proposal) -> Result<String, String> {
+    let title = value
+        .title
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase();
+    let fuzzy_time = (value.start_ms.is_none() && value.due_ms.is_none())
+        .then_some((&value.day, &value.time_text));
+    digest(&(
+        value.kind,
+        title,
+        value.start_ms,
+        value.end_ms,
+        value.due_ms,
+        fuzzy_time,
+        value.minutes,
+        &value.place,
+    ))
+}
+
+fn find_duplicate(connection: &Connection, value: &Proposal) -> Result<Option<String>, String> {
+    let query = format!("SELECT id FROM schedule_entries e WHERE e.active = 1 AND e.dedup_key = ?1 AND NOT {ENTRY_MASK} ORDER BY id LIMIT 1");
+    connection
+        .query_row(&query, [dedup_key(value)?], |row| row.get(0))
+        .optional()
+        .map_err(unavailable)
+}
+
+fn duplicate(id: String) -> Receipt {
+    Receipt {
+        item_id: id,
+        undo_id: None,
+        duplicate: true,
+    }
+}
+
+fn prior_confirmation(connection: &Connection, key: &str) -> Result<Option<Receipt>, String> {
+    let id: Option<String> = connection
+        .query_row(
+            "SELECT entry_id FROM entry_operations WHERE request_key = ?1 AND undone = 0",
+            [key],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(unavailable)?;
+    let Some(id) = id else {
+        return Ok(None);
+    };
+    if load_entry(connection, &id)?.masked {
+        return Err("private".into());
+    }
+    Ok(Some(duplicate(id)))
+}
+
+fn record_operation(
+    connection: &Connection,
+    id: &str,
+    revision: i64,
+    previous: Option<&StoredEntry>,
+    key: Option<&str>,
+    added_source: Option<&(String, i64)>,
+) -> Result<Receipt, String> {
+    let undo_id = Uuid::new_v4().to_string();
+    let prior = previous
+        .map(|entry| serde_json::to_string(&entry.saved))
+        .transpose()
+        .map_err(write_failed)?;
+    let (note_id, note_rev) = added_source.map(|(id, rev)| (id, rev)).unzip();
+    connection.execute(
+        "INSERT INTO entry_operations(id, entry_id, request_key, before_json, result_rev, added_note_id, added_note_rev)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        params![undo_id, id, key, prior, revision, note_id, note_rev],
+    ).map_err(write_failed)?;
+    Ok(Receipt {
+        item_id: id.to_owned(),
+        undo_id: Some(undo_id),
+        duplicate: false,
+    })
+}

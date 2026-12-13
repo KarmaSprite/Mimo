@@ -1,4 +1,5 @@
 use super::*;
+use deskplan_core::{CandidateIntent, CandidateKind, Entry, Proposal, Receipt};
 use image::{DynamicImage, ImageFormat};
 use serde_json::json;
 use std::io::Cursor;
@@ -175,6 +176,113 @@ fn persists_rich_content_history_rejecting_stale_edits_and_request_conflicts() {
         serde_json::from_str::<Value>(&old_body).unwrap(),
         input.body
     );
+}
+
+#[test]
+fn selected_origin_persists_after_edits_and_reopen() {
+    let root = tempdir().unwrap();
+    let mut store = Store::open(root.path()).unwrap();
+    let selected = store
+        .save_from(save_input("selected-create", "把学习挪到晚上"), true)
+        .unwrap();
+    assert!(store.selected(&selected.id).unwrap());
+
+    let original = store.save(save_input("ordinary-create", "原文")).unwrap();
+    let ordinary = store
+        .save(edit_input("ordinary-edit", &original, "补充原文"))
+        .unwrap();
+    assert!(!store.selected(&ordinary.id).unwrap());
+    assert_eq!(
+        store.save_from(edit_input("stale-selection", &original, "过期选区"), true),
+        Err("stale_revision".into())
+    );
+    assert_eq!(store.get(&ordinary.id, false).unwrap(), ordinary);
+    assert!(!store.selected(&ordinary.id).unwrap());
+
+    let from_selection = store
+        .save_from(
+            edit_input("selected-edit", &ordinary, "把学习挪到晚上"),
+            true,
+        )
+        .unwrap();
+    assert!(store.selected(&from_selection.id).unwrap());
+
+    let latest = store
+        .save(edit_input("later-edit", &from_selection, "把学习挪到明晚"))
+        .unwrap();
+    assert!(store.selected(&latest.id).unwrap());
+    drop(store);
+
+    let reopened = Store::open(root.path()).unwrap();
+    assert_eq!(reopened.get(&latest.id, false).unwrap(), latest);
+    assert!(reopened.selected(&latest.id).unwrap());
+    assert!(reopened.selected(&selected.id).unwrap());
+}
+
+#[test]
+fn reference_day_persists_across_edits_and_reopen() {
+    let root = tempdir().unwrap();
+    let mut store = Store::open(root.path()).unwrap();
+    let original = store
+        .save_dated(
+            save_input("dated-create", "明天交报告"),
+            true,
+            Some("2026-12-12".into()),
+        )
+        .unwrap();
+    assert_eq!(original.reference.as_deref(), Some("2026-12-12"));
+
+    let corrected = store
+        .save_dated(
+            edit_input("correct-date", &original, "明天交报告"),
+            true,
+            Some("2026-12-11".into()),
+        )
+        .unwrap();
+    let edited = store
+        .save(edit_input("ordinary-edit", &corrected, "明晚交报告"))
+        .unwrap();
+    assert_eq!(edited.reference.as_deref(), Some("2026-12-11"));
+    drop(store);
+
+    let mut reopened = Store::open(root.path()).unwrap();
+    assert_eq!(reopened.get(&edited.id, false).unwrap(), edited);
+    assert_eq!(reopened.list("active", "").unwrap()[0].reference, None);
+
+    let masked = reopened
+        .change(change_input("mask-dated", &edited, "mask"))
+        .unwrap();
+    assert_eq!(masked.reference, None);
+    assert_eq!(reopened.get(&edited.id, false).unwrap().reference, None);
+    assert_eq!(
+        reopened.get(&edited.id, true).unwrap().reference.as_deref(),
+        Some("2026-12-11")
+    );
+}
+
+#[test]
+fn reference_day_distinguishes_save_request_conflicts() {
+    let root = tempdir().unwrap();
+    let mut store = Store::open(root.path()).unwrap();
+    let input = save_input("dated-retry", "明天开会");
+    let original = store
+        .save_dated(input.clone(), false, Some("2026-12-12".into()))
+        .unwrap();
+    drop(store);
+
+    let mut reopened = Store::open(root.path()).unwrap();
+    assert_eq!(
+        reopened
+            .save_dated(input.clone(), false, Some("2026-12-12".into()))
+            .unwrap(),
+        original
+    );
+    assert_eq!(
+        reopened.save_dated(input.clone(), false, Some("2026-12-13".into())),
+        Err("invalid_input".into())
+    );
+    assert_eq!(reopened.save(input), Err("invalid_input".into()));
+    assert_eq!(reopened.get(&original.id, false).unwrap(), original);
 }
 
 #[test]
@@ -423,4 +531,295 @@ fn sqlite_page_limit_preserves_an_existing_memo_and_retries_the_draft() {
     let recovered = reopened.save(input).unwrap();
     assert_eq!(recovered.plain, text);
     assert_eq!(recovered.attachments.len(), 1);
+}
+
+fn proposal(kind: CandidateKind, intent: CandidateIntent, title: &str, evidence: &str) -> Proposal {
+    Proposal {
+        kind,
+        intent,
+        title: title.into(),
+        evidence: evidence.into(),
+        time_text: None,
+        start_ms: None,
+        end_ms: None,
+        due_ms: None,
+        day: None,
+        minutes: None,
+        place: None,
+        target: None,
+        issues: Vec::new(),
+    }
+}
+
+fn confirm_input(source: &Memo, proposal: Proposal, target: Option<&Entry>) -> Confirmation {
+    Confirmation {
+        source_id: source.id.clone(),
+        source_rev: source.rev,
+        proposal,
+        target: target.map(|item| (item.id.clone(), item.rev)),
+        automatic: false,
+    }
+}
+
+fn enable_follow(store: &mut Store) {
+    store
+        .set_policy(&policy::Policy {
+            mode: "local".into(),
+            follow: true,
+            ..policy::Policy::default()
+        })
+        .unwrap();
+}
+
+#[test]
+fn m09_confirms_one_item_and_rejects_missing_evidence_or_stale_source() {
+    let root = tempdir().unwrap();
+    let mut store = Store::open(root.path()).unwrap();
+    let text = "周五下午五点前交报告。";
+    let source = store.save(save_input("report", text)).unwrap();
+    let mut report = proposal(CandidateKind::Action, CandidateIntent::Add, "交报告", text);
+    report.due_ms = Some(1_797_584_400_000);
+    let mut invalid = confirm_input(&source, report.clone(), None);
+    invalid.proposal.evidence = "周四17:00".into();
+    assert_eq!(store.confirm(invalid), Err("invalid_input".into()));
+    assert!(store.entries().unwrap().is_empty());
+
+    let input = confirm_input(&source, report.clone(), None);
+    let first = store.confirm(input.clone()).unwrap();
+    assert!(first.undo_id.is_some() && !first.duplicate);
+    let duplicate = Receipt {
+        item_id: first.item_id.clone(),
+        undo_id: None,
+        duplicate: true,
+    };
+    assert_eq!(store.confirm(input.clone()).unwrap(), duplicate);
+    let repeated = store.save(save_input("pasted-again", text)).unwrap();
+    assert_eq!(
+        store
+            .confirm(confirm_input(&repeated, report, None))
+            .unwrap(),
+        duplicate
+    );
+    assert_eq!(store.entries().unwrap().len(), 1);
+
+    store
+        .save(edit_input("updated-source", &source, "已移除报告日期"))
+        .unwrap();
+    assert_eq!(store.confirm(input), Err("stale_revision".into()));
+}
+
+#[test]
+fn m10_corrects_one_item_and_undo_restores_original_deadline_and_reminder() {
+    let root = tempdir().unwrap();
+    let mut store = Store::open(root.path()).unwrap();
+    let friday = 1_797_584_400_000;
+    let saturday = 1_797_645_600_000;
+    let earlier = "实验报告于 12 月 18 日 17:00 前交，提前 30 分钟提醒。";
+    let correction = "更正，报告改到周六上午十点前交。";
+    let source = store.save(save_input("original", earlier)).unwrap();
+    let note = store.save(save_input("correction", correction)).unwrap();
+    let mut report = proposal(
+        CandidateKind::Action,
+        CandidateIntent::Add,
+        "实验报告",
+        earlier,
+    );
+    report.due_ms = Some(friday);
+    let created = store
+        .confirm(confirm_input(&source, report.clone(), None))
+        .unwrap();
+    store
+        .edit_entry(&created.item_id, 1, report, Some(30))
+        .unwrap();
+    let before = store.entries().unwrap().remove(0);
+
+    let mut proposal = proposal(
+        CandidateKind::Action,
+        CandidateIntent::Change,
+        "报告更正",
+        correction,
+    );
+    proposal.due_ms = Some(saturday);
+    assert_eq!(
+        store.confirm(confirm_input(&note, proposal.clone(), None)),
+        Err("invalid_input".into())
+    );
+    let confirmed = store
+        .confirm(confirm_input(&note, proposal, Some(&before)))
+        .unwrap();
+    let entries = store.entries().unwrap();
+    assert_eq!(entries.len(), 1);
+    let current = &entries[0];
+    assert_eq!(current.id, before.id);
+    assert_eq!(current.value.title, "实验报告");
+    assert_eq!(current.value.due_ms, Some(saturday));
+    assert_eq!(current.reminder_min, Some(30));
+    assert_eq!(current.source_id.as_deref(), Some(note.id.as_str()));
+
+    let undo = confirmed.undo_id.unwrap();
+    store.undo(&undo).unwrap();
+    let restored = store.entries().unwrap().remove(0);
+    assert!(restored.rev > current.rev);
+    assert_eq!(restored.value, before.value);
+    assert_eq!(restored.source_id, before.source_id);
+    assert_eq!(restored.reminder_min, Some(30));
+    store.undo(&undo).unwrap();
+    assert_eq!(store.entries().unwrap(), [restored]);
+}
+
+#[test]
+fn m11_and_m31_reject_undo_and_automatic_follow_after_manual_edit() {
+    let root = tempdir().unwrap();
+    let mut store = Store::open(root.path()).unwrap();
+    enable_follow(&mut store);
+    let original_text = "明天下午三点开会";
+    let source = store.save(save_input("first", original_text)).unwrap();
+    let mut event = proposal(
+        CandidateKind::Event,
+        CandidateIntent::Add,
+        "开会",
+        original_text,
+    );
+    event.start_ms = Some(1_797_318_000_000);
+    event.place = Some("实训楼302".into());
+    let added = store
+        .confirm(confirm_input(&source, event.clone(), None))
+        .unwrap();
+    event.start_ms = event.start_ms.map(|time| time + 7_200_000);
+    event.place = Some("实训楼405".into());
+    store
+        .edit_entry(&added.item_id, 1, event.clone(), Some(20))
+        .unwrap();
+    assert_eq!(
+        store.undo(added.undo_id.as_deref().unwrap()),
+        Err("stale_revision".into())
+    );
+
+    let new_text = "明天下午四点开会";
+    let new_source = store
+        .save(edit_input("change-time", &source, new_text))
+        .unwrap();
+    let mut change = proposal(
+        CandidateKind::Event,
+        CandidateIntent::Change,
+        "开会",
+        new_text,
+    );
+    change.start_ms = event.start_ms.map(|time| time - 3_600_000);
+    let before = store.entries().unwrap().remove(0);
+    let mut input = confirm_input(&new_source, change, Some(&before));
+    input.automatic = true;
+    assert_eq!(store.confirm(input), Err("invalid_input".into()));
+    assert_eq!(store.entries().unwrap(), [before]);
+}
+
+#[test]
+fn m32_follows_one_untouched_source_and_undoes_the_change() {
+    let root = tempdir().unwrap();
+    let mut store = Store::open(root.path()).unwrap();
+    let old_text = "明天下午三点开会";
+    let source = store.save(save_input("first", old_text)).unwrap();
+    let mut event = proposal(CandidateKind::Event, CandidateIntent::Add, "开会", old_text);
+    let previous_time = 1_797_318_000_000;
+    event.start_ms = Some(previous_time);
+    store.confirm(confirm_input(&source, event, None)).unwrap();
+    // The fixture gives the initial event a reminder without a subsequent manual edit.
+    store
+        .connection
+        .execute("UPDATE schedule_entries SET reminder_min = 15", [])
+        .unwrap();
+    let original = store.entries().unwrap().remove(0);
+
+    let new_text = "明天下午四点开会";
+    let saved = store
+        .save(edit_input("edit-source", &source, new_text))
+        .unwrap();
+    let mut change = proposal(
+        CandidateKind::Event,
+        CandidateIntent::Change,
+        "开会",
+        new_text,
+    );
+    change.start_ms = Some(previous_time + 3_600_000);
+    let mut confirm = confirm_input(&saved, change, Some(&original));
+    confirm.automatic = true;
+    assert_eq!(store.confirm(confirm.clone()), Err("invalid_input".into()));
+    enable_follow(&mut store);
+    let receipt = store.confirm(confirm).unwrap();
+    let moved = store.entries().unwrap().remove(0);
+    assert_eq!(moved.id, original.id);
+    assert_eq!(moved.value.start_ms, Some(previous_time + 3_600_000));
+    assert_eq!(moved.reminder_min, Some(15));
+    assert!(!moved.manual);
+    store.undo(receipt.undo_id.as_deref().unwrap()).unwrap();
+    let undone = store.entries().unwrap().remove(0);
+    assert_eq!(undone.value.start_ms, Some(previous_time));
+    assert_eq!(undone.reminder_min, Some(15));
+}
+
+#[test]
+fn m35_latches_source_privacy_and_hidden_events_still_block_overlap() {
+    let root = tempdir().unwrap();
+    let mut store = Store::open(root.path()).unwrap();
+    let source = store.save(save_input("first", "私人会议")).unwrap();
+    let added = store.save(save_input("second", "加上会议室 B")).unwrap();
+    let mut event = proposal(
+        CandidateKind::Event,
+        CandidateIntent::Add,
+        "私人会议",
+        "私人会议",
+    );
+    event.start_ms = Some(1_797_318_000_000);
+    event.end_ms = Some(1_797_321_600_000);
+    store
+        .confirm(confirm_input(&source, event.clone(), None))
+        .unwrap();
+    let before = store.entries().unwrap().remove(0);
+    assert_eq!(before.source_id.as_deref(), Some(source.id.as_str()));
+    let mut change = proposal(
+        CandidateKind::Event,
+        CandidateIntent::Change,
+        "私人会议",
+        "加上会议室 B",
+    );
+    change.place = Some("B".into());
+    store
+        .confirm(confirm_input(&added, change, Some(&before)))
+        .unwrap();
+
+    let masked = store.change(change_input("mask", &source, "mask")).unwrap();
+    let now = store.entries().unwrap().remove(0);
+    assert!(now.masked);
+    assert_eq!(now.value.title, "忙碌");
+    assert_eq!(now.value.start_ms, event.start_ms);
+    assert_eq!(now.value.end_ms, event.end_ms);
+    assert!(now.source_id.is_none() && now.source_rev.is_none());
+    assert!(now.value.evidence.is_empty() && now.value.place.is_none());
+    assert_eq!(
+        store.confirm(confirm_input(&masked, event.clone(), None)),
+        Err("private".into())
+    );
+
+    let alternative = store.save(save_input("other", "公开会议")).unwrap();
+    event.title = "公开会议".into();
+    event.evidence = "公开会议".into();
+    assert_eq!(
+        store.confirm(confirm_input(&alternative, event.clone(), None)),
+        Err("conflict".into())
+    );
+    event.start_ms = event.end_ms;
+    event.end_ms = None;
+    assert!(store
+        .confirm(confirm_input(&alternative, event, None))
+        .is_ok());
+
+    let trash = store
+        .change(change_input("trash", &masked, "trash"))
+        .unwrap();
+    store
+        .change(change_input("purge", &trash, "purge"))
+        .unwrap();
+    let entries = store.entries().unwrap();
+    assert_eq!(entries[0], now);
+    assert!(!entries[1].masked);
 }
