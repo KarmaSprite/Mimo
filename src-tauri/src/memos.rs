@@ -90,7 +90,7 @@ struct Changed<'a> {
     source: &'a str,
 }
 
-fn notify<R: tauri::Runtime>(window: &WebviewWindow<R>, memo: &Memo) {
+pub(crate) fn notify<R: tauri::Runtime>(window: &WebviewWindow<R>, memo: &Memo) {
     // Never broadcast note contents, including during changes to masking.
     let _ = window.app_handle().emit(
         "memo-changed",

@@ -20,7 +20,7 @@ pub(crate) struct Review {
     pub(super) notice: String,
     results: Vec<Entry>,
     query_day: Option<String>,
-    receipt: Option<Receipt>,
+    pub(super) receipt: Option<Receipt>,
 }
 impl Review {
     pub(super) fn notice(text: &str) -> Self {

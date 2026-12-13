@@ -1,6 +1,7 @@
 mod exit;
 mod memos;
 mod platform;
+mod schedule;
 mod shortcut;
 mod understanding;
 
@@ -218,6 +219,7 @@ pub fn run() {
                 .ok()
                 .map(|path| path.join("data"));
             app.manage(memos::MemoDb::new(root));
+            app.manage(schedule::Previews::default());
             install_tray(app.handle())?;
             let registered = app
                 .global_shortcut()
@@ -273,7 +275,13 @@ pub fn run() {
             understanding::confirm_suggestion,
             understanding::undo_suggestion,
             understanding::read_policy,
-            understanding::write_policy
+            understanding::write_policy,
+            schedule::schedule_day,
+            schedule::schedule_preview,
+            schedule::schedule_confirm,
+            schedule::schedule_undo,
+            schedule::schedule_note_plan,
+            schedule::schedule_reorder
         ])
         .run(tauri::generate_context!())
         .expect("启动 DeskPlan 失败");

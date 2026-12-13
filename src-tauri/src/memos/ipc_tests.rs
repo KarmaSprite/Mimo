@@ -7,6 +7,9 @@ use tauri::{
     WebviewWindowBuilder,
 };
 
+#[path = "schedule_ipc_tests.rs"]
+mod schedule_ipc_tests;
+
 fn invoke(window: &WebviewWindow<MockRuntime>, command: &str, args: Value) -> Result<Value, Value> {
     get_ipc_response(
         window,

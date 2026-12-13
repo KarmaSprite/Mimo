@@ -161,12 +161,13 @@ pub(crate) async fn interpret_preview(
 }
 
 #[tauri::command]
-pub(crate) async fn interpret_memo(
+pub(crate) async fn interpret_memo<R: tauri::Runtime>(
+    window: WebviewWindow<R>,
     db: State<'_, MemoDb>,
     input: Analysis,
 ) -> Result<Review, String> {
     let db = db.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
+    let result = tauri::async_runtime::spawn_blocking(move || {
         analyze(
             &db,
             input,
@@ -176,7 +177,11 @@ pub(crate) async fn interpret_memo(
         )
     })
     .await
-    .map_err(|_| "unavailable")?
+    .map_err(|_| "unavailable")??;
+    if result.receipt.is_some() {
+        let _ = window.emit("schedule-changed", ());
+    }
+    Ok(result)
 }
 
 fn analyze(
@@ -382,13 +387,22 @@ fn accept(db: &MemoDb, token: &str) -> Result<Receipt, String> {
     })
 }
 #[tauri::command]
-pub(crate) async fn confirm_suggestion(
+pub(crate) async fn confirm_suggestion<R: tauri::Runtime>(
+    window: WebviewWindow<R>,
     db: State<'_, MemoDb>,
     token: String,
 ) -> Result<Receipt, String> {
-    accept(&db, &token)
+    let receipt = accept(&db, &token)?;
+    let _ = window.emit("schedule-changed", ());
+    Ok(receipt)
 }
 #[tauri::command]
-pub(crate) async fn undo_suggestion(db: State<'_, MemoDb>, undo_id: String) -> Result<(), String> {
-    db.with(|s| s.undo(&undo_id))
+pub(crate) async fn undo_suggestion<R: tauri::Runtime>(
+    window: WebviewWindow<R>,
+    db: State<'_, MemoDb>,
+    undo_id: String,
+) -> Result<(), String> {
+    db.with(|s| s.undo(&undo_id))?;
+    let _ = window.emit("schedule-changed", ());
+    Ok(())
 }
