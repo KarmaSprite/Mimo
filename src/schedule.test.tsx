@@ -4,7 +4,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ScheduleView } from './ScheduleView';
-import type { ScheduleDraft, ScheduleItem, SchedulePreview, ScheduleView as ScheduleData } from './schedule';
+import type { PlanDraft, PlanPreview, ScheduleDraft, ScheduleItem, SchedulePreview, ScheduleView as ScheduleData } from './schedule';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 
@@ -39,6 +39,11 @@ let preview: SchedulePreview | null;
 let rank: string[];
 let dayRequest: ((day: string) => Promise<ScheduleData>) | null;
 let previewRequest: (() => Promise<SchedulePreview>) | null;
+let planRequest: ((input: PlanDraft) => PlanPreview) | null;
+let planPreview: PlanPreview | null;
+let planUndo: ScheduleItem[] | null;
+let planStale: boolean;
+let extraCandidates: ScheduleItem[];
 const onSource = vi.fn();
 const onCompose = vi.fn();
 
@@ -74,11 +79,14 @@ function overlaps(first: ScheduleItem, second: ScheduleItem) {
 function mockPreview(input: ScheduleDraft): SchedulePreview {
   if (!input.startMs || !input.title) throw new Error('缺少安排标题或开始时间');
   const after = item({
-    id: 'entry:new', kind: 'fixed', title: input.title, day: new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' }).format(input.startMs),
+    id: input.id ?? 'entry:new', kind: 'fixed', title: input.title, day: new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' }).format(input.startMs),
     startMs: input.startMs, endMs: input.endMs ?? null, place: input.place || null, evidence: input.evidence ?? null,
     sourceId: input.sourceId ?? null, sourceRev: input.sourceRev ?? null, reminderMin: input.reminderMin ?? null,
   });
-  return { token: 'preview-1', before: null, after, conflicts: entries.filter((entry) => overlaps(after, entry)) };
+  return {
+    token: 'preview-1', before: entries.find((entry) => entry.id === input.id) ?? null, after,
+    conflicts: entries.filter((entry) => entry.id !== input.id && overlaps(after, entry)),
+  };
 }
 
 function find<E extends Element>(selector: string, target: ParentNode = container): E {
@@ -114,8 +122,8 @@ async function setValue(element: HTMLInputElement, value: string) {
   });
 }
 
-async function render(refreshStamp = 0) {
-  await act(async () => root.render(<ScheduleView refreshStamp={refreshStamp} onSource={onSource} onCompose={onCompose} />));
+async function render(refreshStamp = 0, suggestionEntry = 0) {
+  await act(async () => root.render(<ScheduleView refreshStamp={refreshStamp} suggestionEntry={suggestionEntry} onSource={onSource} onCompose={onCompose} />));
 }
 
 const pickDate = (day: string) => setValue(find<HTMLInputElement>('input[aria-label="选择日期"]'), day);
@@ -130,6 +138,12 @@ beforeEach(() => {
   rank = [];
   dayRequest = null;
   previewRequest = null;
+  planRequest = null;
+  planPreview = null;
+  planUndo = null;
+  planStale = false;
+  extraCandidates = [];
+  localStorage.clear();
   vi.mocked(invoke).mockImplementation(async (command, args) => {
     if (command === 'schedule_day') {
       const { day } = args as { day: string };
@@ -142,11 +156,15 @@ beforeEach(() => {
     }
     if (command === 'schedule_confirm') {
       if (!preview || (args as { token: string }).token !== preview.token) throw 'stale_revision';
+      entries = entries.filter(({ id }) => id !== preview!.after.id);
       entries.push(preview.after);
       return { undoId: 'undo-1', duplicate: false } as never;
     }
     if (command === 'schedule_undo') {
-      entries = entries.filter((entry) => entry.id !== 'entry:new');
+      if (planUndo && (args as { undoId: string }).undoId === 'plan-undo') {
+        entries = planUndo;
+        planUndo = null;
+      } else entries = entries.filter((entry) => entry.id !== 'entry:new');
       return undefined as never;
     }
     if (command === 'schedule_reorder') {
@@ -157,6 +175,22 @@ beforeEach(() => {
       const { id, goalDay, done } = args as { id: string; goalDay: string | null; done: boolean };
       entries = entries.map((entry) => entry.sourceId === id ? { ...entry, goalDay, done } : entry);
       return undefined as never;
+    }
+    if (command === 'plan_candidates') {
+      return [...entries.filter(({ kind }) => kind !== 'fixed' && kind !== 'course'), ...extraCandidates] as never;
+    }
+    if (command === 'plan_preview' && planRequest) {
+      planPreview = planRequest((args as { input: PlanDraft }).input);
+      return planPreview as never;
+    }
+    if (command === 'plan_confirm') {
+      if (planStale || !planPreview || (args as { token: string }).token !== planPreview.token) throw 'stale_revision';
+      planUndo = entries;
+      for (const { before, after } of planPreview.changes) {
+        if (before) entries = entries.filter(({ id }) => id !== before.id);
+        if (after) entries = [...entries, after];
+      }
+      return { undoId: 'plan-undo', duplicate: false } as never;
     }
     throw new Error('未预期的日程操作 ' + command);
   });
@@ -316,7 +350,7 @@ describe('G04 日程页 DOM 交互', () => {
     entries = entries.map((entry) => entry.id === 'memo:rust' ? { ...entry, evidence: '等有空再学 Rust' } : entry);
     await render();
     await click(button('今天'));
-    await click(button('安排时间', find('[data-memo-id="memo:rust"]')));
+    await click(button('设为固定安排', find('[data-memo-id="memo:rust"]')));
     expect(field('标题').value).toBe('有空学 Rust');
     await setValue(field('开始时间'), '13:30');
     await click(button('查看预览', dialog()));
@@ -331,7 +365,7 @@ describe('G04 日程页 DOM 交互', () => {
     previewRequest = () => new Promise((resolve) => { finishPreview = resolve; });
     await render();
     await click(button('今天'));
-    await click(button('安排时间', find('[data-memo-id="memo:rust"]')));
+    await click(button('设为固定安排', find('[data-memo-id="memo:rust"]')));
     await setValue(field('开始时间'), '13:00');
     await click(button('查看预览', dialog()));
 
@@ -376,7 +410,12 @@ describe('G04 日程页 DOM 交互', () => {
     const confirmed = find('[data-memo-id="entry:unscheduled"]');
     expect(confirmed.textContent).toContain('确认后待安排');
     expect(confirmed.textContent).not.toContain('仅定日期');
-    expect(confirmed.querySelector('[draggable], input, .schedule-memo-actions')).toBeNull();
+    expect(confirmed.querySelector('input, [title="拖动调整顺序"]')).toBeNull();
+    expect(confirmed.textContent).not.toContain('设为固定安排');
+    expect(confirmed.querySelector('.planner-drag[draggable="true"]')).not.toBeNull();
+    await click(button('留执行时间', confirmed));
+    expect(dialog().textContent).toContain('确认后待安排');
+    await click(button('取消', dialog()));
     await click(button('打开原文', confirmed));
     expect(onSource).toHaveBeenCalledWith('undated');
 
@@ -415,4 +454,161 @@ describe('G04 日程页 DOM 交互', () => {
     expect(container.textContent).not.toContain('已遮挡的旧日程');
   });
 
+});
+
+function executionBlock(id: string, title: string, start: string, end: string, extras: Partial<ScheduleItem> = {}) {
+  return item({ id, kind: 'block', title, startMs: time(today, start), endMs: time(today, end),
+    minutes: (time(today, end) - time(today, start)) / 60_000, parentId: 'entry:report', ...extras });
+}
+
+async function dragEvent(target: Element, type: string, clientX = 0) {
+  const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX });
+  Object.defineProperty(event, 'dataTransfer', { value: { effectAllowed: '', dropEffect: '', setData: vi.fn() } });
+  await act(async () => target.dispatchEvent(event));
+}
+
+describe('G05 本地排程', () => {
+  it('M37/M38 仅在主动进入时读取建议，忽略当天同组，关闭后仍可手动安排', async () => {
+    extraCandidates = [item({ id: 'entry:later-report', kind: 'deadline', title: '次日报告', day: tomorrow, dueMs: time(tomorrow, '17:00') })];
+    await render();
+    await click(button('今天'));
+    await render(1);
+    await act(async () => {
+      window.dispatchEvent(new Event('blur'));
+      window.dispatchEvent(new Event('focus'));
+    });
+    expect(invoke).not.toHaveBeenCalledWith('plan_candidates', expect.anything());
+    await render(1, 1);
+    expect(invoke).toHaveBeenCalledWith('plan_candidates', { day: today });
+    const group = find<HTMLElement>('[aria-label="排程建议"]');
+    expect(find('#planner-suggestion-items', group).hasAttribute('hidden')).toBe(true);
+    await click(button('看看', group));
+    expect(group.textContent).toContain('次日报告');
+    expect(group.textContent).not.toContain('宿舍门牌');
+    expect(group.querySelector('input')).toBeNull();
+    await click(button('忽略这组建议', group));
+    expect(container.querySelector('[aria-label="排程建议"]')).toBeNull();
+
+    for (const entry of [2, 3, 4]) {
+      await render(entry, entry);
+      expect(container.querySelector('[aria-label="排程建议"]')).toBeNull();
+    }
+    await click(field('进入日程时显示排程建议', container));
+    vi.mocked(invoke).mockClear();
+    await render(5, 5);
+    expect(invoke).not.toHaveBeenCalledWith('plan_candidates', expect.anything());
+    await click(button('留执行时间', find('[data-memo-id="memo:rust"]')));
+    expect(field('执行分钟数').value).toBe('');
+  });
+
+  it('来源变更时显示停课核对提示，不把已停课程重新放进时间轴', async () => {
+    dayRequest = async (day) => ({ day, items: [], cancelledCourseReview: true });
+    await render();
+    expect(container.textContent).toContain('本地仍保留停课记录');
+    expect(container.querySelector('[data-kind="course"]')).toBeNull();
+  });
+
+  it('M40 放回单个执行块保留原截止和其他块，取消拖动无需写入，支持撤销', async () => {
+    const block = executionBlock('block:report-1', '实验报告', '14:00', '14:30');
+    const sibling = executionBlock('block:report-2', '实验报告', '15:00', '15:30');
+    entries.push(block, sibling);
+    planRequest = () => ({
+      token: 'plan-1', changes: [{ before: block, after: null, reason: '移除该执行块' }], skipped: [], free: [],
+    });
+    await render();
+    await click(button('今天'));
+    const deadline = find('.schedule-deadlines article[data-kind="deadline"]');
+    const deadlineHandle = find('.planner-drag', deadline);
+    await dragEvent(deadlineHandle, 'dragstart');
+    expect(container.querySelector('.planner-drop-time')).not.toBeNull();
+    await act(async () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
+    expect(container.querySelector('.planner-drop')).toBeNull();
+    expect(invoke).not.toHaveBeenCalledWith('plan_preview', expect.anything());
+
+    await dragEvent(deadlineHandle, 'dragstart');
+    const target = find('.planner-drop-time');
+    vi.spyOn(target, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 480, 32));
+    await dragEvent(target, 'drop', 0);
+    expect(field('开始时间').value).toBe('09:00');
+    expect(field('执行分钟数').value).toBe('');
+    await click(button('取消', dialog()));
+
+    const handle = find('.schedule-timeline article[data-kind="block"] .planner-drag');
+    await dragEvent(handle, 'dragstart');
+    await dragEvent(find('.planner-drop-memo'), 'drop');
+    expect(invoke).toHaveBeenCalledWith('plan_preview', { input: { day: today, action: 'remove', tasks: [{ id: block.id, rev: 2 }] } });
+    expect(container.querySelectorAll('.schedule-timeline [data-kind="block"]')).toHaveLength(2);
+    await click(button('应用变更', dialog()));
+    expect(container.querySelectorAll('.schedule-timeline [data-kind="block"]')).toHaveLength(1);
+    expect(find('.schedule-deadlines').textContent).toContain('实验报告');
+    expect(find('.schedule-timeline').textContent).toContain('15:00–15:30');
+    await click(button('撤销'));
+    expect(container.querySelectorAll('.schedule-timeline [data-kind="block"]')).toHaveLength(2);
+  });
+
+  it('只提交手选事项与填写的时长，预览后可返回修改，过期时刷新并保留更新', async () => {
+    const block = executionBlock('block:old', '复习旧安排', '13:00', '13:40');
+    const locked = executionBlock('block:locked', '已锁复习', '15:00', '15:40', { locked: true });
+    entries.push(block, locked);
+    planRequest = () => ({
+      token: 'plan-2',
+      changes: [{ before: block, after: { ...block, startMs: time(today, '14:00'), endMs: time(today, '14:40') }, reason: '最早可用空档' }],
+      skipped: [{ title: '实验报告', reason: '截止前没有足够空档' }], free: [{ startMs: time(today, '14:00'), endMs: time(today, '15:45') }],
+    });
+    await render();
+    await click(button('今天'));
+    await click(button('调整节奏'));
+    const group = find('[aria-label="本次调整的事项"]', dialog());
+    expect(group.querySelectorAll('input:checked')).toHaveLength(0);
+    expect(button('查看预览', dialog()).disabled).toBe(true);
+    expect(group.textContent).not.toContain('已锁复习');
+    await click(field('复习旧安排', group));
+    await click(field('实验报告', group));
+    const duration = find<HTMLInputElement>('input[aria-label="实验报告 执行分钟数"]', group);
+    expect(duration.value).toBe('');
+    await setValue(duration, '60');
+    await setValue(field('允许开始'), '13:30');
+    await setValue(field('允许结束'), '16:00');
+    await click(button('添加休息', dialog()));
+    await setValue(field('休息 1 开始'), '15:45');
+    await setValue(field('休息 1 结束'), '16:00');
+    await click(button('查看预览', dialog()));
+    expect(invoke).toHaveBeenCalledWith('plan_preview', { input: expect.objectContaining({
+      action: 'adjust', day: today, startMs: time(today, '13:30'), endMs: time(today, '16:00'),
+      breaks: [{ startMs: time(today, '15:45'), endMs: time(today, '16:00') }],
+      tasks: [{ id: 'entry:report', rev: 2, minutes: 60 }, { id: block.id, rev: 2 }],
+    }) });
+    expect(dialog().textContent).toContain('截止前没有足够空档');
+    expect(dialog().textContent).toContain('14:00–15:45');
+    await click(button('返回修改', dialog()));
+    expect(field('实验报告', group).checked).toBe(true);
+    expect(duration.value).toBe('60');
+    await click(field('实验报告', group));
+    await click(button('查看预览', dialog()));
+    expect(invoke).toHaveBeenLastCalledWith('plan_preview', { input: expect.objectContaining({ tasks: [{ id: block.id, rev: 2 }] }) });
+    entries = entries.map((entry) => entry.id === block.id ? { ...entry, rev: 3, title: '另一窗口已更新' } : entry);
+    planStale = true;
+    await click(button('应用变更', dialog()));
+    expect(container.querySelector('dialog')).toBeNull();
+    expect(find('[role="alert"]').textContent).toContain('已重新读取');
+    expect(find('.schedule-timeline').textContent).toContain('另一窗口已更新');
+  });
+
+  it('点击编辑手动固定安排，保留当前修订与提醒，经预览确认保存', async () => {
+    entries.push(item({ id: 'entry:manual', kind: 'fixed', title: '手动会议', sourceLabel: '手动安排',
+      startMs: time(today, '14:00'), endMs: time(today, '14:30'), reminderMin: 15 }));
+    await render();
+    await click(button('今天'));
+    await click(button('编辑安排'));
+    expect(field('提前提醒').value).toBe('15');
+    await setValue(field('标题'), '项目会议');
+    await click(button('查看预览', dialog()));
+    expect(invoke).toHaveBeenCalledWith('schedule_preview', { input: expect.objectContaining({
+      action: 'edit', id: 'entry:manual', rev: 2, title: '项目会议', reminderMin: 15,
+    }) });
+    expect(dialog().textContent).toContain('原安排');
+    await click(button('确认变更', dialog()));
+    expect(find('.schedule-timeline').textContent).toContain('项目会议');
+    expect(find('.schedule-timeline').textContent).not.toContain('手动会议');
+  });
 });

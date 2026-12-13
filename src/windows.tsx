@@ -27,7 +27,10 @@ const actionFailures = {
   open_main: '主窗口暂时无法打开，可从托盘重试。',
 };
 
-type Page = { kind: 'list' | 'compose' | 'schedule' } | { kind: 'memo'; id: string; fromSchedule?: boolean };
+type Page =
+  | { kind: 'list' | 'compose' }
+  | { kind: 'schedule'; suggestionEntry?: number }
+  | { kind: 'memo'; id: string; fromSchedule?: boolean };
 
 const scopeInfo = {
   active: { label: '备忘', icon: FileText, empty: '还没有备忘。' },
@@ -113,6 +116,7 @@ export function MainWindow({ desktop, initialPage = 'schedule' }: {
   const input = useRef<HTMLTextAreaElement>(null);
   const editor = useRef<MemoEditorHandle>(null);
   const navigation = useRef(0);
+  const scheduleEntries = useRef(0);
   const { busy, error, run } = useWindowAction();
   const { interpretation, refreshStamp, changed, reset } = useWindowInterpretation('main');
   const memoChanged = useCallback((change: MemoChange) => {
@@ -175,7 +179,7 @@ export function MainWindow({ desktop, initialPage = 'schedule' }: {
         <div className="brand"><Mark />mimo</div>
         {desktop && !settingsOpen && <nav className="page-nav" aria-label="主导航">
           <button type="button" className="scope-button" aria-current={inSchedule ? 'page' : undefined}
-            onClick={() => navigate({ kind: 'schedule' })}><CalendarDays size={16} />日程</button>
+            onClick={() => navigate({ kind: 'schedule', suggestionEntry: ++scheduleEntries.current })}><CalendarDays size={16} />日程</button>
           <button type="button" className="scope-button" aria-current={!inSchedule ? 'page' : undefined}
             onClick={() => navigate({ kind: 'list' }, 'active')}><FileText size={16} />备忘</button>
         </nav>}
@@ -187,6 +191,7 @@ export function MainWindow({ desktop, initialPage = 'schedule' }: {
             </button>
             <button type="button" className="icon-button" aria-label="智能理解设置" title="智能理解设置" onClick={() => {
               reset();
+              if (inSchedule) setPage({ kind: 'schedule' });
               setSettingsOpen(true);
             }}><Settings2 size={18} /></button>
             <button type="button" className="icon-button tray-button" aria-label="收起到托盘" title="收起到托盘" disabled={busy} onClick={() => run('hide_window')}><Minus size={18} /></button>
@@ -197,7 +202,7 @@ export function MainWindow({ desktop, initialPage = 'schedule' }: {
 
       {settingsOpen && <UnderstandingSettings onBack={() => setSettingsOpen(false)} onChanged={reset} />}
       {inSchedule && !settingsOpen && (
-        <ScheduleView refreshStamp={refreshStamp}
+        <ScheduleView refreshStamp={refreshStamp} suggestionEntry={page.suggestionEntry}
           onSource={(id) => navigate({ kind: 'memo', id, fromSchedule: true }, 'active')}
           onCompose={() => navigate({ kind: 'compose' }, 'active')} />
       )}

@@ -16,7 +16,7 @@ export const localTime = (ms: number) => clock.format(ms);
 export const dayLabel = (day: string) => fullDate.format(Date.parse(day + 'T00:00:00+08:00'));
 export const shiftDay = (day: string, days: number) => localDay(Date.parse(day + 'T00:00:00+08:00') + days * 86_400_000);
 
-function stamp(day: string, time: string) {
+export function stamp(day: string, time: string) {
   return Date.parse(day + 'T' + time + ':00+08:00');
 }
 
@@ -76,13 +76,14 @@ export function ScheduleForm({ day, item, busy, hidden = false, onPreview, onClo
   onPreview: (input: ScheduleDraft) => void;
   onClose: () => void;
 }) {
+  const editing = item?.kind === 'fixed';
   const [title, setTitle] = useState(item?.title ?? '');
   const [startDay, setStartDay] = useState(item?.startMs == null ? day : localDay(item.startMs));
   const [startTime, setStartTime] = useState(item?.startMs == null ? '' : localTime(item.startMs));
   const [endDay, setEndDay] = useState(item?.endMs == null ? startDay : localDay(item.endMs));
   const [endTime, setEndTime] = useState(item?.endMs == null ? '' : localTime(item.endMs));
   const [place, setPlace] = useState(item?.place ?? '');
-  const [reminder, setReminder] = useState('');
+  const [reminder, setReminder] = useState(item?.reminderMin == null ? '' : String(item.reminderMin));
   const [error, setError] = useState('');
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -103,9 +104,10 @@ export function ScheduleForm({ day, item, busy, hidden = false, onPreview, onClo
     }
     setError('');
     onPreview({
-      action: 'add',
+      action: editing ? 'edit' : 'add',
       title: title.trim(),
-      ...(item?.sourceId ? {
+      ...(editing ? { id: item.id, rev: item.rev } : {}),
+      ...(!editing && item?.sourceId ? {
         sourceId: item.sourceId, sourceRev: item.sourceRev ?? item.rev, evidence: item.evidence ?? undefined,
       } : {}),
       startMs,
@@ -163,7 +165,8 @@ export function SchedulePreview({ preview, busy, onConfirm, onClose }: {
   return (
     <div className="schedule-preview">
       <div className="schedule-preview-changes">
-        <section><h3>新增安排</h3><ChangeItem item={preview.after} /></section>
+        {preview.before && <section><h3>原安排</h3><ChangeItem item={preview.before} /></section>}
+        <section><h3>{preview.before ? '修改后的安排' : '新增安排'}</h3><ChangeItem item={preview.after} /></section>
       </div>
       {preview.after.evidence && <blockquote>{preview.after.evidence}</blockquote>}
       {preview.conflicts.length > 0 && (

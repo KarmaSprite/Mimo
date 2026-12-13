@@ -5,6 +5,7 @@ import { MainWindow, QuickWindow } from './windows';
 import './styles.css';
 import './navigation.css';
 import './glass.css';
+import './planner.css';
 import './controls.css';
 
 const desktop = isTauri();

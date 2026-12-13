@@ -108,6 +108,29 @@ describe('主窗日程和备忘导航', () => {
     await act(async () => button('备忘').click());
     expect(container.querySelector('.main-workspace')).not.toBeNull();
   });
+
+  it('启动和从原文返回不请求排程建议，主动点击日程才请求', async () => {
+    localStorage.removeItem('deskplan.suggestions.disabled');
+    const candidate = {
+      id: 'memo:fixture', rev: 1, day: '', kind: 'unassigned', title: memo.title,
+      sourceRev: 1, sourceId: memo.id, sourceLabel: '备忘', bucket: 'action', conflictWith: [],
+      evidence: fixture, reminderMin: null, startMs: null, endMs: null, dueMs: null,
+    };
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'schedule_day') return { ...(args ?? {}), items: [candidate] } as never;
+      if (command === 'plan_candidates') return [candidate] as never;
+      return false as never;
+    });
+    await act(async () => root.render(<MainWindow desktop />));
+    expect(invoke).not.toHaveBeenCalledWith('plan_candidates', expect.anything());
+    await act(async () => button('打开原文').click());
+    await act(async () => button('返回日程').click());
+    expect(invoke).not.toHaveBeenCalledWith('plan_candidates', expect.anything());
+    await act(async () => button('备忘').click());
+    await act(async () => button('日程').click());
+    expect(invoke).toHaveBeenCalledWith('plan_candidates', { day: expect.any(String) });
+    expect(container.querySelector('[aria-label="排程建议"]')).not.toBeNull();
+  });
 });
 
 describe('快记窗口', () => {
