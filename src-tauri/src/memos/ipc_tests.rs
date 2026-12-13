@@ -24,6 +24,81 @@ fn invoke(window: &WebviewWindow<MockRuntime>, command: &str, args: Value) -> Re
 }
 
 #[test]
+fn g03_local_ipc_checks_dates_authorization_and_single_use_tickets() {
+    use crate::understanding;
+    let dir = tempfile::tempdir().unwrap();
+    let app = mock_builder()
+        .manage(MemoDb::new(Some(dir.path().to_path_buf())))
+        .invoke_handler(tauri::generate_handler![
+            memo_save,
+            memo_get,
+            understanding::read_policy,
+            understanding::write_policy,
+            understanding::interpret_preview,
+            understanding::interpret_memo,
+            understanding::confirm_suggestion,
+            understanding::undo_suggestion
+        ])
+        .build(mock_context(noop_assets()))
+        .unwrap();
+    let w = WebviewWindowBuilder::new(&app, "quick", Default::default())
+        .build()
+        .unwrap();
+    let call = |command: &str, args: Value| invoke(&w, command, args);
+    let policy = call("read_policy", json!({})).unwrap();
+    assert_eq!(policy["mode"], "local");
+    assert_eq!(policy["used"], 0);
+    let local = json!({"input":{"mode":"local","dailyLimit":0,"follow":false,"autoAdd":false}});
+    assert_eq!(
+        call("write_policy", local.clone()).unwrap()["dailyLimit"],
+        0
+    );
+    let text = "明天下午两点交作业。";
+    let mut save = json!({"input":{
+        "id":null, "requestId":"dated", "expectedRevision":null, "selected":true,
+        "reference":"2026-02-30", "plain":text,"title":"","images":[],
+        "body":{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":text}]}]}
+    }});
+    assert_eq!(
+        call("memo_save", save.clone()).unwrap_err(),
+        "invalid_input"
+    );
+    save["input"]["reference"] = json!("2026-12-10");
+    let memo = call("memo_save", save).unwrap();
+    let id = &memo["id"];
+    let reopened = call("memo_get", json!({"id":id,"reveal":false})).unwrap();
+    assert_eq!(reopened["reference"], "2026-12-10");
+    let mut analysis = json!({"input":{"id":id,"rev":1,"actionId":uuid::Uuid::new_v4().to_string(),
+        "trigger":"organize","selected":false,"reference":"2026-12-14"}});
+    assert_eq!(
+        call("interpret_memo", analysis.clone()).unwrap_err(),
+        "stale_revision"
+    );
+    analysis["input"]["reference"] = json!("");
+    let interpret = || call("interpret_memo", analysis.clone()).unwrap()["items"][0].clone();
+    let first = interpret();
+    assert_eq!(first["value"]["day"], "2026-12-11");
+    assert_eq!(first["value"]["evidence"], "明天下午两点交作业");
+    let confirm = |item: &Value| call("confirm_suggestion", json!({"token":item["token"]}));
+    call("write_policy", local).unwrap();
+    assert_eq!(confirm(&first).unwrap_err(), "stale_revision");
+    let item = interpret();
+    let receipt = confirm(&item).unwrap();
+    assert_eq!(confirm(&item).unwrap_err(), "stale_revision");
+    let query = || {
+        call(
+            "interpret_preview",
+            json!({"text":"我明天有什么","reference":"2026-12-10","selected":false}),
+        )
+        .unwrap()
+    };
+    assert_eq!(query()["results"][0]["sourceId"], *id);
+    call("undo_suggestion", json!({"undoId":receipt["undoId"]})).unwrap();
+    assert_eq!(query()["results"], json!([]));
+    assert_eq!(call("read_policy", json!({})).unwrap()["used"], 0);
+}
+
+#[test]
 fn two_webviews_share_camel_case_commands_and_enforce_privacy() {
     let dir = tempfile::tempdir().unwrap();
     let app = mock_builder()

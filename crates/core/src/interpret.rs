@@ -243,7 +243,7 @@ fn parse_change(
         None => "修改已有事项".into(),
     };
     let mut proposal = Proposal {
-        kind: if due {
+        kind: if due || explicit_action(old, true, false) {
             CandidateKind::Action
         } else {
             CandidateKind::Event
@@ -269,11 +269,53 @@ fn parse_change(
     Some(proposal)
 }
 
+/// Only the original occurrence can identify the record being moved.
+/// The time after the change verb belongs to the proposed destination.
+pub fn matches_original(proposal: &Proposal, reference: NaiveDate, existing: &Proposal) -> bool {
+    use chrono::{DateTime, Timelike};
+    if proposal.intent != CandidateIntent::Change {
+        return true;
+    }
+    let Some((old, _)) = change_parts(&proposal.evidence) else {
+        return false;
+    };
+    let Some(when) = mention(old, reference, None) else {
+        return true;
+    };
+    let previous = existing.start_ms.or(existing.due_ms);
+    let instant = previous
+        .and_then(DateTime::from_timestamp_millis)
+        .map(|t| t.with_timezone(&chrono_tz::Asia::Shanghai));
+    if when.day.is_some_and(|day| {
+        instant.map(|t| t.date_naive()) != Some(day)
+            && existing.day.as_deref() != Some(&format_day(day))
+    }) {
+        return false;
+    }
+    if let Some(at) = when.start_ms {
+        return Some(at) == previous;
+    }
+    if when.issues.contains(&time::UNCLEAR_HOUR) || when.issues.contains(&time::INVALID_TIME) {
+        return false;
+    }
+    let hour = instant.map(|t| t.hour());
+    if when.text.contains("上午") {
+        return hour.is_some_and(|h| h < 12);
+    }
+    if when.text.contains("下午") {
+        return hour.is_some_and(|h| (12..18).contains(&h));
+    }
+    if when.text.contains("晚上") {
+        return hour.is_some_and(|h| h >= 18);
+    }
+    true
+}
+
 pub(super) fn change_parts(text: &str) -> Option<(&str, &str)> {
     for marker in CHANGE.find_iter(text) {
         let old = trim_edges(&text[..marker.start()]);
         let changed = trim_edges(&text[marker.end()..]);
-        if !old.is_empty()
+        if (!old.is_empty() || marker.as_str() != "改")
             && !changed.is_empty()
             && !(marker.as_str() == "改" && old.ends_with(['修', '更', '篡', '删']))
         {
@@ -329,7 +371,11 @@ fn readable_target(old: &str, reference: NaiveDate) -> Option<String> {
         text.to_owned()
     };
     let target = trim_edges(&stripped).trim_start_matches('的').trim();
-    if target.is_empty() || vague_target(target) || target.chars().count() > 150 {
+    if target.is_empty()
+        || matches!(target, "更正" | "改期" | "通知")
+        || vague_target(target)
+        || target.chars().count() > 150
+    {
         return None;
     }
     Some(target.to_owned())

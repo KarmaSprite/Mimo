@@ -141,6 +141,12 @@ fn m07_and_m30_never_pick_an_ambiguous_object() {
     assert!(!result.complex);
 
     let clock = fixture().clock;
+    for text in ["改到周五17点前交报告", "更正，改到明天下午四点开会"] {
+        let ambiguous = local(text, clock.date_naive(), clock.timestamp_millis(), false);
+        assert_eq!(ambiguous.items[0].intent, CandidateIntent::Change);
+        assert_eq!(ambiguous.items[0].target, None);
+        assert!(ambiguous.question.is_some());
+    }
     let result = local(
         "那节实验课改周五",
         clock.date_naive(),

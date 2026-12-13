@@ -1,19 +1,25 @@
 use base64::{engine::general_purpose::STANDARD, Engine};
 use deskplan_storage::{Change, Memo, Save, Store};
 use serde::{Deserialize, Serialize};
-use std::{path::PathBuf, sync::Mutex};
+use std::{
+    path::PathBuf,
+    sync::{Arc, Mutex},
+};
 use tauri::{Emitter, Manager, State, WebviewWindow};
 
+#[derive(Clone)]
 pub(crate) struct MemoDb {
     root: Option<PathBuf>,
-    store: Mutex<Option<Store>>,
+    store: Arc<Mutex<Option<Store>>>,
+    pub(crate) analyst: Arc<crate::understanding::Analyst>,
 }
 
 impl MemoDb {
     pub(crate) fn new(root: Option<PathBuf>) -> Self {
         Self {
             root,
-            store: Mutex::new(None),
+            store: Arc::default(),
+            analyst: Arc::default(),
         }
     }
 
@@ -34,6 +40,9 @@ impl MemoDb {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct WriteInput {
+    #[serde(default)]
+    selected: bool,
+    reference: Option<String>,
     request_id: String,
     id: Option<String>,
     expected_revision: Option<i64>,
@@ -130,8 +139,17 @@ pub(crate) async fn memo_save<R: tauri::Runtime>(
     db: State<'_, MemoDb>,
     input: WriteInput,
 ) -> Result<Memo, String> {
+    let selected = input.selected;
+    let reference = input.reference.clone();
+    if let Some(day) = &reference {
+        if day.is_empty() {
+            return Err("invalid_input".into());
+        }
+        crate::understanding::reference(day, 0)?;
+    }
     let input = Save::try_from(input)?;
-    let memo = db.with(|store| store.save(input))?;
+    let memo = db.with(|store| store.save_dated(input, selected, reference))?;
+    db.analyst.invalidate(&memo.id);
     notify(&window, &memo);
     Ok(memo)
 }
@@ -146,6 +164,7 @@ pub(crate) async fn memo_change<R: tauri::Runtime>(
         return Err("masked".into());
     }
     let memo = db.with(|store| store.change(input))?;
+    db.analyst.invalidate(&memo.id);
     notify(&window, &memo);
     Ok(memo)
 }

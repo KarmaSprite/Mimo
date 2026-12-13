@@ -2,6 +2,7 @@ mod exit;
 mod memos;
 mod platform;
 mod shortcut;
+mod understanding;
 
 use platform::Capture;
 use serde::Serialize;
@@ -266,7 +267,13 @@ pub fn run() {
             memos::memo_get,
             memos::memo_save,
             memos::memo_change,
-            memos::memo_image
+            memos::memo_image,
+            understanding::interpret_preview,
+            understanding::interpret_memo,
+            understanding::confirm_suggestion,
+            understanding::undo_suggestion,
+            understanding::read_policy,
+            understanding::write_policy
         ])
         .run(tauri::generate_context!())
         .expect("启动 DeskPlan 失败");
