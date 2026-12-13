@@ -1,6 +1,6 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { Archive, ArrowLeft, ArchiveRestore, CalendarDays, FileText, Minus, Plus, Settings2, SquarePen, Trash2 } from 'lucide-react';
+import { Archive, ArrowLeft, ArchiveRestore, CalendarDays, FileText, Search, PanelBottomClose, Plus, Settings, SquarePen, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { MainClock } from './ClockControl';
 import { FloatingWindow, useFloatMode } from './FloatingWindow';
@@ -221,33 +221,38 @@ export function MainWindow({ desktop, initialPage }: {
   const selectedId = page.kind === 'memo' ? page.id : null;
   const panelOpen = page.kind !== 'list';
   const inSchedule = page.kind === 'schedule';
+  const needsEditor = composer.draft.selected || composer.draft.images.length > 0 || /[\r\n]/.test(composer.draft.text);
   const fromSchedule = page.kind === 'memo' && page.fromSchedule;
   const openSource = (id: string) => navigate({ kind: 'memo', id });
 
   return (
-    <main className="main-window">
-      <header className="main-header">
-        <div className="brand"><Mark />mimo</div>
+    <main className="main-window desktop-shell" data-screen={settingsOpen ? 'settings' : inSchedule ? 'day' : 'notes'}>
+      <header className="main-header" data-tauri-drag-region>
+        <div className="brand" data-tauri-drag-region><Mark />Mimo</div>
         {desktop && !settingsOpen && <nav className="page-nav" aria-label="主导航">
-          <button type="button" className="scope-button" aria-current={inSchedule ? 'page' : undefined}
+          <button type="button" className="scope-button" title="日程" aria-current={inSchedule ? 'page' : undefined}
             onClick={() => navigate({ kind: 'schedule', suggestionEntry: ++scheduleEntries.current })}><CalendarDays size={16} />日程</button>
-          <button type="button" className="scope-button" aria-current={!inSchedule ? 'page' : undefined}
+          <button type="button" className="scope-button" title="备忘" aria-current={!inSchedule ? 'page' : undefined}
             onClick={() => navigate({ kind: 'list' }, 'active')}><FileText size={16} />备忘</button>
+          <button type="button" className="scope-button" title="搜索" onClick={() => {
+            navigate({ kind: 'list' }, 'active');
+            requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.sidebar input[type=search]')?.focus());
+          }}><Search size={17} />搜索</button>
         </nav>}
         {desktop && (
           <div className="workspace-actions">
-            <MainClock stamp={refreshStamp} />
+            {!inSchedule && <MainClock stamp={refreshStamp} />}
             {resident.paused && <span className="hotkey-warning" role="status">免打扰期间已暂停快记</span>}
             {hotkey === false && resident.shortcut && !resident.paused && <span className="hotkey-warning" role="status">快捷键未启用，可能已被占用。</span>}
             <button type="button" className="button subtle quick-launch" disabled={busy || resident.paused} title={resident.paused ? '免打扰期间已暂停快记' : '打开快记'} onClick={() => run('open_quick')}>
               <SquarePen size={16} />打开快记 {hotkey === true && resident.shortcut && !resident.paused && <kbd>{resident.shortcut.replace(/\s*\+\s*/g, ' + ')}</kbd>}
             </button>
+            <button type="button" className="button subtle tray-button" aria-label="收起到托盘" title="收起到托盘" disabled={busy} onClick={() => run('hide_window')}><PanelBottomClose size={16}/>收起</button>
             <button type="button" className="icon-button" aria-label="设置" title="设置" onClick={() => {
               reset();
               if (inSchedule) setPage({ kind: 'schedule' });
               setSettingsOpen(true);
-            }}><Settings2 size={18} /></button>
-            <button type="button" className="icon-button tray-button" aria-label="收起到托盘" title="收起到托盘" disabled={busy} onClick={() => run('hide_window')}><Minus size={18} /></button>
+            }}><Settings size={18} />设置</button>
           </div>
         )}
       </header>
@@ -257,7 +262,21 @@ export function MainWindow({ desktop, initialPage }: {
 
       {settingsOpen && <UnderstandingSettings onBack={() => setSettingsOpen(false)} onChanged={reset} />}
       {inSchedule && !settingsOpen && (
-        <ScheduleView refreshStamp={refreshStamp} suggestionEntry={page.suggestionEntry}
+        <ScheduleView refreshStamp={refreshStamp}
+          quickNote={needsEditor ? <button type="button" className="day-note" onClick={() => navigate({ kind: 'compose' }, 'active')}>
+            <SquarePen size={16} />继续编辑草稿
+          </button> : <form className="day-note" onSubmit={(e) => {
+            e.preventDefault();
+            if (composer.draft.text.trim()) void composer.send(true);
+            else navigate({ kind: 'compose' }, 'active');
+          }}>
+            <button type="button" className="icon-button" aria-label="记备忘" title="完整编辑" onClick={() => navigate({ kind: 'compose' }, 'active')}><Plus size={16} /></button>
+            <input aria-label="随手记" placeholder="随手记…" value={composer.draft.text} disabled={composer.draft.status === 'saving'}
+              onChange={(e) => composer.update({ text: e.currentTarget.value })}
+              onKeyDown={(e) => { if (e.key === 'Enter' && e.nativeEvent.isComposing) e.preventDefault(); }} />
+            {composer.draft.text && <button type="submit" className="icon-button" title="仅保存" aria-label="仅保存" disabled={composer.draft.status === 'saving'}>↵</button>}
+            {composer.draft.error && <span role="alert">{composer.draft.error}</span>}
+          </form>} suggestionEntry={page.suggestionEntry}
           onSource={(id) => navigate({ kind: 'memo', id, fromSchedule: true }, 'active')}
           onCompose={() => navigate({ kind: 'compose' }, 'active')} />
       )}
@@ -434,7 +453,7 @@ export function QuickWindow() {
           <section className="quick-compose" aria-labelledby="quick-title">
             <h2 id="quick-title" className="sr-only">快记内容</h2>
             {view.mode === 'quick' && <p className="quick-status" role="status">{status || quickStatus.manual}</p>}
-            <Composer controller={composer} inputRef={input} labelledBy="quick-title" previewActive={view.mode === 'wide' || (previewActive && view.mode === 'quick')}
+            <Composer controller={composer} inputRef={input} labelledBy="quick-title" placeholder={view.mode === 'wide' ? '随手记…' : undefined} previewActive={view.mode === 'wide' || (previewActive && view.mode === 'quick')}
               refreshStamp={refreshStamp} interpretation={interpretation} onSource={openSource} showPaste={view.mode === 'quick' && session?.kind !== 'selected'} />
           </section>
           {view.mode === 'quick' && <section className="quick-recent" aria-labelledby="recent-title">

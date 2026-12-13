@@ -8,6 +8,8 @@ import './glass.css';
 import './planner.css';
 import './controls.css';
 import './resident.css';
+import { Frame } from './Frame';
+import './desktop.css';
 import { connectResident } from './resident';
 
 const desktop = isTauri();
@@ -20,4 +22,4 @@ if (desktop) {
   document.documentElement.classList.add('acrylic');
   connectResident();
 }
-createRoot(container).render(quick ? <QuickWindow /> : <MainWindow desktop={desktop} />);
+createRoot(container).render(quick ? <QuickWindow /> : <><MainWindow desktop={desktop} />{desktop && <Frame />}</>);

@@ -5,8 +5,8 @@ use std::{fs, io::Write, path::Path};
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub(super) enum Theme {
-    #[default]
     Dark,
+    #[default]
     Light,
     System,
 }
@@ -29,7 +29,7 @@ pub(super) struct Preferences {
 impl Default for Preferences {
     fn default() -> Self {
         Self {
-            theme: Theme::Dark,
+            theme: Theme::default(),
             glass: true,
             reduced: false,
             shortcut: "Alt+Q".into(),
@@ -148,6 +148,13 @@ impl Saved {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn new_profiles_are_light_without_overriding_saved_themes() {
+        assert_eq!(Preferences::default().theme, Theme::Light);
+        let saved: Preferences = serde_json::from_value(json!({"theme":"dark"})).unwrap();
+        assert_eq!(saved.theme, Theme::Dark);
+    }
 
     #[test]
     fn partial_settings_round_trip_preserves_manual_pause_and_rejects_paths() {

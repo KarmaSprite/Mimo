@@ -22,7 +22,7 @@ export interface Resident {
 }
 
 const initial: Resident = {
-  theme: 'dark', glass: true, reduced: false, shortcut: 'Alt+Q', hotkey: true,
+  theme: 'light', glass: true, reduced: false, shortcut: 'Alt+Q', hotkey: true,
   floating: false, pinned: false, paused: false, manual: false, silent: false,
   fullscreen: true, fullscreenPolicy: 'hide', games: [], exceptions: [], mode: 'quick',
 };

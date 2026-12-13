@@ -22,15 +22,11 @@
     scrollbar-color: rgb(31 54 97 / 26%) transparent;
   }
   :root.acrylic[data-glass=off] { background: var(--canvas); }
-  :root[data-theme] .quick-window { background: linear-gradient(155deg, color-mix(in srgb, var(--canvas) 84%, transparent), color-mix(in srgb, var(--canvas) 91%, transparent)); }
-  :root[data-theme] .quick-header { background: var(--sidebar); }
   :root[data-theme=light] .main-window {
     background: linear-gradient(144deg, rgb(246 249 255 / 91%), rgb(231 236 246 / 89%));
   }
   :root[data-theme=light] :is(.main-header, .main-header .page-nav, .main-window .scope-nav) { background: var(--sidebar); }
-  :root[data-theme=light] :is(.schedule-now, .schedule-up-next strong) { color: #a13b25; }
   :root[data-theme=light] :is(.schedule-timed-row:has(.is-past) .schedule-time, .schedule-event.is-past) { color: #526581; }
-  :root[data-theme=light] .schedule-now + .schedule-timed-row .schedule-event { background: var(--selected); }
   :root[data-theme=light] .main-window ::selection { background: #c6d9f9; }
   :root[data-theme][data-glass=off] :is(.main-window, .quick-window) { background: var(--canvas); }
 }

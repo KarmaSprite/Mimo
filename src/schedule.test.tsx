@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ScheduleView } from './ScheduleView';
 import type { PlanDraft, PlanPreview, ScheduleDraft, ScheduleItem, SchedulePreview, ScheduleView as ScheduleData } from './schedule';
 
-vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
+vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => false }));
 
 const today = '2026-12-17';
 const tomorrow = '2026-12-18';

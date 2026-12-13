@@ -1,4 +1,4 @@
-import { GripVertical, X } from 'lucide-react';
+import { GripVertical, Sparkle, X } from 'lucide-react';
 import { useState, type DragEvent } from 'react';
 import { localDay, localTime, shiftDay, stamp } from './ScheduleEditor';
 import type { ScheduleItem } from './schedule';
@@ -51,7 +51,7 @@ export function PlannerSuggestions({ day, items, busy, onPlace, onDragStart, onD
   if (items.length === 0 || dismissed.includes(group)) return null;
   return <section className="planner-suggestions" aria-label="排程建议">
     <div className="planner-suggestions-heading">
-      <p>有 {items.length} 项可以留出执行时间</p>
+      <Sparkle size={20} aria-hidden="true" /><p>今天想安排这{items.length === 2 ? '两' : items.length}件事吗？</p>
       <button type="button" className="button subtle" aria-controls="planner-suggestion-items" aria-expanded={expanded}
         onClick={() => setExpanded(!expanded)}>{expanded ? '收起' : '看看'}</button>
       <button type="button" className="icon-button" aria-label="忽略这组建议" title="忽略这组建议" onClick={() => {

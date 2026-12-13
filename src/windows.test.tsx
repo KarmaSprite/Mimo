@@ -98,7 +98,7 @@ describe('主窗日程和备忘导航', () => {
       return false as never;
     });
     await act(async () => root.render(<MainWindow desktop />));
-    expect(container.querySelector('.main-header .brand')?.textContent).toBe('mimo');
+    expect(container.querySelector('.main-header .brand')?.textContent).toBe('Mimo');
     expect(container.querySelector('.main-header .brand-mark')?.getAttribute('aria-hidden')).toBe('true');
     expect(container.querySelector('.main-workspace')).toBeNull();
     await act(async () => button('打开原文').click());

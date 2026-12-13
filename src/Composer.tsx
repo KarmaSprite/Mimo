@@ -190,7 +190,7 @@ export function CopyDraft({ text }: { text: string }) {
   );
 }
 
-export function Composer({ controller, inputRef, labelledBy, disabled = false, previewActive, refreshStamp, interpretation, onSource, showPaste = false }: {
+export function Composer({ controller, inputRef, labelledBy, disabled = false, previewActive, refreshStamp, interpretation, onSource, showPaste = false, placeholder = '写下一件事…' }: {
   controller: ReturnType<typeof useComposer>;
   inputRef: RefObject<HTMLTextAreaElement | null>;
   labelledBy: string;
@@ -200,6 +200,7 @@ export function Composer({ controller, inputRef, labelledBy, disabled = false, p
   interpretation: ReviewController;
   onSource: (id: string) => void;
   showPaste?: boolean;
+  placeholder?: string;
 }) {
   const { draft, update, send, setReference } = controller;
   const [fileError, setFileError] = useState('');
@@ -275,7 +276,7 @@ export function Composer({ controller, inputRef, labelledBy, disabled = false, p
           readOnly={draft.status === 'saving'}
           autoComplete="off"
           spellCheck={false}
-          placeholder="写下一件事…"
+          placeholder={placeholder}
           onChange={(event) => { interpretation.clearPending(); update({ text: event.currentTarget.value }); }}
           onCompositionStart={() => { composing.current = true; setComposition(true); }}
           onCompositionEnd={() => { composing.current = false; setComposition(false); }}

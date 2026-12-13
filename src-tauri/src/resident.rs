@@ -72,6 +72,10 @@ struct State {
     mode: Mode,
     dragging: Option<Instant>,
     dirty: bool,
+    #[cfg(windows)]
+    acrylic: Option<(bool, bool)>,
+    #[cfg(windows)]
+    outline: Option<(i32, i32, i32)>,
 }
 
 impl State {
@@ -193,6 +197,8 @@ fn refresh(app: &AppHandle, previous: Option<View>, retry: bool) -> View {
             }
         }
     }
+    #[cfg(windows)]
+    sync_acrylic(app, &current.prefs);
     match current.overlay(old) {
         Overlay::Hide => {
             let _ = crate::dismiss(app);
@@ -207,6 +213,44 @@ fn refresh(app: &AppHandle, previous: Option<View>, retry: bool) -> View {
         let _ = app.emit("resident-changed", &result);
     }
     result
+}
+
+#[cfg(windows)]
+fn sync_acrylic(app: &AppHandle, prefs: &Preferences) {
+    use tauri::window::{Color, Effect, EffectsBuilder};
+    let dark = match prefs.theme {
+        Theme::Dark => true,
+        Theme::Light => false,
+        Theme::System => app
+            .get_webview_window("main")
+            .is_some_and(|window| matches!(window.theme(), Ok(tauri::Theme::Dark))),
+    };
+    let desired = Some((prefs.glass, dark));
+    if with(app, |s| s.acrylic == desired) {
+        return;
+    }
+    for label in ["main", "quick"] {
+        let Some(window) = app.get_webview_window(label) else {
+            return;
+        };
+        // Older Acrylic implementations use a tint here. Newer Windows releases
+        // choose a system backdrop and take the final tint from the WebView.
+        let color = match (dark, label) {
+            (true, _) => Color(26, 38, 66, 105),
+            (false, "main") => Color(221, 235, 255, 95),
+            (false, _) => Color(252, 248, 234, 92),
+        };
+        let effects = prefs.glass.then(|| {
+            EffectsBuilder::new()
+                .effect(Effect::Acrylic)
+                .color(color)
+                .build()
+        });
+        if window.set_effects(effects).is_err() {
+            return;
+        }
+    }
+    with(app, |s| s.acrylic = desired);
 }
 
 pub(crate) fn tick(app: &AppHandle) {

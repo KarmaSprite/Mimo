@@ -22,16 +22,17 @@
         "dragDropEnabled": false,
         "transparent": true,
         "noRedirectionBitmap": true,
-        "windowEffects": { "effects": ["acrylic"], "color": [29, 39, 64, 98] }
+        "decorations": false
       },
       { "label": "quick", "create": false, "title": "mimo 快记", "width": 440, "height": 470, "visible": false, "focus": false, "shadow": false, "transparent": true,
-        "noRedirectionBitmap": true, "windowEffects": { "effects": ["acrylic"], "color": [29, 39, 64, 98] },
+        "noRedirectionBitmap": true,
         "decorations": false, "resizable": false, "alwaysOnTop": true, "skipTaskbar": true, "dragDropEnabled": false }
     ],
     "security": {
       "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-src 'none'",
       "devCsp": "default-src 'self'; connect-src ipc: http://ipc.localhost ws://localhost:1420; style-src 'self' 'unsafe-inline'; img-src 'self' data:",
       "capabilities": [
+        { "identifier": "title-controls", "windows": ["main"], "permissions": ["core:window:allow-start-dragging", "core:window:allow-toggle-maximize", "core:window:allow-minimize", "core:window:allow-is-maximized"] },
         { "identifier": "memo-events", "windows": ["main", "quick"], "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"] }
       ]
     }

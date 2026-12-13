@@ -1,6 +1,6 @@
 import {
   AlertTriangle, ArrowDown, ArrowUp, Bell, CalendarDays, ChevronLeft, ChevronRight, Clock3,
-  Flag, GripVertical, Link2, Lock, MapPin, NotebookPen, Plus, RotateCcw, SlidersHorizontal, Undo2,
+  FileText, Ellipsis, PanelRight, Flag, GripVertical, Link2, Lock, MapPin, NotebookPen, Plus, RotateCcw, SlidersHorizontal, Undo2,
 } from 'lucide-react';
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import {
@@ -11,6 +11,7 @@ import {
 import {
   dayLabel, GoalDateForm, lastScheduleDay, firstScheduleDay, localDay, localTime, ScheduleDialog, ScheduleForm, SchedulePreview, shiftDay, timeRange,
 } from './ScheduleEditor';
+import { MainClock } from './ClockControl';
 import { canPlace, itemMinutes, PlannerEditor, PlannerPreview, type PlanIntent } from './PlannerEditor';
 import { PlannerDragHandle, PlannerDrop, PlannerSuggestions, saveSuggestionPreference, suggestionsEnabled } from './PlannerSuggestions';
 
@@ -19,6 +20,7 @@ interface ScheduleViewProps {
   onCompose: () => void;
   refreshStamp: number;
   suggestionEntry?: number;
+  quickNote?: ReactNode;
 }
 
 type PlanPanel = { kind: 'plan'; intent?: PlanIntent; data?: PlanPreview };
@@ -97,7 +99,8 @@ function errorText(reason: unknown, fallback: string) {
   return fallback;
 }
 
-export function ScheduleView({ onSource, onCompose, refreshStamp, suggestionEntry = 0 }: ScheduleViewProps) {
+export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, suggestionEntry = 0 }: ScheduleViewProps) {
+  const [collapsed, setCollapsed] = useState(false);
   const [day, setDay] = useState(() => position.day || localDay());
   const [now, setNow] = useState(Date.now);
   const [visible, setVisible] = useState(() => !document.hidden);
@@ -497,6 +500,7 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, suggestionEntr
               event.dataTransfer.effectAllowed = 'move';
               event.dataTransfer.setData('text/plain', '备忘排序');
             }} onDragEnd={endDrag}><GripVertical size={17} /></span>}
+          {item.bucket !== 'action' && <FileText className="note-glyph" size={18} aria-hidden="true" />}
           <div className="schedule-memo-copy">
             <div className="schedule-item-heading">
               {editable && item.bucket === 'action' ? (
@@ -571,7 +575,7 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, suggestionEntr
             <Fragment key={item.id}>
               {isToday && index === nextIndex && wrapNow()}
               <li className="schedule-timed-row">
-                <div className="schedule-time">{timeRange(item, day)}</div>
+                <div className="schedule-time" title={timeRange(item, day)}>{item.startMs !== null ? <><span>{localTime(item.startMs)}</span><span className="time-end">{item.endMs ? '–' + localTime(item.endMs) : ''}</span></> : timeRange(item,day)}</div>
                 <EventCard item={item} items={items} onSource={onSource}
                   past={item.startMs !== null && (day < today || (isToday && (item.endMs ?? item.startMs) <= now))}>
                   {timedActions(item)}
@@ -586,39 +590,56 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, suggestionEntr
           <button type="button" className="button subtle" disabled={busy} onClick={() => openPanel({ kind: 'form' })}>添加安排</button>
         </div>}
       </section>
-      <section className="schedule-section" aria-labelledby="schedule-memos">
-        <div className="schedule-section-heading">
-          <h2 id="schedule-memos"><NotebookPen size={16} />未排备忘</h2>
-          <div className="planner-heading-actions">
-            {canPlan && <button type="button" className="button subtle" disabled={busy} onClick={() => openPlacement()}>选择事项</button>}
-            {orderedIds.length > 0 && <button type="button" className="button subtle" disabled={busy} onClick={() => applyOrder([])}>
-              <RotateCcw size={14} />恢复自动排序
-            </button>}
-          </div>
+      <section className="schedule-section day-memos" aria-labelledby="schedule-memos">
+        <div className="day-side-title"><h2 id="schedule-memos">备忘</h2>
+          <details className="day-tools">
+            <summary className="icon-button" title="备忘与排程选项" aria-label="备忘与排程选项"><Ellipsis size={18} /></summary>
+            <div>
+              <div className="schedule-section-heading">
+                <span className="sr-only">未排备忘</span>
+                <div className="planner-heading-actions">
+                  {canPlan && <button type="button" className="button subtle" disabled={busy} onClick={() => openPlacement()}>选择事项</button>}
+                  {orderedIds.length > 0 && <button type="button" className="button subtle" disabled={busy} onClick={() => applyOrder([])}>
+                    <RotateCcw size={14} />恢复自动排序
+                  </button>}
+                </div>
+              </div>
+              {visible && view && <label className="planner-check planner-preference"><input type="checkbox" checked={recommend} onChange={(event) => {
+                const enabled = event.target.checked;
+                setRecommend(enabled);
+                saveSuggestionPreference(enabled);
+                if (!enabled) setSuggestions(null);
+              }} />进入日程时显示排程建议</label>}
+            </div>
+          </details>
+          <button type="button" className="icon-button" title="收起备忘" aria-label="收起备忘" onClick={() => setCollapsed(true)}><PanelRight size={18} /></button>
         </div>
+        {quickNote}
         {memos.length > 0 ? <ul className="schedule-memos">{memos.map(memoCard)}</ul> : <p className="schedule-empty-memos">没有未排备忘</p>}
       </section>
     </>
   );
 
   return (
-    <section className="schedule-view" aria-labelledby="schedule-title">
+    <section className="schedule-view" aria-labelledby="schedule-title" data-collapsed={collapsed}>
       <header className="schedule-header">
         <div className="schedule-heading">
-          <h1 id="schedule-title">{dayLabel(day)}</h1>
+          <h1 id="schedule-title">{dayLabel(day).split('星期')[0]}<small>{dayLabel(day).replace(/^.*星期/, '周')}</small></h1>
           <div className="schedule-date-controls" role="group" aria-label="日程日期">
             <button type="button" className="icon-button" aria-label="前一天" title="前一天" disabled={busy || day <= firstScheduleDay} onClick={() => pickDay(shiftDay(day, -1))}><ChevronLeft size={17} /></button>
             <button type="button" className="button subtle" disabled={busy} onClick={() => pickDay(localDay())}>今天</button>
             <button type="button" className="icon-button" aria-label="后一天" title="后一天" disabled={busy || day >= lastScheduleDay} onClick={() => pickDay(shiftDay(day, 1))}><ChevronRight size={17} /></button>
-            <input type="date" aria-label="选择日期" value={day} min={firstScheduleDay} max={lastScheduleDay} disabled={busy} onChange={(event) => {
+            <label className="day-picker" title="选择日期"><CalendarDays size={16} /><input type="date" aria-label="选择日期" value={day} min={firstScheduleDay} max={lastScheduleDay} disabled={busy} onChange={(event) => {
               if (event.target.value) pickDay(event.target.value);
-            }} />
+            }} /></label>
           </div>
+          <MainClock stamp={refreshStamp} />
+          {collapsed && <button type="button" className="icon-button day-restore" title="展开备忘" aria-label="展开备忘" onClick={() => setCollapsed(false)}><PanelRight size={18}/></button>}
         </div>
         <div className="schedule-header-actions">
-          <button type="button" className="button subtle" onClick={onCompose}><NotebookPen size={15} />记备忘</button>
-          {canPlan && <button type="button" className="button subtle" disabled={busy || !view} onClick={() => openPanel({ kind: 'plan', intent: { kind: 'adjust' } })}>
-            <SlidersHorizontal size={15} />调整节奏
+          {!quickNote && <button type="button" className="button subtle" onClick={onCompose}><NotebookPen size={15} />记备忘</button>}
+          {canPlan && <button type="button" className="button subtle" aria-label="调整节奏" disabled={busy || !view} onClick={() => openPanel({ kind: 'plan', intent: { kind: 'adjust' } })}>
+            <SlidersHorizontal size={15} />调整安排
           </button>}
           <button type="button" className="button primary" disabled={busy} onClick={() => openPanel({ kind: 'form' })}><Plus size={16} />添加固定安排</button>
         </div>
@@ -646,12 +667,6 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, suggestionEntr
           {visible && view && suggestedItems.length > 0 && <PlannerSuggestions key={day} day={day} items={suggestedItems} busy={busy}
             onPlace={openPlacement} onDragStart={startPlanningDrag} onDragEnd={endPlanningDrag} />}
           {content}
-          {visible && view && <label className="planner-check planner-preference"><input type="checkbox" checked={recommend} onChange={(event) => {
-            const enabled = event.target.checked;
-            setRecommend(enabled);
-            saveSuggestionPreference(enabled);
-            if (!enabled) setSuggestions(null);
-          }} />进入日程时显示排程建议</label>}
           {visible && loaded && !view && <button type="button" className="button subtle" onClick={refresh}>重新读取</button>}
         </div>
       </div>

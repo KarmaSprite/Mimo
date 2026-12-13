@@ -139,7 +139,41 @@ pub(super) fn position(
             .set_size(PhysicalSize::new(target.w as u32, target.h as u32))
             .map_err(|_| "resize_failed")?;
     }
+    #[cfg(windows)]
+    round_outline(window, target, display.scale_factor(), mode);
     Ok(saved)
+}
+
+// CSS clips the WebView, but the Windows backdrop also needs the same outline.
+// SetWindowRgn takes ownership only after a successful call.
+#[cfg(windows)]
+fn round_outline(window: &WebviewWindow, rect: Rect, scale: f64, mode: Mode) {
+    use tauri::Manager;
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::Graphics::Gdi::{CreateRoundRectRgn, DeleteObject, SetWindowRgn};
+    let app = window.app_handle();
+    let radius = match mode {
+        Mode::Capsule => 28.,
+        Mode::Quick => 20.,
+        Mode::Next | Mode::Wide => 23.,
+    };
+    let diameter = ((radius * 2. * scale).round() as i32)
+        .min(rect.w)
+        .min(rect.h);
+    let desired = Some((rect.w, rect.h, diameter));
+    if super::with(app, |s| s.outline == desired) {
+        return;
+    }
+    let Ok(hwnd) = window.hwnd() else { return };
+    let region = unsafe { CreateRoundRectRgn(0, 0, rect.w + 1, rect.h + 1, diameter, diameter) };
+    if region.is_invalid() {
+        return;
+    }
+    if unsafe { SetWindowRgn(HWND(hwnd.0), Some(region), true) } == 0 {
+        let _ = unsafe { DeleteObject(region.into()) };
+    } else {
+        super::with(app, |s| s.outline = desired);
+    }
 }
 
 #[cfg(test)]

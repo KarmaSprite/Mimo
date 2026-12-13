@@ -1,13 +1,12 @@
-import { BookOpen, CalendarDays, ChevronRight, FilePenLine, ShieldCheck } from 'lucide-react';
+import { ArrowRight, BookOpen, CalendarDays, Check, FileText } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { setResident, useResident } from './resident';
 import { writePolicy } from './understanding';
-import { dayLabel, localDay } from './ScheduleEditor';
 import { defaultProfile, homeNames, questions, readProfile, roles, routines, saveProfile, type Profile } from './welcomeProfile';
 import './welcome.css';
 
 const choices = [
-  { title: '随手记点东西', icon: FilePenLine, home: 'compose', routine: 'free' },
+  { title: '随手记点东西', icon: FileText, home: 'compose', routine: 'free' },
   { title: '安排每天的时间', icon: CalendarDays, home: 'schedule', routine: 'daytime' },
   { title: '兼顾课程与生活', icon: BookOpen, home: 'schedule', routine: 'study' },
 ] as const;
@@ -43,8 +42,8 @@ export function HomeSettings() {
   </fieldset>;
 }
 
-const headings = ['你想怎么用 mimo？', '想怎么安排一天？', '你的记录保存在这台电脑上'];
-const intros = ['选个起点，之后可以在设置中更改。', '身份可以留空，所有功能都能使用。', '无需注册。仅本地模式也能保存和整理备忘。'];
+const headings = ['你想怎么用 Mimo？', '想怎么安排一天？', '你的记录保存在这台电脑上'];
+const intros = ['选一个起点，随时可以改。', '身份可以留空，所有功能都能使用。', '无需注册。仅本地模式也能保存和整理备忘。'];
 
 export function Welcome({ onFinish }: { onFinish: (home: Profile['home'], warning: string) => void }) {
   const resident = useResident();
@@ -82,22 +81,25 @@ export function Welcome({ onFinish }: { onFinish: (home: Profile['home'], warnin
     finish(profile);
   }
 
-  return <main className="main-window welcome">
-    <header className="main-header">
-      <div className="brand"><span className="brand-mark" aria-hidden="true" />mimo</div>
+  return <main className="main-window welcome" data-step={step}>
+    <header className="welcome-header" data-tauri-drag-region>
+      <div className="brand" data-tauri-drag-region><span className="brand-mark" aria-hidden="true" data-tauri-drag-region />Mimo</div>
       <button type="button" className="button subtle" disabled={busy} onClick={() => finish({ ...defaultProfile, home: 'compose' })}>跳过</button>
     </header>
     <div className="welcome-scroll">
       <section className="welcome-content" aria-labelledby="welcome-heading">
-        <div className="welcome-steps" aria-label={'第 ' + (step + 1) + ' 步，共 3 步'}>{step + 1} / 3</div>
+        <span className="sr-only">第 {step + 1} 步，共 3 步</span>
         <h1 id="welcome-heading" ref={heading} tabIndex={-1}>{headings[step]}</h1>
-        <p>{intros[step]}</p>
+        <p className="welcome-preview" aria-live="polite">
+          {step === 0 && intent !== 0 ? '日程首页，默认时段 ' + routines[profile.routine].name : intros[step]}
+        </p>
         {step === 0 && <fieldset className="welcome-choices" aria-label="常用场景">
           {choices.map(({ title, icon: Icon, home, routine }, index) => <label key={title}>
-            <Icon size={21} /><span>{title}</span>
+            <Icon className="welcome-icon" strokeWidth={1.5} aria-hidden="true" /><span>{title}</span>
             <input type="radio" name="intent" checked={intent === index} onChange={() => {
               setIntent(index); setProfile({ ...profile, home, routine });
             }} />
+            <Check className="welcome-check" strokeWidth={3} aria-hidden="true" />
           </label>)}
         </fieldset>}
         {step === 1 && <fieldset className="resident-settings welcome-options" aria-label="使用偏好">
@@ -109,25 +111,16 @@ export function Welcome({ onFinish }: { onFinish: (home: Profile['home'], warnin
             <span>我已了解本地使用说明<small>遮挡只隐藏画面，原文和备份仍为明文。Windows 听写需手动开启，由微软联网处理语音。</small></span>
           </label>
           <label><input type="checkbox" checked={cloud} onChange={(event) => setCloud(event.target.checked)} />
-            <span>允许手动整理时使用 DeepSeek<small>仅当主动整理复杂文字时，mimo 才会把理解所需的文字发送给 DeepSeek，每天最多 5 次。图片和遮挡内容留在本机。可在设置中撤回云授权，已发送的内容无法收回。</small></span>
+            <span>允许手动整理时使用 DeepSeek<small>仅当主动整理复杂文字时，Mimo 才会把理解所需的文字发送给 DeepSeek，每天最多 5 次。图片和遮挡内容留在本机。可在设置中撤回云授权，已发送的内容无法收回。</small></span>
           </label>
         </fieldset>}
         {error && <p role="alert" className="error-text">{error}</p>}
         <footer>
           {step > 0 && <button type="button" className="button subtle" disabled={busy} onClick={() => { setError(''); setStep(step - 1); }}>上一步</button>}
-          {step < 2 ? <button type="button" className="button primary" onClick={() => setStep(step + 1)}>继续 <ChevronRight size={16} /></button>
+          {step < 2 ? <button type="button" className="button primary" onClick={() => setStep(step + 1)}>继续 <ArrowRight size={20} aria-hidden="true" /></button>
             : <button type="button" className="button primary" disabled={busy} onClick={() => void apply()}>{busy ? '正在保存…' : cloud ? '授权并开始' : '仅在本地使用'}</button>}
         </footer>
       </section>
-      <aside className="welcome-preview" aria-label="首页预览" aria-live="polite">
-        {step === 2 ? <><ShieldCheck size={36} /><strong>{cloud ? '手动整理时可用云端' : '仅本地'}</strong><p>保存备忘不会触发云端整理。</p></> :
-          <>{profile.home === 'compose' ? <FilePenLine size={36} /> : <CalendarDays size={36} />}
-            <strong>{profile.home === 'compose' ? '新建备忘' : dayLabel(localDay())}</strong>
-            <p>{profile.home === 'compose' ? '打开首页就能写字、粘贴图片。' : '日程会先显示今天的安排。'}</p>
-            <p>调整安排时默认{routines[profile.routine].name}</p>
-            {step === 1 && <p>{questions[profile.questions]}{(floating ?? resident.floating) && ' · 显示桌面胶囊'}</p>}
-          </>}
-      </aside>
     </div>
   </main>;
 }

@@ -129,7 +129,7 @@ function MemoGroups({ items, memos, onOpen, onChange }: {
       {searching && <SearchField query={query} onQuery={setQuery} />}
       <button type="button" className="icon-button" aria-label={searching ? '关闭搜索' : '搜索备忘'} onClick={() => {
         setSearching(!searching); setQuery('');
-      }}>{searching ? <X size={18} /> : <Search size={19} />}</button>
+      }}>{searching ? <X size={18} /> : <Search size={22} />}</button>
     </div>
     <div className="float-notes">
       {error && <p className="error-text" role="alert">{error}</p>}
@@ -144,12 +144,12 @@ function MemoGroups({ items, memos, onOpen, onChange }: {
             return <div className="float-note" key={item.id} data-done={item.done}>
               {item.bucket === 'action' && item.id.startsWith('memo:') && id ?
                 <input type="checkbox" aria-label={'完成 ' + item.title} checked={item.done} disabled={saving}
-                  onChange={(event) => void check(item, event.currentTarget.checked)} /> : <FileText size={16} />}
+                  onChange={(event) => void check(item, event.currentTarget.checked)} /> : <FileText size={21} />}
               {id ? <button type="button" onClick={() => onOpen(id)}>{item.title}</button> : <span>{item.title}</span>}
             </div>;
           })}
           {bucket === 'note' && other.map((memo) => <div className="float-note" key={memo.id}>
-            <FileText size={16} /><button type="button" onClick={() => onOpen(memo.id)}>{memoTitle(memo)}</button>
+            <FileText size={21} /><button type="button" onClick={() => onOpen(memo.id)}>{memoTitle(memo)}</button>
           </div>)}
         </section>;
       })}
@@ -268,7 +268,7 @@ export function FloatingWindow({ view, stamp, busy, error, selectedId, memos, on
         <button type="button" className="icon-button" title="打开快记" aria-label="打开快记" onClick={() => resize('quick')}><SquarePen size={16} /></button>
         <button type="button" className="icon-button" title="收起为胶囊" aria-label="收起为胶囊" onClick={() => resize('capsule')}><ChevronUp size={19} /></button>
       </header>
-      <div className="float-next">
+      <div className="float-next" data-empty={!next}>
         <button type="button" aria-label="展开日程和备忘" className="float-summary" onClick={() => resize('wide')}>
           <strong>{next?.title ?? description}</strong>
           {next && <time>{timeRange(next, day)}</time>}
@@ -291,12 +291,14 @@ export function FloatingWindow({ view, stamp, busy, error, selectedId, memos, on
           aria-pressed={pinned} onClick={() => {
             void setResident({ pinned: !pinned }).catch(() => view.setError('暂时无法更改固定状态。'));
           }}>{pinned ? <PinOff size={16} /> : <Pin size={16} />}</button>
-        <button type="button" className="button subtle float-original" disabled={busy} onClick={onMain}>
-          {selectedId ? '打开原文' : '打开主窗'} <ArrowUpRight size={15} />
+        <button type="button" className="button subtle float-original" disabled={busy} onClick={onMain}
+          title={selectedId ? '打开原文' : '打开主窗'}>
+          <span className={wide && !selectedId ? 'sr-only' : undefined}>{selectedId ? '打开原文' : '打开主窗'}</span>
+          <ArrowUpRight size={wide && !selectedId ? 18 : 15} />
         </button>
         <button type="button" className="icon-button" title="显示下一项" aria-label="显示下一项" onClick={() => resize('next')}><ChevronDown size={19} /></button>
         <button type="button" className="icon-button close-button" aria-label="收起快记" aria-keyshortcuts="Escape"
-          title="收起快记（Esc）" disabled={busy} onClick={onHide}><X size={19} /></button>
+          title="收起快记（Esc）" disabled={busy} onClick={onHide}><X size={wide ? 22 : 19} /></button>
       </div>
     </header>}
     {(error || view.error) && <p className="quick-status error-text" role="alert">{error || view.error}</p>}
