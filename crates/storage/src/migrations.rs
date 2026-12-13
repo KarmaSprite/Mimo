@@ -4,7 +4,7 @@ use std::{fs, path::Path};
 use uuid::Uuid;
 
 pub(crate) const DATABASE: &str = "deskplan.sqlite3";
-pub(crate) const VERSION: i64 = 3;
+pub(crate) const VERSION: i64 = 4;
 
 const V1: &str = "
     CREATE TABLE notes (
@@ -115,7 +115,7 @@ pub(crate) fn upgrade(
 ) -> Result<(), String> {
     match version(connection)? {
         VERSION => return Ok(()),
-        0..=2 => (),
+        0..=3 => (),
         _ => return Err("storage_unavailable".into()),
     }
 
@@ -137,7 +137,7 @@ pub(crate) fn upgrade(
         0 => {
             transaction.execute_batch(V1).map_err(unavailable)?;
         }
-        1 | 2 => (),
+        1..=3 => (),
         _ => return Err("storage_unavailable".into()),
     }
     if version(&transaction)? < 2 {
@@ -146,8 +146,16 @@ pub(crate) fn upgrade(
             .execute_batch(include_str!("policy.sql"))
             .map_err(unavailable)?;
     }
+    if version(&transaction)? < 3 {
+        transaction
+            .execute_batch(include_str!("agenda.sql"))
+            .map_err(unavailable)?;
+    }
     transaction
-        .execute_batch(include_str!("agenda.sql"))
+        .execute_batch(include_str!("blocks.sql"))
+        .map_err(unavailable)?;
+    transaction
+        .execute_batch(include_str!("courses.sql"))
         .map_err(unavailable)?;
     if transaction
         .prepare("PRAGMA foreign_key_check")
@@ -172,6 +180,37 @@ fn version(connection: &Connection) -> Result<i64, String> {
 mod tests {
     use super::*;
     use crate::Store;
+
+    #[test]
+    fn upgrades_v3_without_losing_note_order_and_keeps_a_v3_backup() {
+        let root = tempfile::tempdir().unwrap();
+        let database = root.path().join(DATABASE);
+        {
+            let old = Connection::open(&database).unwrap();
+            for sql in [
+                V1,
+                V2,
+                include_str!("policy.sql"),
+                include_str!("agenda.sql"),
+            ] {
+                old.execute_batch(sql).unwrap();
+            }
+            old.execute_batch("INSERT INTO notes (id, rev, title, plain, body_json, created_ms, updated_ms,agenda_rank)
+              VALUES ('v3',1,'','未排','{}',1,1,7);
+              INSERT INTO revisions SELECT id,rev,title,plain,body_json,updated_ms FROM notes;
+              PRAGMA user_version=3;").unwrap();
+        }
+        for _ in 0..2 {
+            let store = Store::open(root.path()).unwrap();
+            assert_eq!(store.agenda_notes().unwrap()[0].rank, Some(7));
+            assert_eq!(store.plan_version().unwrap(), 0);
+            assert!(store.blocks().unwrap().is_empty() && store.courses().unwrap().is_empty());
+        }
+        let mut snapshots = fs::read_dir(root.path().join("backups")).unwrap();
+        let backup = Connection::open(snapshots.next().unwrap().unwrap().path()).unwrap();
+        assert_eq!(version(&backup).unwrap(), 3);
+        assert!(snapshots.next().is_none());
+    }
 
     #[test]
     fn upgrades_v2_once_preserving_notes_and_confirmations() {

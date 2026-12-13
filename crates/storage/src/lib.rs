@@ -1,4 +1,6 @@
 mod agenda;
+pub mod blocks;
+pub mod courses;
 mod document;
 mod entries;
 mod images;

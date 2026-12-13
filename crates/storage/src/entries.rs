@@ -59,6 +59,17 @@ impl Store {
         source: Option<(String, i64)>,
         expected_conflicts: &[(String, i64)],
     ) -> Result<Receipt, String> {
+        self.add_fixed_at(value, reminder_min, source, expected_conflicts, None)
+    }
+
+    pub fn add_fixed_at(
+        &mut self,
+        value: Proposal,
+        reminder_min: Option<u16>,
+        source: Option<(String, i64)>,
+        expected_conflicts: &[(String, i64)],
+        version: Option<i64>,
+    ) -> Result<Receipt, String> {
         validate_value(&value)?;
         if value.kind != CandidateKind::Event
             || value.intent != CandidateIntent::Add
@@ -73,6 +84,7 @@ impl Store {
             .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(write_failed)?;
+        verify_plan(&transaction, version)?;
         if let Some((id, rev)) = &source {
             validate_source(&transaction, id, *rev, &value.evidence)?;
         }
@@ -187,8 +199,19 @@ impl Store {
         &mut self,
         id: &str,
         rev: i64,
+        value: Proposal,
+        reminder_min: Option<u16>,
+    ) -> Result<Receipt, String> {
+        self.edit_entry_at(id, rev, value, reminder_min, None)
+    }
+
+    pub fn edit_entry_at(
+        &mut self,
+        id: &str,
+        rev: i64,
         mut value: Proposal,
         reminder_min: Option<u16>,
+        version: Option<i64>,
     ) -> Result<Receipt, String> {
         validate_value(&value)?;
         if reminder_min.is_some_and(|minutes| minutes > 1440) {
@@ -198,6 +221,7 @@ impl Store {
             .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(write_failed)?;
+        verify_plan(&transaction, version)?;
         let previous = checked_entry(&transaction, id, rev)?;
         if value.kind != previous.saved.value.kind {
             return Err("invalid_input".into());
@@ -211,7 +235,10 @@ impl Store {
             reminder_min,
             ..previous.saved.clone()
         };
-        check_conflict(&transaction, id, &saved)?;
+        // A versioned preview lists all overlaps for explicit confirmation.
+        if version.is_none() {
+            check_conflict(&transaction, id, &saved)?;
+        }
         let revision = write_entry(&transaction, id, Some(&previous), &saved)?;
         let receipt = record_operation(&transaction, id, revision, Some(&previous), None, None)?;
         transaction.commit().map_err(write_failed)?;
@@ -272,6 +299,20 @@ impl Store {
             .map_err(write_failed)?;
         transaction.commit().map_err(write_failed)
     }
+}
+
+fn verify_plan(connection: &Connection, expected: Option<i64>) -> Result<(), String> {
+    if let Some(version) = expected {
+        let actual: i64 = connection
+            .query_row("SELECT version FROM plan_state WHERE id=1", [], |r| {
+                r.get(0)
+            })
+            .map_err(unavailable)?;
+        if actual != version {
+            return Err("stale_revision".into());
+        }
+    }
+    Ok(())
 }
 
 impl StoredEntry {
