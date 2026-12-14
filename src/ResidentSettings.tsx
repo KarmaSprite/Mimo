@@ -1,10 +1,37 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { setResident, useResident, type Resident } from './resident';
 
 function names(text: string) {
   return Array.from(new Set(text.split(/[,，、\n]/).map((item) => item.trim()).filter(Boolean)));
 }
 const shortcuts = ['Alt+Q', 'Alt+W', 'Alt+M', 'Ctrl+Shift+Q', 'Ctrl+Shift+M'];
+
+function GlassClarity({ value, save }: { value: number; save: (clarity: number) => Promise<void> }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [preview, setPreview] = useState<number>();
+  useEffect(() => {
+    const field = input.current;
+    const shell = field?.closest<HTMLElement>('.desktop-shell');
+    if (!field) return;
+    function reset() { shell?.style.removeProperty('--clarity'); }
+    // The native change event commits once when the thumb is released.
+    function commit() {
+      if (!field) return;
+      void save(field.valueAsNumber).finally(() => { reset(); setPreview(undefined); });
+    }
+    field.addEventListener('change', commit);
+    return () => { field.removeEventListener('change', commit); reset(); };
+  }, [save]);
+  return <label className="glass-clarity">玻璃通透度
+    <input type="range" min="0" max="100" step="5" ref={input} aria-label="玻璃通透度"
+      value={preview ?? value} onChange={(event) => {
+        const next = event.currentTarget.valueAsNumber;
+        event.currentTarget.closest<HTMLElement>('.desktop-shell')?.style.setProperty('--clarity', String(next / 100));
+        setPreview(next);
+      }} />
+    <span>{preview ?? value}%</span>
+  </label>;
+}
 
 export function ResidentSettings() {
   const value = useResident();
@@ -30,6 +57,7 @@ export function ResidentSettings() {
       <option value="dark">深色</option><option value="light">浅色</option><option value="system">跟随系统</option>
     </select></label>
     <label>主窗和悬浮窗使用毛玻璃<input type="checkbox" checked={value.glass} onChange={() => void change({ glass: !value.glass })} /></label>
+    {value.glass && <GlassClarity value={value.clarity} save={(clarity) => change({ clarity })} />}
     <label>减少动态效果<input type="checkbox" checked={value.reduced} onChange={() => void change({ reduced: !value.reduced })} /></label>
     <label>常驻桌面胶囊<input type="checkbox" checked={value.floating} onChange={() => void change({ floating: !value.floating })} /></label>
     <label>点到其他窗口时保持展开<input type="checkbox" checked={value.pinned} onChange={() => void change({ pinned: !value.pinned })} /></label>

@@ -55,7 +55,7 @@ function useWindowAction() {
     inFlight.current = true;
     setBusy(true);
     setError('');
-    const request = command === 'float_mode' ? invoke(command, { mode: 'wide' })
+    const request = command === 'float_mode' ? invoke(command, { mode: 'next' })
       : memoId ? invoke(command, { memoId }) : invoke(command);
     void request.catch(() => setError(actionFailures[command])).finally(() => {
       inFlight.current = false;
@@ -246,7 +246,7 @@ export function MainWindow({ desktop, initialPage }: {
           <div className="workspace-actions">
             {!inSchedule && <MainClock stamp={refreshStamp} />}
             <button type="button" className="button subtle float-launch" disabled={busy || resident.paused}
-              aria-label="悬浮窗" title={resident.paused ? '免打扰期间已暂停悬浮窗' : '展开日程和备忘'}
+              aria-label="悬浮窗" title={resident.paused ? '免打扰期间已暂停悬浮窗' : '显示下一项'}
               onClick={() => run('float_mode')}><PanelsTopLeft size={18} />悬浮窗</button>
             {resident.paused && <span className="hotkey-warning" role="status">免打扰期间已暂停快记</span>}
             {hotkey === false && resident.shortcut && !resident.paused && <span className="hotkey-warning" role="status">快捷键未启用，可能已被占用。</span>}

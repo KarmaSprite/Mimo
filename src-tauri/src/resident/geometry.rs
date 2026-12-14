@@ -67,8 +67,8 @@ impl Anchor {
     fn place(&self, work: Rect, scale: f64, mode: Mode) -> Rect {
         let (width, height) = match mode {
             Mode::Capsule => (288., 56.),
-            Mode::Next => (326., 158.),
-            Mode::Wide => (740., 605.),
+            Mode::Next => (300., 148.),
+            Mode::Wide => (556., 446.),
             Mode::Quick => (440., 470.),
         };
         let pixels = |dip: f64| (dip * scale).round() as i32;
@@ -155,7 +155,8 @@ fn round_outline(window: &WebviewWindow, rect: Rect, scale: f64, mode: Mode) {
     let radius = match mode {
         Mode::Capsule => 28.,
         Mode::Quick => 20.,
-        Mode::Next | Mode::Wide => 23.,
+        Mode::Next => 19.,
+        Mode::Wide => 18.,
     };
     let diameter = ((radius * 2. * scale).round() as i32)
         .min(rect.w)
@@ -197,7 +198,10 @@ mod tests {
             };
             let anchor = Anchor::from_rect("left".into(), work, original, 1.25);
             let wide = anchor.place(work, 1.25, Mode::Wide);
-            assert_eq!(wide.w, 925);
+            assert_eq!(wide.w, 695);
+            let next = anchor.place(work, 1.25, Mode::Next);
+            assert_eq!((next.w, next.h), (375, 185));
+            assert_eq!(next.y + next.h, original.y + original.h);
             assert_eq!(wide.y + wide.h, original.y + original.h);
             if x == -1910 {
                 assert_eq!(wide.x, x);
@@ -226,14 +230,14 @@ mod tests {
         let smaller = Rect {
             x: 56,
             y: 0,
-            w: 880,
+            w: 800,
             h: 650,
         };
         assert_eq!(anchor.place(smaller, 1.5, Mode::Wide), smaller);
         assert_eq!(
             anchor.place(smaller, 1.0, Mode::Capsule),
             Rect {
-                x: 627,
+                x: 547,
                 y: 573,
                 w: 288,
                 h: 56

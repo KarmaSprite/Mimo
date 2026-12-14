@@ -5,11 +5,20 @@ import { localDay, localTime, ScheduleDialog } from './ScheduleEditor';
 
 type Clock = ReturnType<typeof useClock>;
 
-export function ClockButton({ clock, onOpen, icon = 'timer' }: { clock: Clock; onOpen: () => void; icon?: 'timer' | 'tomato' | 'play' }) {
+export function ClockButton({ clock, onOpen, icon = 'timer', compact = false }: { clock: Clock; onOpen: () => void; compact?: boolean; icon?: 'timer' | 'tomato' | 'play' }) {
   const count = clock.state?.reminders.length ?? 0;
   const focus = clock.state?.focus;
-  const label = '番茄钟和提醒' + (count ? '，' + count + ' 条待处理' : '');
-  return <button type="button" className="button subtle clock-button" aria-label={label} title={label} onClick={onOpen}>
+  const direct = compact && clock.state && !count && !focus?.finished && !clock.error;
+  const label = direct
+    ? !focus ? '开始 25 分钟专注' : focus.running ? '暂停专注' : '继续专注'
+    : '番茄钟和提醒' + (count ? '，' + count + ' 条待处理' : '');
+  function activate() {
+    if (!direct) return onOpen();
+    if (!focus) void clock.request({ action: 'start', minutes: 25 });
+    else void clock.request({ action: focus.running ? 'pause' : 'resume' });
+  }
+  return <button type="button" className="button subtle clock-button" aria-label={label} title={label}
+    disabled={compact && clock.busy} onClick={activate}>
     {focus && !focus.running && !focus.finished ? <Pause size={18} />
       : icon === 'tomato' ? <svg aria-hidden="true" viewBox="0 0 26 26" width="21" height="21" fill="none"
         stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">

@@ -11,7 +11,7 @@
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 9%, transparent);
     background-image: linear-gradient(rgb(60 100 168 / 10%) 0 100%);
   }
-  :root.acrylic :is(.desktop-shell,.quick-window) :is(.schedule-dialog,.action-menu,.preferences-pane) :is(select,input:not([type=checkbox],[type=radio],[type=file])) {
+  :root.acrylic :is(.desktop-shell,.quick-window) :is(.schedule-dialog,.action-menu,.preferences-pane) :is(select,input:not([type=checkbox],[type=radio],[type=file],[type=range])) {
     font: inherit;
     color: var(--ink);
     border: 1px solid var(--line);
@@ -21,7 +21,7 @@
     min-height: 32px;
     padding-inline: 9px;
   }
-  :root.acrylic :is(.desktop-shell,.quick-window) :is(.preferences-pane,.schedule-dialog) :is(input:not([type=checkbox],[type=radio],[type=file]),select):focus {
+  :root.acrylic :is(.desktop-shell,.quick-window) :is(.preferences-pane,.schedule-dialog) :is(input:not([type=checkbox],[type=radio],[type=file],[type=range]),select):focus {
     background-color: var(--paper);
     outline: none;
     box-shadow: inset 0 -2px var(--accent);
@@ -105,9 +105,9 @@
   border-width: 0 1.5px 1.5px 0;
 }
 .desktop-shell :is(.resident-settings, .course-import) > details[open] summary::before { transform: rotate(45deg); }
-.quick-window[data-mode=wide] .float-heading .clock-button { font-size: 19px; font-weight: 500; }
-@media (hover: hover) and (min-width: 620px) and (forced-colors: none) {
-  .quick-window[data-mode=wide] .float-bar:not(:hover,:focus-within) .workspace-actions > button:not(.close-button,[aria-pressed=true],.float-original:has(span:not(.sr-only))) { opacity: 0; }
+.quick-window[data-mode=wide] .float-heading .clock-button { font-size: 16px; font-weight: 500; }
+@media (hover: hover) and (min-width: 520px) and (forced-colors: none) {
+  .quick-window[data-mode=wide] .float-bar:not(:hover,:focus-within) .workspace-actions > button:not(.close-button,.float-fold,[aria-pressed=true],.float-original:has(span:not(.sr-only))) { opacity: 0; }
 }
 .desktop-shell .schedule-empty {
   border: none;
@@ -188,6 +188,8 @@
 .preferences-pane .resident-settings, .preferences-pane .course-import { border-bottom: none; gap: 0; }
 .preferences-pane .course-import { gap: 10px; }
 .preferences-pane .resident-settings > label { gap: 12px; min-height: 49px; padding: 8px 2px; border-bottom: 1px solid var(--rule); }
+.preferences-pane .glass-clarity input { margin-left: auto; width: min(43%, 188px); accent-color: var(--blue); }
+.preferences-pane .glass-clarity span { min-width: 4ch; text-align: right; color: var(--secondary); font-variant-numeric: tabular-nums; }
 .preferences-pane .resident-settings > label:first-of-type { padding-top: 0; }
 .preferences-pane .resident-settings :is(details,p) { margin-block: 13px 0; line-height: 1.65; }
 .preferences-pane .resident-settings select { max-width: 100%; }

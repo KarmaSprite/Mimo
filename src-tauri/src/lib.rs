@@ -216,7 +216,7 @@ fn install_tray(app: &AppHandle) -> tauri::Result<()> {
                 {
                     let _ = present(app, None);
                 } else {
-                    let _ = resident::float_mode(app.clone(), "wide".into());
+                    let _ = resident::float_mode(app.clone(), "next".into());
                 }
             }
         })

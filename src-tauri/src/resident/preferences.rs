@@ -5,8 +5,8 @@ use std::{fs, io::Write, path::Path};
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub(super) enum Theme {
-    Dark,
     #[default]
+    Dark,
     Light,
     System,
 }
@@ -16,6 +16,7 @@ pub(super) enum Theme {
 pub(super) struct Preferences {
     pub theme: Theme,
     pub glass: bool,
+    pub clarity: u8,
     pub reduced: bool,
     pub shortcut: String,
     pub floating: bool,
@@ -31,6 +32,7 @@ impl Default for Preferences {
         Self {
             theme: Theme::default(),
             glass: true,
+            clarity: 70,
             reduced: false,
             shortcut: "Alt+Q".into(),
             floating: false,
@@ -48,6 +50,7 @@ impl Default for Preferences {
 pub(crate) struct Patch {
     theme: Option<Theme>,
     glass: Option<bool>,
+    clarity: Option<u8>,
     reduced: Option<bool>,
     pub(super) shortcut: Option<String>,
     floating: Option<bool>,
@@ -64,6 +67,7 @@ impl Preferences {
         let next = Preferences {
             theme: patch.theme.unwrap_or(self.theme),
             glass: patch.glass.unwrap_or(self.glass),
+            clarity: patch.clarity.unwrap_or(self.clarity),
             reduced: patch.reduced.unwrap_or(self.reduced),
             shortcut: patch.shortcut.unwrap_or_else(|| self.shortcut.clone()),
             floating: patch.floating.unwrap_or(self.floating),
@@ -78,6 +82,9 @@ impl Preferences {
     }
 
     fn validate(&self) -> Result<(), String> {
+        if self.clarity > 100 {
+            return Err("invalid_clarity".into());
+        }
         let key = &self.shortcut;
         if !key.is_empty()
             && !["Alt+", "Ctrl+Shift+"].iter().any(|prefix| {
@@ -150,17 +157,22 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn new_profiles_are_light_without_overriding_saved_themes() {
-        assert_eq!(Preferences::default().theme, Theme::Light);
-        let saved: Preferences = serde_json::from_value(json!({"theme":"dark"})).unwrap();
-        assert_eq!(saved.theme, Theme::Dark);
+    fn new_profiles_are_dark_and_keep_existing_theme_and_clarity() {
+        assert_eq!(Preferences::default().theme, Theme::Dark);
+        let saved: Preferences = serde_json::from_value(json!({"theme":"light"})).unwrap();
+        assert_eq!(saved.theme, Theme::Light);
+        assert_eq!(saved.clarity, 70);
+        let patch = |n| serde_json::from_value(json!({"clarity":n})).unwrap();
+        assert_eq!(saved.update(patch(0)).unwrap().clarity, 0);
+        assert_eq!(saved.update(patch(100)).unwrap().clarity, 100);
+        assert!(saved.update(patch(101)).is_err());
     }
 
     #[test]
     fn partial_settings_round_trip_preserves_manual_pause_and_rejects_paths() {
         let root = tempfile::tempdir().unwrap();
         let patch = serde_json::from_value(
-            json!({"paused":true,"shortcut":"Ctrl+Shift+Q","games":["demo.exe"]}),
+            json!({"clarity":85,"paused":true,"shortcut":"Ctrl+Shift+Q","games":["demo.exe"]}),
         )
         .unwrap();
         let mut saved = Saved {
@@ -176,6 +188,7 @@ mod tests {
         let loaded = Saved::load(Some(root.path())).unwrap().prefs;
         assert_eq!(loaded, saved.prefs);
         assert!(loaded.manual);
+        assert_eq!(loaded.clarity, 85);
         assert_eq!(loaded.shortcut, "Ctrl+Shift+Q");
         assert!(loaded
             .update(serde_json::from_value(json!({"exceptions":["C:/demo.exe"]})).unwrap())

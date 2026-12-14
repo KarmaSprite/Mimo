@@ -236,9 +236,9 @@ fn sync_acrylic(app: &AppHandle, prefs: &Preferences) {
         // Older Acrylic implementations use a tint here. Newer Windows releases
         // choose a system backdrop and take the final tint from the WebView.
         let color = match (dark, label) {
-            (true, _) => Color(26, 38, 66, 105),
-            (false, "main") => Color(221, 235, 255, 95),
-            (false, _) => Color(252, 248, 234, 92),
+            (true, _) => Color(23, 35, 60, 52),
+            (false, "main") => Color(221, 235, 255, 48),
+            (false, _) => Color(252, 248, 234, 46),
         };
         let effects = prefs.glass.then(|| {
             EffectsBuilder::new()

@@ -39,3 +39,28 @@ it('冲突提示提供改键选项，真正暂停时不误报冲突', async () =
   expect(host.querySelector('[role="alert"]')).toBeNull();
   await act(async () => root.unmount());
 });
+
+it('滑杆即时预览，松开时仅提交一次并同步给双窗', async () => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  const host = document.createElement('div');
+  host.className = 'desktop-shell';
+  const root = createRoot(host);
+  const prefs = { theme: 'dark', glass: true, clarity: 70 };
+  vi.mocked(invoke).mockResolvedValue(prefs);
+  await act(async () => { await setResident({ glass: true }); root.render(<ResidentSettings />); });
+  vi.mocked(invoke).mockClear().mockResolvedValue({ ...prefs, clarity: 90 });
+  const slider = host.querySelector<HTMLInputElement>('input[type=range]')!;
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+  await act(async () => {
+    setter.call(slider, '90');
+    slider.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  expect(host.style.getPropertyValue('--clarity')).toBe('0.9');
+  expect(invoke).not.toHaveBeenCalled();
+  await act(async () => { slider.dispatchEvent(new Event('change', { bubbles: true })); });
+  expect(invoke).toHaveBeenCalledTimes(1);
+  expect(invoke).toHaveBeenCalledWith('resident_write', { patch: { clarity: 90 } });
+  expect(host.style.getPropertyValue('--clarity')).toBe('');
+  expect(document.documentElement.style.getPropertyValue('--clarity')).toBe('0.9');
+  await act(async () => root.unmount());
+});

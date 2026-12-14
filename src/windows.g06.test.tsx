@@ -78,10 +78,11 @@ afterEach(async () => {
 });
 
 describe('G06 悬浮窗', () => {
-  it('主窗一步展开双栏，复用悬浮窗且不触发划词或打开快记', async () => {
+  it('主窗一步打开下一项小窗，复用悬浮窗且不触发划词或打开快记', async () => {
     await act(async () => root.render(<MainWindow desktop initialPage="schedule" />));
     await click('悬浮窗');
-    expect(invoke).toHaveBeenCalledWith('float_mode', { mode: 'wide' });
+    expect(invoke).toHaveBeenCalledWith('float_mode', { mode: 'next' });
+    expect(invoke).not.toHaveBeenCalledWith('float_mode', { mode: 'wide' });
     expect(invoke).not.toHaveBeenCalledWith('open_quick');
   });
 
@@ -97,6 +98,11 @@ describe('G06 悬浮窗', () => {
     expect(find('.float-now').textContent).toBe('13:20');
     expect(find('.float-note').textContent).toContain('交报告');
     expect(find('textarea')).toBe(field);
+    expect(field.value).toBe('临时选区');
+    await click('显示下一项');
+    expect(find('.quick-window').getAttribute('data-mode')).toBe('next');
+    await act(async () => find<HTMLButtonElement>('.float-next .float-summary').click());
+    expect(find('.quick-window').getAttribute('data-mode')).toBe('wide');
     expect(field.value).toBe('临时选区');
     await click('后一天');
     expect(invoke).toHaveBeenCalledWith('schedule_day', { day: '2026-12-15' });
@@ -176,6 +182,27 @@ describe('G06 悬浮窗', () => {
 });
 
 describe('G06 番茄钟和提醒', () => {
+  it('小窗原地开停番茄，遇到提醒才展开处理，不会切换正在专注的事项', async () => {
+    await act(async () => root.render(<QuickWindow />));
+    await emit('float-mode', 'next');
+    state = { focus, reminders: [] };
+    await click('开始 25 分钟专注');
+    expect(invoke).toHaveBeenCalledWith('clock_action', { input: { action: 'start', minutes: 25 } });
+    state = { focus: { ...focus, running: false }, reminders: [] };
+    await click('暂停专注');
+    state = { focus, reminders: [] };
+    await click('继续专注');
+    for (const action of ['pause', 'resume']) {
+      expect(invoke).toHaveBeenCalledWith('clock_action', { input: { action } });
+    }
+    expect(find('.quick-window').getAttribute('data-mode')).toBe('next');
+    state = { focus, reminders: [missed] };
+    await emit('clock-changed');
+    await click('番茄钟和提醒，1 条待处理');
+    expect(find('.quick-window').getAttribute('data-mode')).toBe('wide');
+    expect(find('dialog[open]').textContent).toContain('测试提醒');
+  });
+
   it('胶囊展开启动独立计时，支持关联事项、暂停、继续、加时与结束，不改任务完成状态', async () => {
     await act(async () => root.render(<QuickWindow />));
     await emit('float-mode', 'capsule');

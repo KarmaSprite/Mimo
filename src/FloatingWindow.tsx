@@ -227,7 +227,7 @@ export function FloatingWindow({ view, stamp, busy, error, selectedId, memos, on
     return () => window.removeEventListener('blur', close);
   }, [wide]);
 
-  const clockButton = <ClockButton icon={mode === 'wide' ? 'tomato' : 'timer'} clock={clock} onOpen={() => {
+  const clockButton = <ClockButton compact={mode === 'next'} icon={mode === 'wide' ? 'tomato' : 'timer'} clock={clock} onOpen={() => {
     setClockOpen(true);
     if (compact) resize('wide');
   }} />;
@@ -263,16 +263,17 @@ export function FloatingWindow({ view, stamp, busy, error, selectedId, memos, on
       {clockButton}
     </header>}
     {mode === 'next' && <>
-      <header className="float-bar" onPointerDown={drag}>
-        {mark}<h1>{date}</h1>
+      <header className="float-bar float-compact" onPointerDown={drag}>
+        <button type="button" className="icon-button float-fold" title="收起为胶囊" aria-label="收起为胶囊" onClick={() => resize('capsule')}>{mark}</button>
+        <h1>{date}</h1>
         <button type="button" className="icon-button" title="打开快记" aria-label="打开快记" onClick={() => resize('quick')}><SquarePen size={16} /></button>
-        <button type="button" className="icon-button" title="收起为胶囊" aria-label="收起为胶囊" onClick={() => resize('capsule')}><ChevronUp size={19} /></button>
+        <button type="button" className="icon-button" title="展开日程和备忘" aria-label="展开日程和备忘" onClick={() => resize('wide')}><ChevronDown size={20} /></button>
       </header>
       <div className="float-next" data-empty={!next}>
-        <button type="button" aria-label="展开日程和备忘" className="float-summary" onClick={() => resize('wide')}>
-          <strong>{next?.title ?? description}</strong>
+        <button type="button" title={next?.title || '查看日程和备忘'} aria-label="查看日程和备忘" className="float-summary" onClick={() => resize('wide')}>
+          <strong>{clock.error || (next?.title ?? description)}</strong>
           {next && <time>{timeRange(next, day)}</time>}
-          <span>{next?.place || (!next && '查看日程和备忘')}</span>
+          {next?.place && <span>{next.place}</span>}
         </button>
         {clockButton}
       </div>
@@ -296,7 +297,7 @@ export function FloatingWindow({ view, stamp, busy, error, selectedId, memos, on
           <span className={wide && !selectedId ? 'sr-only' : undefined}>{selectedId ? '打开原文' : '打开主窗'}</span>
           <ArrowUpRight size={wide && !selectedId ? 18 : 15} />
         </button>
-        <button type="button" className="icon-button" title="显示下一项" aria-label="显示下一项" onClick={() => resize('next')}><ChevronDown size={19} /></button>
+        <button type="button" className="icon-button float-fold" title="显示下一项" aria-label="显示下一项" onClick={() => resize('next')}><ChevronUp size={19} /></button>
         <button type="button" className="icon-button close-button" aria-label="收起快记" aria-keyshortcuts="Escape"
           title="收起快记（Esc）" disabled={busy} onClick={onHide}><X size={wide ? 22 : 19} /></button>
       </div>
