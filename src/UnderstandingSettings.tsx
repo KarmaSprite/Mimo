@@ -3,7 +3,7 @@ import { BackupSettings } from './BackupSettings';
 import { CourseImportSettings } from './CourseImportSettings';
 import { HomeSettings } from './Welcome';
 import { ResidentSettings } from './ResidentSettings';
-import { ArrowLeft, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, ShieldCheck, SlidersHorizontal, CalendarDays, HardDrive, Home, Sparkles } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { readPolicy, writePolicy, type Policy, type PolicyInfo } from './understanding';
 
@@ -70,14 +70,30 @@ export function UnderstandingSettings({ onBack, onChanged }: { onBack: () => voi
     if (policy && validLimit) void persist({ mode, dailyLimit: Number(limit), follow, autoAdd });
   }
 
+  const sections = [
+    ['appearance', '外观与桌面', SlidersHorizontal],
+    ['home', '首页与偏好', Home],
+    ['courses', '导入课表', CalendarDays],
+    ['backups', '本地备份', HardDrive],
+    ['intelligence', '智能理解', Sparkles],
+  ] as const;
+  const [section, setSection] = useState<string>('appearance');
   return (
     <section className="understanding-settings" aria-labelledby="settings-title">
-      <button type="button" className="button subtle back-button" disabled={busy} onClick={onBack}><ArrowLeft size={17} />返回</button>
-      <h1 id="settings-title">设置</h1>
-      <HomeSettings />
-      <ResidentSettings />
-      <CourseImportSettings />
-      <BackupSettings />
+      <header className="preferences-title">
+        <button type="button" aria-label="返回" title="返回" className="icon-button back-button" disabled={busy} onClick={onBack}><ArrowLeft size={19} /><span className="sr-only">返回</span></button>
+        <h1 id="settings-title">设置</h1>
+      </header>
+      <nav className="preferences-nav" aria-label="设置类别">
+        {sections.map(([key, label, Icon]) => <button type="button" className="button subtle" key={key}
+          aria-current={section === key ? 'page' : undefined} aria-controls={'settings-' + key}
+          onClick={() => setSection(key)}><Icon size={17} />{label}</button>)}
+      </nav>
+      <div id="settings-appearance" className="preferences-pane" hidden={section !== 'appearance'}><ResidentSettings /></div>
+      <div id="settings-home" className="preferences-pane" hidden={section !== 'home'}><HomeSettings /></div>
+      <div id="settings-courses" className="preferences-pane" hidden={section !== 'courses'}><CourseImportSettings /></div>
+      <div id="settings-backups" className="preferences-pane" hidden={section !== 'backups'}><BackupSettings /></div>
+      <div id="settings-intelligence" className="preferences-pane" hidden={section !== 'intelligence'}>
       <h2>智能理解设置</h2>
       {error && <p className="error-text" role="status">{error}</p>}
       {!policy && !error && <p role="status">正在读取设置…</p>}
@@ -124,9 +140,10 @@ export function UnderstandingSettings({ onBack, onChanged }: { onBack: () => voi
           {message && <span role="status">{message}</span>}
         </div>
       </form>}
-      {isTauri() && <div className="settings-actions">
+      </div>
+      {isTauri() && <div className="settings-actions preferences-exit">
         <button type="button" className="button subtle" disabled={busy} onClick={() => {
-          void invoke('request_exit').catch(() => setError('退出失败，请从托盘重试。'));
+          void invoke('request_exit').catch(() => { setSection('intelligence'); setError('退出失败，请从托盘重试。'); });
         }}>彻底退出</button>
       </div>}
     </section>

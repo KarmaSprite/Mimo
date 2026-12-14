@@ -69,6 +69,23 @@ afterEach(async () => {
 });
 
 describe('G07 首次启动与本地偏好', () => {
+  it('切换设置类别保留导入面板，切换本身不提交课表', async () => {
+    await launch();
+    await click('跳过');
+    await click('设置');
+    expect(find<HTMLElement>('#settings-appearance').hidden).toBe(false);
+    await click('导入课表');
+    const pane = find<HTMLElement>('#settings-courses');
+    expect(pane.hidden).toBe(false);
+    const source = find<HTMLDetailsElement>('.course-browser');
+    source.open = true;
+    await click('首页与偏好');
+    expect(pane.hidden).toBe(true);
+    await click('导入课表');
+    expect(find<HTMLDetailsElement>('.course-browser').open).toBe(true);
+    expect(commands('course_confirm')).toHaveLength(0);
+  });
+
   it('设置里的退出和托盘共用保存检查', async () => {
     await launch();
     await click('跳过');

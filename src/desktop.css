@@ -42,9 +42,9 @@
     --rule: rgb(57 93 161 / 16%);
     --blue: #185eee;
     --accent: #1556ce;
-    --rail-bg: linear-gradient(145deg, rgb(200 224 255 / 43%), rgb(172 204 250 / 27%));
-    --frost: radial-gradient(ellipse at 47% 56%, rgb(255 255 255 / 64%), transparent 78%),
-      linear-gradient(160deg, rgb(252 254 255 / 42%), rgb(237 245 255 / 54%));
+    --rail-bg: linear-gradient(155deg, rgb(217 232 255 / 43%), rgb(189 216 255 / 39%));
+    --frost: radial-gradient(ellipse at 35% 32%, rgb(255 255 255 / 61%), transparent 74%),
+      linear-gradient(125deg, rgb(236 244 255 / 40%) 0 16%, rgb(255 255 255 / 71%) 35%, rgb(249 252 255 / 58%) 94%);
   }
   :root[data-theme] .desktop-shell .main-header { background: var(--rail-bg); }
 }
@@ -52,9 +52,9 @@
   :root.acrylic[data-glass=on] .main-window.desktop-shell { background: var(--canvas); }
 }
 .desktop-shell {
-  --rail: clamp(148px, 16.6vw, 246px);
+  --rail: clamp(154px, 16.6vw, 246px);
   --gutter: clamp(16px, 1.85vw, 36px);
-  --headline: clamp(58px, 8.5vh, 86px);
+  --headline: clamp(68px, 10.5vh, 100px);
   display: grid;
   grid-template-columns: var(--rail) minmax(0,1fr);
   grid-template-rows: minmax(0,1fr);
@@ -90,7 +90,20 @@
   border: 0;
   background: transparent;
 }
-.desktop-shell .main-header .workspace-actions { margin-top: auto; }
+.desktop-shell .main-header .workspace-actions { margin-top: auto; position: relative; }
+.desktop-shell .main-header .workspace-actions .tray-button {
+  position: absolute;
+  inset: auto 3px 0 auto;
+  width: 32px;
+  padding: 0;
+  z-index: 1;
+  justify-content: center;
+}
+.desktop-shell .main-header .workspace-actions button[aria-label="设置"] { width: calc(100% - 34px); }
+@media (max-width: 960px) {
+  .desktop-shell .main-header .workspace-actions .tray-button { position: static; width: 100%; }
+  .desktop-shell .main-header .workspace-actions button[aria-label="设置"] { width: 100%; }
+}
 .desktop-shell .main-header :is(.scope-button,.icon-button,.button) {
   display: flex;
   align-items: center;

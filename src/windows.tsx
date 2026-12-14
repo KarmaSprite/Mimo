@@ -1,6 +1,6 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { Archive, ArrowLeft, ArchiveRestore, CalendarDays, FileText, Search, PanelBottomClose, Plus, Settings, SquarePen, Trash2 } from 'lucide-react';
+import { Archive, ArrowLeft, ArchiveRestore, CalendarDays, FileText, Search, PanelsTopLeft, PanelBottomClose, Plus, Settings, SquarePen, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { MainClock } from './ClockControl';
 import { FloatingWindow, useFloatMode } from './FloatingWindow';
@@ -28,6 +28,7 @@ const quickStatus: Record<Capture['kind'], string> = {
 
 const actionFailures = {
   hide_window: '暂时无法收起，请再试一次。',
+  float_mode: '悬浮窗暂时无法展开，请检查是否已暂停。',
   open_quick: '快记暂时无法打开，可从托盘重试。',
   open_main: '主窗口暂时无法打开，可从托盘重试。',
 };
@@ -54,7 +55,9 @@ function useWindowAction() {
     inFlight.current = true;
     setBusy(true);
     setError('');
-    void (memoId ? invoke(command, { memoId }) : invoke(command)).catch(() => setError(actionFailures[command])).finally(() => {
+    const request = command === 'float_mode' ? invoke(command, { mode: 'wide' })
+      : memoId ? invoke(command, { memoId }) : invoke(command);
+    void request.catch(() => setError(actionFailures[command])).finally(() => {
       inFlight.current = false;
       setBusy(false);
     });
@@ -242,12 +245,15 @@ export function MainWindow({ desktop, initialPage }: {
         {desktop && (
           <div className="workspace-actions">
             {!inSchedule && <MainClock stamp={refreshStamp} />}
+            <button type="button" className="button subtle float-launch" disabled={busy || resident.paused}
+              aria-label="悬浮窗" title={resident.paused ? '免打扰期间已暂停悬浮窗' : '展开日程和备忘'}
+              onClick={() => run('float_mode')}><PanelsTopLeft size={18} />悬浮窗</button>
             {resident.paused && <span className="hotkey-warning" role="status">免打扰期间已暂停快记</span>}
             {hotkey === false && resident.shortcut && !resident.paused && <span className="hotkey-warning" role="status">快捷键未启用，可能已被占用。</span>}
             <button type="button" className="button subtle quick-launch" disabled={busy || resident.paused} title={resident.paused ? '免打扰期间已暂停快记' : '打开快记'} onClick={() => run('open_quick')}>
               <SquarePen size={16} />打开快记 {hotkey === true && resident.shortcut && !resident.paused && <kbd>{resident.shortcut.replace(/\s*\+\s*/g, ' + ')}</kbd>}
             </button>
-            <button type="button" className="button subtle tray-button" aria-label="收起到托盘" title="收起到托盘" disabled={busy} onClick={() => run('hide_window')}><PanelBottomClose size={16}/>收起</button>
+            <button type="button" className="button subtle tray-button" aria-label="收起到托盘" title="收起到托盘" disabled={busy} onClick={() => run('hide_window')}><PanelBottomClose size={16}/><span className="sr-only">收起</span></button>
             <button type="button" className="icon-button" aria-label="设置" title="设置" onClick={() => {
               reset();
               if (inSchedule) setPage({ kind: 'schedule' });

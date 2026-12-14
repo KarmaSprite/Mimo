@@ -17,7 +17,7 @@ const events = new Map<string, (payload?: unknown) => void>();
 const now = Date.parse('2026-12-14T13:20:00+08:00');
 const note = {
   id: 'memo:m1', rev: 2, sourceId: 'm1', sourceRev: 2, day: '', title: '交报告', goalDay: null,
-  kind: 'unassigned', bucket: 'action', startMs: null, endMs: null, done: false,
+  kind: 'unassigned', bucket: 'action', startMs: null, endMs: null, done: false, conflictWith: [],
 };
 const event = {
   ...note, id: 'entry:e1', day: '2026-12-14', kind: 'fixed', title: '排练', sourceId: null,
@@ -78,6 +78,13 @@ afterEach(async () => {
 });
 
 describe('G06 悬浮窗', () => {
+  it('主窗一步展开双栏，复用悬浮窗且不触发划词或打开快记', async () => {
+    await act(async () => root.render(<MainWindow desktop initialPage="schedule" />));
+    await click('悬浮窗');
+    expect(invoke).toHaveBeenCalledWith('float_mode', { mode: 'wide' });
+    expect(invoke).not.toHaveBeenCalledWith('open_quick');
+  });
+
   it('胶囊、下一项、双栏、热键共用一个编辑状态，换日与跨窗变更刷新时间轴', async () => {
     await act(async () => root.render(<QuickWindow />));
     await emit('capture', { kind: 'selected', text: '临时选区' });

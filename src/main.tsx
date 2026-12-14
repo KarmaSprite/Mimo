@@ -10,6 +10,7 @@ import './controls.css';
 import './resident.css';
 import { Frame } from './Frame';
 import './desktop.css';
+import './experience.css';
 import { connectResident } from './resident';
 
 const desktop = isTauri();

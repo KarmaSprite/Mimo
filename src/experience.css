@@ -1,0 +1,210 @@
+/* Shared desktop chrome. Keep selectable text in notes and course details. */
+.desktop-shell :is(.main-header,.schedule-header,.day-side-title,.preferences-title,.preferences-nav,.resident-settings label,.sidebar-header),
+.quick-window :is(.float-bar,.float-date,.float-heading,.quick-header), .window-frame { user-select: none; }
+:root.acrylic :is(.desktop-shell,.quick-window) :is(button,summary,label:has(input[type=checkbox])) { cursor: default; }
+@media (forced-colors: none) {
+  :root.acrylic :is(.desktop-shell,.quick-window) :is(button,summary):focus-visible {
+    outline-width: 1.5px;
+    outline-offset: -2px;
+  }
+  :root.acrylic :is(.desktop-shell,.quick-window) :is(button:enabled,summary):active {
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 9%, transparent);
+    background-image: linear-gradient(rgb(60 100 168 / 10%) 0 100%);
+  }
+  :root.acrylic :is(.desktop-shell,.quick-window) :is(.schedule-dialog,.action-menu,.preferences-pane) :is(select,input:not([type=checkbox],[type=radio],[type=file])) {
+    font: inherit;
+    color: var(--ink);
+    border: 1px solid var(--line);
+    border-bottom-color: color-mix(in srgb, var(--ink) 35%, transparent);
+    background-color: var(--field);
+    border-radius: 5px;
+    min-height: 32px;
+    padding-inline: 9px;
+  }
+  :root.acrylic :is(.desktop-shell,.quick-window) :is(.preferences-pane,.schedule-dialog) :is(input:not([type=checkbox],[type=radio],[type=file]),select):focus {
+    background-color: var(--paper);
+    outline: none;
+    box-shadow: inset 0 -2px var(--accent);
+  }
+  .desktop-shell .resident-settings input[type=checkbox] {
+    appearance: none;
+    flex: none;
+    display: flex;
+    align-items: center;
+    width: 40px;
+    height: 21px;
+    padding: 0 3px;
+    border: 1px solid var(--secondary);
+    background: var(--field);
+    border-radius: 12px;
+    color: var(--secondary);
+  }
+  .desktop-shell .resident-settings input[type=checkbox]::before {
+    content: "";
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  .desktop-shell .resident-settings input[type=checkbox]:checked { background: var(--accent); border-color: transparent; color: var(--on-accent); }
+  .desktop-shell .resident-settings input[type=checkbox]:checked::before { transform: translateX(19px); }
+  .desktop-shell .resident-settings input[type=checkbox]:enabled:hover::before { scale: 1.13; }
+  .desktop-shell .day-note:focus-within, .quick-window[data-mode] .composer-surface:focus-within { border-color: var(--line); box-shadow: inset 0 -2px var(--accent); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion=reduced]) :is(.desktop-shell,.quick-window) :is(.icon-button,.button,.scope-button,.memo-row) {
+    transition: background-color 95ms ease-out, border-color 100ms ease-out, opacity 95ms, scale 115ms cubic-bezier(.2,.75,.3,1);
+  }
+  :root:not([data-motion=reduced]) :is(.desktop-shell,.quick-window) :is(.button,.scope-button,.memo-row):enabled:active { scale: .985; transition-duration: 45ms; }
+  :root:not([data-motion=reduced]) :is(.desktop-shell,.quick-window) .icon-button:enabled:active { scale: .93; transition-duration: 45ms; }
+  .resident-settings input[type=checkbox]::before { transition: transform 125ms cubic-bezier(.2,.75,.3,1), scale 100ms ease; }
+}
+.desktop-shell .main-header .float-launch { color: var(--ink); }
+.desktop-shell .main-header .workspace-actions .quick-launch { color: var(--ink); }
+@media (min-width: 961px) {
+  .desktop-shell .main-header .workspace-actions .quick-launch { font-size: clamp(15px,1.55vw,22px); }
+}
+@media (min-width: 1160px) {
+  .desktop-shell .main-header { padding-top: 60px; }
+  .desktop-shell .schedule-view { padding-top: 60px; }
+  .desktop-shell .schedule-section.day-memos { top: 60px; }
+  .desktop-shell .schedule-date-controls { gap: 9px; }
+  .desktop-shell .schedule-date-controls .icon-button { width: 40px; }
+  .desktop-shell .schedule-date-controls .button { padding-inline: 14px; }
+  .desktop-shell .schedule-heading .clock-button { padding-inline: 14px; font-size: 20px; min-height: 40px; }
+  .desktop-shell .schedule-heading .clock-ready { width: 24px; height: 24px; }
+  .desktop-shell .schedule-header-actions button.button { padding: 9px 16px; }
+  .desktop-shell .schedule-heading { column-gap: clamp(6px,.6vw,10px); }
+  .desktop-shell .schedule-header-actions button svg, .desktop-shell .schedule-date-controls svg,
+  .desktop-shell .day-side-title svg { width: 21px; height: 21px; }
+  .desktop-shell .planner-suggestions { padding: 12px 18px; }
+  .desktop-shell .planner-suggestions-heading { gap: 14px; }
+  .desktop-shell .planner-suggestions-heading .button { font-size: 18px; }
+  .desktop-shell .planner-suggestions-heading > svg { width: 26px; height: 26px; }
+  .desktop-shell .day-note { min-height: 58px; }
+  .desktop-shell .day-memos .schedule-memo { padding-block: 16px; }
+}
+.desktop-shell .main-compose .composer-controls { background: transparent; }
+.desktop-shell .composer-controls kbd { border: 0; background: transparent; box-shadow: none; font: inherit; padding: 0; }
+.desktop-shell .composer-controls .button.subtle { border-color: transparent; }
+.desktop-shell .main-compose .composer-controls p { font-size: 12px; }
+.desktop-shell .preferences-pane .resident-settings summary, .desktop-shell .course-import > details summary {
+  color: var(--secondary);
+  list-style: none;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 30px;
+}
+.desktop-shell :is(.resident-settings, .course-import) > details summary::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  transform: rotate(-45deg);
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+}
+.desktop-shell :is(.resident-settings, .course-import) > details[open] summary::before { transform: rotate(45deg); }
+.quick-window[data-mode=wide] .float-heading .clock-button { font-size: 19px; font-weight: 500; }
+@media (hover: hover) and (min-width: 620px) and (forced-colors: none) {
+  .quick-window[data-mode=wide] .float-bar:not(:hover,:focus-within) .workspace-actions > button:not(.close-button,[aria-pressed=true],.float-original:has(span:not(.sr-only))) { opacity: 0; }
+}
+.desktop-shell .schedule-empty {
+  border: none;
+  padding-block: clamp(24px, 9vh, 88px);
+  gap: 14px;
+  font-size: 15px;
+}
+.desktop-shell .schedule-empty > svg { width: 38px; height: 38px; color: var(--blue); stroke-width: 1.35; }
+.desktop-shell .schedule-empty .button { background: transparent; border: 0; color: var(--accent); }
+.desktop-shell .schedule-empty .button:hover { background: var(--hover); }
+.desktop-shell .day-memos .schedule-empty-memos { padding-block: 20px; font-size: 14px; }
+.desktop-shell .main-detail .main-compose {
+  max-width: 800px;
+  padding: 0 clamp(20px,2.7vw,48px) 20px;
+}
+.desktop-shell .main-compose h2 { display: flex; align-items: center; min-height: var(--headline); font-size: clamp(23px,2.2vw,32px); }
+.desktop-shell .main-compose > p { margin: 0 0 18px; }
+.desktop-shell .sidebar-header { gap: 10px; padding-top: 0; }
+.desktop-shell .sidebar-heading { min-height: var(--headline); }
+.desktop-shell .sidebar-heading h1 { font-size: clamp(23px,2.2vw,32px); }
+.desktop-shell .main-compose .composer-surface {
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--rule);
+  box-shadow: none;
+  border-radius: 0;
+}
+.desktop-shell .main-compose .composer-input {
+  min-height: clamp(146px,39vh,480px);
+  max-height: max(240px,49vh);
+  padding: 18px 2px;
+  font-size: 17px;
+  line-height: 1.8;
+}
+.desktop-shell .main-compose .composer-controls { padding-inline: 0; border-top: 1px solid var(--rule); }
+.desktop-shell .sidebar { border-color: var(--rule); background: transparent; }
+.desktop-shell .main-detail { scrollbar-gutter: auto; }
+.desktop-shell .understanding-settings {
+  display: grid;
+  grid-template-columns: minmax(132px,16vw) minmax(0, 1fr);
+  grid-template-rows: var(--headline) minmax(0, 1fr) auto;
+  grid-template-areas: "title pane" "nav pane" "exit pane";
+  gap: 0;
+  padding: 0;
+  justify-items: stretch;
+  align-items: stretch;
+  scrollbar-gutter: auto;
+  overflow: hidden;
+}
+.preferences-title { grid-area: title; display: flex; align-items: center; gap: 8px; padding-inline: 12px; }
+.preferences-nav { grid-area: nav; display: flex; flex-direction: column; padding: 4px 10px; gap: 5px; overflow: auto; }
+.desktop-shell .preferences-nav button {
+  flex: none; justify-content: flex-start; gap: 10px; padding: 9px 10px;
+  border: 0; color: var(--ink); background: transparent; font-size: 14px; font-weight: 500;
+}
+.desktop-shell .preferences-nav button:hover { background: var(--hover); }
+.desktop-shell .preferences-nav [aria-current] { background: var(--selected); color: var(--accent); font-weight: 600; }
+.preferences-exit { grid-area: exit; padding: 15px; }
+.preferences-pane {
+  grid-area: pane;
+  overflow: auto;
+  overscroll-behavior: contain;
+  min-width: 0;
+  padding: 0 max(22px, (100% - 740px) / 2) 36px;
+  border-left: 1px solid var(--rule);
+}
+.preferences-pane[hidden] { display: none; }
+.preferences-pane :is(h2, .resident-settings legend) {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  min-height: var(--headline);
+  font-size: clamp(20px, 1.9vw, 26px);
+  color: var(--ink);
+  line-height: 1.3;
+}
+.preferences-pane .resident-settings, .preferences-pane .course-import { border-bottom: none; gap: 0; }
+.preferences-pane .course-import { gap: 10px; }
+.preferences-pane .resident-settings > label { gap: 12px; min-height: 49px; padding: 8px 2px; border-bottom: 1px solid var(--rule); }
+.preferences-pane .resident-settings > label:first-of-type { padding-top: 0; }
+.preferences-pane .resident-settings :is(details,p) { margin-block: 13px 0; line-height: 1.65; }
+.preferences-pane .resident-settings select { max-width: 100%; }
+@media (max-width: 760px) {
+  .desktop-shell .understanding-settings {
+    grid-template-areas: "title exit" "nav nav" "pane pane";
+    grid-template-columns: 1fr auto;
+    grid-template-rows: 50px auto minmax(0, 1fr);
+  }
+  .preferences-nav { flex-direction: row; flex-wrap: wrap; gap: 2px; padding: 4px 12px; }
+  .desktop-shell .preferences-nav button { padding: 6px 8px; font-size: 13px; }
+  .preferences-nav svg { display: none; }
+  .preferences-exit { padding: 6px 14px; }
+  .preferences-pane { border: none; padding: 0 18px 28px; }
+  .preferences-pane :is(h2,.resident-settings legend) { min-height: 52px; }
+}
+@media (max-height: 550px) {
+  .desktop-shell .main-header .workspace-actions { gap: 1px; }
+  .desktop-shell .main-header .brand { min-height: 36px; }
+}
