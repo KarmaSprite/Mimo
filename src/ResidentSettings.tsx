@@ -22,14 +22,16 @@ function GlassClarity({ value, save }: { value: number; save: (clarity: number) 
     field.addEventListener('change', commit);
     return () => { field.removeEventListener('change', commit); reset(); };
   }, [save]);
+  const current = preview ?? value;
+  const caption = current === 100 ? '直透' : `${current}%`;
   return <label className="glass-clarity">玻璃通透度
     <input type="range" min="0" max="100" step="5" ref={input} aria-label="玻璃通透度"
-      value={preview ?? value} onChange={(event) => {
+      value={current} aria-valuetext={caption} onChange={(event) => {
         const next = event.currentTarget.valueAsNumber;
         event.currentTarget.closest<HTMLElement>('.desktop-shell')?.style.setProperty('--clarity', String(next / 100));
         setPreview(next);
       }} />
-    <span>{preview ?? value}%</span>
+    <span>{caption}</span>
   </label>;
 }
 

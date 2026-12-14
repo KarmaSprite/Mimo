@@ -22,11 +22,9 @@
         "shadow": false,
         "dragDropEnabled": false,
         "transparent": true,
-        "noRedirectionBitmap": true,
         "decorations": false
       },
       { "label": "quick", "create": false, "title": "mimo 快记", "width": 440, "height": 470, "visible": false, "focus": false, "shadow": false, "transparent": true,
-        "noRedirectionBitmap": true,
         "decorations": false, "resizable": false, "alwaysOnTop": true, "skipTaskbar": true, "dragDropEnabled": false }
     ],
     "security": {

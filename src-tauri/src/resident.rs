@@ -1,5 +1,7 @@
 mod game;
 mod geometry;
+#[cfg(windows)]
+mod glass;
 mod keys;
 mod preferences;
 
@@ -198,7 +200,7 @@ fn refresh(app: &AppHandle, previous: Option<View>, retry: bool) -> View {
         }
     }
     #[cfg(windows)]
-    sync_glass(app, current.prefs.glass);
+    glass::sync(app, current.prefs.glass && current.prefs.clarity < 100);
     match current.overlay(old) {
         Overlay::Hide => {
             let _ = crate::dismiss(app);
@@ -213,61 +215,6 @@ fn refresh(app: &AppHandle, previous: Option<View>, retry: bool) -> View {
         let _ = app.emit("resident-changed", &result);
     }
     result
-}
-
-#[cfg(windows)]
-fn sync_glass(app: &AppHandle, enabled: bool) {
-    use tauri::window::{Color, Effect, EffectsBuilder};
-    use windows::Win32::Graphics::Dwm::{
-        DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE,
-        DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND, DWMWCP_ROUND,
-    };
-    if with(app, |s| s.blur == Some(enabled)) {
-        return;
-    }
-    for label in ["main", "quick"] {
-        let Some(window) = app.get_webview_window(label) else {
-            return;
-        };
-        // Desktop Acrylic can turn solid on deactivation. Blur lets the WebView
-        // supply the only tint and keeps its opacity adjustable without resetting the native effect.
-        let effects = enabled.then(|| {
-            EffectsBuilder::new()
-                .effect(Effect::Blur)
-                .color(Color(0, 0, 0, 0))
-                .build()
-        });
-        if window.set_effects(effects).is_err() {
-            return;
-        }
-        if let Ok(handle) = window.hwnd() {
-            // The floating window already has its own DPI-aware region.
-            // Older DWM versions simply ignore these Windows 11 attributes.
-            let corners = if label == "main" {
-                DWMWCP_ROUND
-            } else {
-                DWMWCP_DONOTROUND
-            };
-            let handle = windows::Win32::Foundation::HWND(handle.0);
-            let border = DWMWA_COLOR_NONE;
-            // SAFETY: both attributes take a single DWORD, copied synchronously.
-            unsafe {
-                let _ = DwmSetWindowAttribute(
-                    handle,
-                    DWMWA_BORDER_COLOR,
-                    std::ptr::from_ref(&border).cast(),
-                    std::mem::size_of_val(&border) as u32,
-                );
-                let _ = DwmSetWindowAttribute(
-                    handle,
-                    DWMWA_WINDOW_CORNER_PREFERENCE,
-                    std::ptr::from_ref(&corners).cast(),
-                    std::mem::size_of_val(&corners) as u32,
-                );
-            }
-        }
-    }
-    with(app, |s| s.blur = Some(enabled));
 }
 
 pub(crate) fn tick(app: &AppHandle) {
