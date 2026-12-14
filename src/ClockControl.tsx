@@ -5,12 +5,17 @@ import { localDay, localTime, ScheduleDialog } from './ScheduleEditor';
 
 type Clock = ReturnType<typeof useClock>;
 
-export function ClockButton({ clock, onOpen }: { clock: Clock; onOpen: () => void }) {
+export function ClockButton({ clock, onOpen, icon = 'timer' }: { clock: Clock; onOpen: () => void; icon?: 'timer' | 'tomato' | 'play' }) {
   const count = clock.state?.reminders.length ?? 0;
   const focus = clock.state?.focus;
   const label = '番茄钟和提醒' + (count ? '，' + count + ' 条待处理' : '');
   return <button type="button" className="button subtle clock-button" aria-label={label} title={label} onClick={onOpen}>
-    {focus && !focus.running && !focus.finished ? <Pause size={18} /> : <Timer size={19} />}
+    {focus && !focus.running && !focus.finished ? <Pause size={18} />
+      : icon === 'tomato' ? <svg aria-hidden="true" viewBox="0 0 26 26" width="21" height="21" fill="none"
+        stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M9.2 6.6C4.8 6.9 2 10 2 14.5 2 20.4 7 24 13 24s11-3.6 11-9.5c0-4.5-3-7.6-7.1-7.9" />
+        <path d="M12.8 6C12.6 4 12 2.6 10.6 1.8m2.2 4.3c1.5-2.3 3.5-2.9 6-2.5L16 7.1l2.7 1.6-4.3-.1L13 11l-1.3-2.8-4.3.4 2.1-2.3-2.1-2.5c2.6.1 4 1 5.4 2.3Z" />
+      </svg> : focus || icon === 'timer' ? <Timer size={19} /> : <Play className="clock-ready" size={18} />}
     <span>{focus?.finished ? '已到时' : clock.countdown}</span>
     {count > 0 && <b>{count}</b>}
   </button>;
@@ -79,7 +84,7 @@ export function MainClock({ stamp }: { stamp: number }) {
   const clock = useClock(stamp);
   const [open, setOpen] = useState(false);
   return <>
-    <ClockButton clock={clock} onOpen={() => setOpen(true)} />
+    <ClockButton icon="play" clock={clock} onOpen={() => setOpen(true)} />
     {open && <ClockPanel clock={clock} stamp={stamp} onClose={() => setOpen(false)} />}
   </>;
 }

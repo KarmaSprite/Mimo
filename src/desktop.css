@@ -33,7 +33,8 @@
     --rail-bg: rgb(28 46 85 / 34%);
     --rule: rgb(213 229 255 / 16%);
     --blue: #98bfff;
-    --frost: linear-gradient(140deg, rgb(28 43 71 / 64%), rgb(23 29 49 / 72%));
+    --frost: radial-gradient(ellipse at 8% 0%, rgb(68 110 184 / 18%), transparent 62%),
+      linear-gradient(155deg, rgb(16 31 58 / 54%), rgb(15 24 46 / 68%));
   }
   :root[data-theme=light] .desktop-shell {
     --ink: #101b34;
@@ -42,10 +43,9 @@
     --blue: #185eee;
     --accent: #1556ce;
     --rail-bg: linear-gradient(145deg, rgb(200 224 255 / 43%), rgb(172 204 250 / 27%));
-    --frost: radial-gradient(ellipse at 28% 42%, rgb(255 255 255 / 54%), transparent 76%),
-      linear-gradient(130deg, rgb(251 253 255 / 65%), rgb(241 247 255 / 73%));
+    --frost: radial-gradient(ellipse at 47% 56%, rgb(255 255 255 / 64%), transparent 78%),
+      linear-gradient(160deg, rgb(252 254 255 / 42%), rgb(237 245 255 / 54%));
   }
-  :root.acrylic[data-glass=on] .main-window.desktop-shell { background: var(--frost); }
   :root[data-theme] .desktop-shell .main-header { background: var(--rail-bg); }
 }
 @media (prefers-reduced-transparency: reduce) {
@@ -173,6 +173,14 @@
 .desktop-shell .schedule-date-controls button { min-height: clamp(30px, 4.4vh, 43px); }
 .desktop-shell .schedule-heading .clock-button { padding: 4px 10px; min-height: 32px; }
 .desktop-shell .schedule-heading .clock-button svg { color: var(--blue); }
+.desktop-shell .schedule-heading .clock-button .clock-ready {
+  width: 20px;
+  height: 20px;
+  padding: 4px 3px 4px 5px;
+  border: 1.5px solid;
+  border-radius: 50%;
+  fill: currentColor;
+}
 .desktop-shell .schedule-heading button:enabled:hover,
 .desktop-shell .schedule-header-actions button.button:enabled:hover { background: var(--hover); }
 .day-picker { position: relative; display: grid; place-items: center; width: 26px; height: 30px; color: var(--secondary); }
@@ -379,8 +387,13 @@
   .desktop-shell .main-header :is(.button,.icon-button,.scope-button) { min-height: 32px; }
 }
 
-/* A low-opacity grain breaks up flat gradients on the desktop backdrop. */
+/* Let the desktop backdrop supply its own texture. Keep the highlights off the content. */
 @media (forced-colors: none) and (prefers-reduced-transparency: no-preference) {
-  :root.acrylic[data-glass=on] .main-window.desktop-shell { background: url('./assets/grain.png'), var(--frost); }
-  :root.acrylic[data-glass=on] .quick-window[data-mode] { background: url('./assets/grain.png'), var(--float-tint); }
+  :root.acrylic[data-glass=on] .main-window.desktop-shell {
+    background: var(--frost);
+    box-shadow: inset 0 1px rgb(255 255 255 / 36%), inset 0 0 0 1px var(--rule);
+  }
+  :root.acrylic[data-glass=on] .desktop-shell .day-memos {
+    background: linear-gradient(155deg, rgb(178 204 255 / 4%), transparent 72%);
+  }
 }

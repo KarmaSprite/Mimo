@@ -227,7 +227,7 @@ export function FloatingWindow({ view, stamp, busy, error, selectedId, memos, on
     return () => window.removeEventListener('blur', close);
   }, [wide]);
 
-  const clockButton = <ClockButton clock={clock} onOpen={() => {
+  const clockButton = <ClockButton icon={mode === 'wide' ? 'tomato' : 'timer'} clock={clock} onOpen={() => {
     setClockOpen(true);
     if (compact) resize('wide');
   }} />;
