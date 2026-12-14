@@ -1,5 +1,6 @@
-import { useState, type ChangeEvent } from 'react';
-import { confirmCourseImport, parseCourseFile, previewCourseImport, type CourseDraft, type CoursePreview, type CourseRow, type CourseTime } from './courseImport';
+import { useState, type ChangeEvent, type ClipboardEvent } from 'react';
+import { confirmCourseImport, parseBrowserTable, parseCourseFile, previewCourseImport, type CourseDraft, type CoursePreview, type CourseRow, type CourseTime } from './courseImport';
+import { ClipboardPaste, FileUp } from 'lucide-react';
 import './course-import.css';
 
 const pageSize = 5;
@@ -50,6 +51,18 @@ export function CourseImportSettings() {
     } finally { setBusy(false); }
   }
 
+  function paste(event: ClipboardEvent<HTMLTextAreaElement>) {
+    event.preventDefault();
+    if (busy || draft) return;
+    setPage(0);
+    try {
+      const html = event.clipboardData.getData('text/html');
+      edit(parseBrowserTable(html, html ? '' : event.clipboardData.getData('text/plain')));
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : '请复制完整的学期课表。');
+    }
+  }
+
   function changeRow(index: number, patch: Partial<CourseRow>) {
     if (!draft) return;
     const rows = draft.rows.map((r, i) => i === index ? { ...r, ...patch } : r);
@@ -82,14 +95,27 @@ export function CourseImportSettings() {
   const start = page * pageSize;
   return <section className="course-import" aria-labelledby="course-import-title">
     <h2 id="course-import-title">导入课表</h2>
-    <p>在本机读取 UTF-8 CSV、静态 HTML 或 WakeUp 五行备份。导入前建议先备份。</p>
+    <p>从浏览器粘贴正方课表，或选择 CSV、静态 HTML、WakeUp 备份。导入前建议先备份。</p>
     <details><summary>查看文件格式</summary>
       <p>CSV 首行按顺序填写「课程名称,星期,开始节数,结束节数,老师,地点,周数」。星期用 1 至 7 表示。周数可填 1-5、7-11单、12-16双。</p>
       <p>HTML 需要星期表头和节次行。WakeUp 文件扩展名为 .wakeup_schedule，第一周从文件所给日期所在周的周一算起。</p>
     </details>
     <fieldset disabled={busy}>
-      <label>选择课表文件<input type="file" accept=".csv,.html,.htm,.wakeup_schedule" onChange={(event) => void read(event)} /></label>
+      {!draft && <div className="course-sources">
+        <label className="course-file button subtle">
+          <FileUp size={17} aria-hidden="true" />选择课表文件
+          <input type="file" accept=".csv,.html,.htm,.wakeup_schedule" onChange={(event) => void read(event)} />
+        </label>
+        <details className="course-browser">
+          <summary><ClipboardPaste size={17} aria-hidden="true" />从正方教务导入</summary>
+          <p>在常用浏览器登录教务系统，打开整学期课表。选中包括星期和节次的整张表，按 Ctrl + C，再点下方粘贴。</p>
+          <textarea aria-label="粘贴正方课表" placeholder="点这里，按 Ctrl + V" rows={1}
+            autoComplete="off" spellCheck={false} value="" onChange={(event) => { event.currentTarget.value = ''; }} onPaste={paste} />
+          <p>仅在本机解析本次粘贴的表格。无需提供账号、密码或口令。</p>
+        </details>
+      </div>}
       {draft && <>
+        <p>请核对课程是否齐全。确认后会同步整个学期，旧课表中未包含的时段可能被移除。</p>
         <div className="term-fields">
           <label>第一周周一<input type="date" value={draft.startDate} onChange={(e) => edit({ ...draft, startDate: e.target.value })} /></label>
           <label>学期周数<input type="number" min={1} max={53} value={draft.maxWeek || ''} onChange={(e) => edit({ ...draft, maxWeek: Number(e.target.value) })} /></label>

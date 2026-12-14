@@ -23,5 +23,33 @@
 .course-import .period-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 13px; }
 .course-import .period-row span { min-width: 56px; }
 .course-import .period-row input { flex: 1 0 110px; }
+.course-sources { display: flex; flex-wrap: wrap; align-items: start; gap: 8px; }
+.course-sources .course-file, .course-browser summary {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: auto;
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  background: var(--field);
+  color: var(--ink);
+  border-radius: 8px;
+  list-style: none;
+}
+.course-sources .course-file:hover, .course-browser summary:hover { background: var(--hover); }
+.course-file input { position: absolute; inset: 0; height: 100%; opacity: 0; cursor: default; }
+.course-file:focus-within { outline: 2px solid var(--accent); }
+.course-browser[open] { flex: 1 0 100%; }
+.course-browser[open] summary { color: var(--accent); background: var(--selected); }
+.course-browser p { margin-block: 10px; }
+.course-browser textarea {
+  width: 100%; resize: none; display: block; padding: 14px;
+  background: var(--field); color: var(--ink); border: 1px solid var(--line);
+  border-radius: 8px; font: inherit; text-align: center;
+}
+.course-browser textarea:focus { outline: none; box-shadow: inset 0 -2px var(--accent); }
 .course-import-preview { background: var(--selected); padding: 12px; border-radius: 8px; }
 .course-import-preview strong, .course-import .error-text { color: var(--danger); }

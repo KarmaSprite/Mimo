@@ -4,7 +4,7 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['dist/**', 'src-tauri/**', '**/target/**', 'coverage/**'] },
+  { ignores: ['dist/**', 'release/**', 'src-tauri/**', '**/target/**', 'coverage/**'] },
   eslint.configs.recommended,
   ...tseslint.configs.recommended,
   {

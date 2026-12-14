@@ -278,11 +278,127 @@ function tables(html: string) {
 }
 
 function weekday(text: string) {
-  const match = /^(?:星期|周)([一二三四五六日天])$/.exec(text.trim());
+  const match = /^(?:星期|周)([一二三四五六日天])$/.exec(text.replace(/\s+/g, ''));
   return match ? Math.min(7, '一二三四五六日天'.indexOf(match[1]) + 1) : 0;
 }
 
-function parseHtml(text: string) {
+const incompleteGrid = '请在正方的学期课表中从左上角复制整张表，包含星期、节次和周数。请勿复制登录页或单周课表。';
+const unsupportedCell = '课程格式无法完整识别，请检查节次和周数，或使用 CSV 导入。';
+
+function zhengfangCell(text: string, day: number, start: number, end: number): CourseRow[] {
+  const lines = text.normalize('NFKC').replace(/(课程名:|节\/周:|教师:|地点:|教室:|老师:)\s*\n\s*/g, '$1').split('\n').map((v) => v.trim())
+    .filter((v) => v && !/^[-—_]{3,}$/.test(v));
+  check(lines.length >= 2 && lines.length <= 120, unsupportedCell);
+  const groups: string[][] = [];
+  for (const line of lines) {
+    if (!groups.length || line.startsWith('课程名:')) groups.push([]);
+    groups.at(-1)!.push(line.replace(/^课程名:/, '').trim());
+  }
+  return groups.map(([title, ...parts]) => {
+    check(title && parts.length, unsupportedCell);
+    const slot = /^(?:周|星期)([一二三四五六日天])\s*第([\d,、~-]+)节\s*[{【(]第?(.+?)[}】)]$/;
+    const old = slot.exec(parts[0].replace(/\s+/g, ''));
+    const order = old?.[2].replace(/[、~]/g, ',').split(',');
+    const modern = /^(?:(?:节\/周|时间|上课时间)\s*:\s*)?[(]?第?(\d{1,2})(?:[-~—](\d{1,2}))?节[)]?(.+)$/
+      .exec(parts[0].replace(/\s+/g, ''));
+    let weeks: string;
+    let teacher = '';
+    let room = '';
+    let last = end;
+    if (old && order) {
+      check(weekday('周' + old[1]) === day && parts.length <= 3, unsupportedCell);
+      const nodes = order.length === 1 ? order[0].split('-') : order;
+      check(order.length !== 1 || nodes.length <= 2, unsupportedCell);
+      check(nodes.length <= 32 && +nodes[0] === start && nodes.every((n, i) => /^\d{1,2}$/.test(n)
+        && (order.length === 1 || +n === start + i)), unsupportedCell);
+      last = numeric(nodes.at(-1)!, 32);
+      weeks = old[3].replace(/\|/g, '').replace(/第/g, '');
+      teacher = parts[1] ?? '';
+      room = parts[2] ?? '';
+    } else if (modern) {
+      check(+modern[1] === start, unsupportedCell);
+      last = numeric(modern[2] || modern[1], 32);
+      weeks = modern[3].replace(/^第/, '');
+      for (const line of parts.slice(1)) {
+        const field = /^([^:]{1,12}):\s*(.*)$/.exec(line);
+        check(field, unsupportedCell);
+        const [, key, value] = field;
+        if (/^(?:地点|教室|上课地点)$/.test(key) && !room) room = value;
+        else if (/^(?:老师|教师|任课教师|上课教师)$/.test(key) && !teacher) teacher = value;
+        else check(/^(?:教学班|教学班名称|教学班组成|课程性质|考核方式|选课备注|学分|学时|校区|授课方式|课程代码|课程归属|课程类别|课程标记|备注)$/.test(key), unsupportedCell);
+      }
+    } else {
+      check(parts.length <= 3 && !parts.slice(0, -1).some((v) => /第?\d+(?:-\d+)?周/.test(v)), unsupportedCell);
+      weeks = parts.at(-1)!.replace(/^(?:周次:)?第?/, '');
+      teacher = parts.length === 3 ? parts[0] : '';
+      room = parts.length >= 2 ? parts.at(-2)! : '';
+    }
+    check(last >= start && (end === start || last === end), unsupportedCell);
+    parseWeeks(weeks);
+    return row(title, day, start, last, teacher, room, weeks);
+  });
+}
+
+// Scan only the copied table. Retain spans and fixed field names, never live DOM or URLs.
+function clipboardTable(html: string) {
+  const match = /<table\b/i.exec(html);
+  check(match, incompleteGrid);
+  const closing = /<\/table\s*>/ig;
+  closing.lastIndex = match.index;
+  const stop = closing.exec(html);
+  check(stop, incompleteGrid);
+  check(!/<table\b/i.test(html.slice(closing.lastIndex)), incompleteGrid);
+  const fragment = html.slice(match.index, closing.lastIndex);
+  const inertTags = /^(?:table|thead|tbody|tfoot|tr|td|th|br|div|p|span|font|b|em|strong|i|small|center|section|colgroup|col|caption|label|a|abbr|u|sup|sub|h[1-6])$/;
+  const attr = /\s+([a-zA-Z][\w:-]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>]+)))?/gy;
+  return fragment.replace(/<!--[\s\S]*?-->|<[^<>]*>/g, (raw) => {
+    if (raw.startsWith('<!--')) return '';
+    const tag = /^<(\/?)([a-zA-Z0-9]+)([^<>]*?)\/?>$/.exec(raw);
+    check(tag && raw.length <= 16384, incompleteGrid);
+    const [, close, name, values] = tag;
+    const type = name.toLowerCase();
+    check(inertTags.test(type), unsafeHtml);
+    if (close) return /^(?:label|a|abbr|sup|sub|u)$/.test(type) ? '' : '</' + type + '>';
+    let spans = '';
+    let prefix = '';
+    attr.lastIndex = 0;
+    const limit = values.trimEnd().length;
+    while (attr.lastIndex < limit) {
+      const m = attr.exec(values);
+      check(m, incompleteGrid);
+      const key = m[1].toLowerCase();
+      const value = m[2] ?? m[3] ?? m[4] ?? '';
+      if (key === 'rowspan' || key === 'colspan') {
+        check(/^[1-9]\d?$/.test(value), incompleteGrid);
+        spans += ' ' + key + '="' + value + '"';
+      } else if (key === 'class' && /(?:^|\s)kcmc(?:\s|$)/i.test(value)) prefix = '<br>课程名:';
+      else if (key === 'title' && /^(?:节\/周|教室|地点|上课地点|教师|老师|任课教师|上课教师|上课时间|教学班|教学班名称|教学班组成|课程性质|考核方式|选课备注|学分|学时|校区|授课方式|课程代码|课程归属|课程类别|课程标记|备注)$/.test(value)) prefix = '<br>' + value + ':';
+    }
+    return prefix + (/^(?:label|a|abbr|sup|sub|u)$/.test(type) ? '' : '<' + type + spans + '>');
+  });
+}
+
+export function parseBrowserTable(html: string, plain: string): CourseDraft {
+  const data = html || plain;
+  check(data.length <= 2 * 1024 * 1024 && new TextEncoder().encode(data).length <= 2 * 1024 * 1024, '复制的课表不能超过 2 MiB。');
+  check(!/[\0\ufffd]/.test(data), incompleteGrid);
+  let table: string;
+  if (html) table = clipboardTable(html);
+  else {
+    // A few browsers offer only tab-separated rows for a copied table.
+    const lines = plain.replace(/\r\n?/g, '\n').replace(/\n+$/, '').split('\n');
+    check(lines.length <= 256 && lines.every((s) => s.includes('\t')), incompleteGrid);
+    table = '<table>' + lines.map((line) => {
+      const cells = line.split('\t');
+      check(cells.length <= 64, incompleteGrid);
+      return '<tr>' + cells.map((s) => '<td>' + s.replace(/&/g, '&amp;').replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;').replace(/\s*[|｜]\s*/g, '<br>') + '</td>').join('') + '</tr>';
+    }).join('') + '</table>';
+  }
+  return completeDraft({ startDate: '', maxWeek: 0, times: [], rows: parseHtml(table, true) });
+}
+
+function parseHtml(text: string, browser = false) {
   const rows: CourseRow[] = [];
   let found = false;
   for (const grid of tables(text)) {
@@ -294,8 +410,15 @@ function parseHtml(text: string) {
     const first = days.findIndex(Boolean);
     const headings = days.filter(Boolean);
     check(first > 0 && headings.length === new Set(headings).size, badHtml);
+    if (browser) {
+      check(headings.length >= 5 && headings.every((day, i) => day === i + 1 && days[first + i] === day), incompleteGrid);
+    }
     for (let y = h + 1; y < grid.length; y++) {
       const cells = grid[y];
+      if (browser) {
+        check(headings.every((_, i) => !!cells[first + i]), incompleteGrid);
+        check(cells.slice(0, first).some((c) => /^第?\s*\d{1,2}(?:\s*[-~－]\s*\d{1,2})?\s*节?$/.test(c.text.trim())), incompleteGrid);
+      }
       for (let x = first; x < cells.length; x++) {
         const cell = cells[x];
         if (!cell || cell.origin !== y || !cell.text.trim()) continue;
@@ -306,6 +429,11 @@ function parseHtml(text: string) {
         const start = numeric(label[1], 32);
         const end = integer(Math.max(+(label[2] || label[1]), start + cell.height - 1), 32);
         check(!label[2] || +label[2] >= start, badHtml);
+        if (browser) {
+          rows.push(...zhengfangCell(cell.text, days[x], start, end));
+          check(rows.length <= 500, badHtml);
+          continue;
+        }
         const lines = cell.text.trim().split('\n').map((s) => s.trim());
         check(lines.length >= 2 && lines.length <= 4, badHtml);
         const room = lines.length >= 3 ? lines.at(-2) : '';
@@ -330,6 +458,10 @@ export function parseCourseFile(filename: string, text: string): CourseDraft {
     const rows = suffix.endsWith('.csv') ? parseCsv(source) : parseHtml(source);
     draft = { startDate: '', maxWeek: 0, rows, times: [] };
   }
+  return completeDraft(draft);
+}
+
+function completeDraft(draft: CourseDraft): CourseDraft {
   check(draft.rows.length, '没有可导入的课程，请检查源文件。');
   const known = new Set(draft.times.map((t) => t.node));
   for (const item of draft.rows) {
