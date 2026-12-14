@@ -100,7 +100,7 @@
   justify-content: center;
 }
 .desktop-shell .main-header .workspace-actions button[aria-label="设置"] { width: calc(100% - 34px); }
-@media (max-width: 960px) {
+@media (max-width: 759px) {
   .desktop-shell .main-header .workspace-actions .tray-button { position: static; width: 100%; }
   .desktop-shell .main-header .workspace-actions button[aria-label="设置"] { width: 100%; }
 }
@@ -359,7 +359,7 @@
     height: 1px; width: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%);
   }
 }
-@media (max-width: 960px) {
+@media (max-width: 759px) {
   .desktop-shell { --rail: 66px; }
   .desktop-shell .main-header .brand, .desktop-shell .main-header :is(.button,.icon-button,.scope-button) {
     justify-content: center;
@@ -373,10 +373,12 @@
   .desktop-shell .workspace-actions .clock-button span { font-size: 11px; }
   .desktop-shell .workspace-actions .clock-button { flex-direction: column; }
 }
-@media (max-width: 820px) {
+@media (max-width: 759px) {
   .desktop-shell .schedule-view { --right: 0px; }
   .desktop-shell .schedule-section.day-memos { position: relative; inset: auto; width: 100%; padding: 0; border: none; overflow: visible; }
   .desktop-shell .schedule-header { padding-block: 6px; }
+}
+@media (max-width: 820px) {
   .desktop-shell .main-workspace { grid-template-columns: minmax(0,1fr); }
   .desktop-shell .main-compose .mobile-back { display: inline-flex; }
   .desktop-shell .main-workspace[data-panel-open=true] .sidebar,

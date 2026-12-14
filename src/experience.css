@@ -208,3 +208,26 @@
   .desktop-shell .main-header .workspace-actions { gap: 1px; }
   .desktop-shell .main-header .brand { min-height: 36px; }
 }
+@media (min-width: 760px) and (max-width: 960px) {
+  .desktop-shell { --rail: clamp(116px,15.8vw,144px); --gutter: 12px; }
+  .desktop-shell .main-header .brand { font-size: 17px; padding-inline: 4px; gap: 7px; }
+  .desktop-shell .main-header :is(.scope-button,.icon-button,.button) {
+    font-size: 14px;
+    gap: 8px;
+    padding-inline: 9px;
+    min-height: 34px;
+  }
+  .desktop-shell .main-header .workspace-actions button[aria-label="设置"] { padding-inline: 6px; }
+  .desktop-shell .schedule-view { --right: 30vw; --timeline-gap: 10px; --timeline-time: 52px; }
+  .desktop-shell .schedule-heading h1 { font-size: 22px; }
+  .desktop-shell .schedule-heading { gap: 5px; }
+  .desktop-shell .schedule-date-controls { gap: 3px; }
+  .desktop-shell .schedule-heading .clock-button { padding-inline: 6px; }
+}
+@media (max-width: 759px) {
+  .desktop-shell .main-header .workspace-actions .float-launch {
+    flex-direction: column;
+    gap: 3px;
+    font-size: 11px;
+  }
+}
