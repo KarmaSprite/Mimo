@@ -19,6 +19,7 @@
         "minWidth": 480,
         "minHeight": 420,
         "center": true,
+        "shadow": false,
         "dragDropEnabled": false,
         "transparent": true,
         "noRedirectionBitmap": true,

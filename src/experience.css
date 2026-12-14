@@ -8,7 +8,7 @@
     outline-offset: -2px;
   }
   :root.acrylic :is(.desktop-shell,.quick-window) :is(button:enabled,summary):active {
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 9%, transparent);
+    box-shadow: none;
     background-image: linear-gradient(rgb(60 100 168 / 10%) 0 100%);
   }
   :root.acrylic :is(.desktop-shell,.quick-window) :is(.schedule-dialog,.action-menu,.preferences-pane) :is(select,input:not([type=checkbox],[type=radio],[type=file],[type=range])) {
@@ -49,7 +49,12 @@
   .desktop-shell .resident-settings input[type=checkbox]:checked { background: var(--accent); border-color: transparent; color: var(--on-accent); }
   .desktop-shell .resident-settings input[type=checkbox]:checked::before { transform: translateX(19px); }
   .desktop-shell .resident-settings input[type=checkbox]:enabled:hover::before { scale: 1.13; }
-  .desktop-shell .day-note:focus-within, .quick-window[data-mode] .composer-surface:focus-within { border-color: var(--line); box-shadow: inset 0 -2px var(--accent); }
+  .desktop-shell .day-note input:focus-visible { outline: none; }
+  .desktop-shell .day-note input::placeholder { color: var(--secondary); }
+  .desktop-shell .day-note:focus-within, .quick-window[data-mode] .quick-home .composer-surface:focus-within {
+    border-color: color-mix(in srgb, var(--accent) 52%, transparent);
+    box-shadow: none;
+  }
 }
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-motion=reduced]) :is(.desktop-shell,.quick-window) :is(.icon-button,.button,.scope-button,.memo-row) {
@@ -60,9 +65,36 @@
   .resident-settings input[type=checkbox]::before { transition: transform 125ms cubic-bezier(.2,.75,.3,1), scale 100ms ease; }
 }
 .desktop-shell .main-header .float-launch { color: var(--ink); }
-.desktop-shell .main-header .workspace-actions .quick-launch { color: var(--ink); }
-@media (min-width: 961px) {
-  .desktop-shell .main-header .workspace-actions .quick-launch { font-size: clamp(15px,1.55vw,22px); }
+.window-options > summary { list-style: none; color: var(--secondary); cursor: default; }
+.window-options[open] > summary { background: var(--selected); color: var(--ink); }
+.window-options > div {
+  position: absolute;
+  z-index: 15;
+  min-width: 158px;
+  padding: 5px;
+  background: var(--paper);
+  border-radius: 10px;
+  box-shadow: var(--menu-shadow);
+}
+.rail-utilities .window-options > div { position: fixed; left: 10px; bottom: 68px; }
+.quick-window .window-options > div { right: 10px; top: 38px; }
+.quick-window[data-mode=quick] .window-options > div { top: 48px; }
+:is(.desktop-shell .main-header, .quick-window) .window-options > div .button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 34px;
+  border: 0;
+  padding: 6px 11px;
+  gap: 10px;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 500;
+}
+.desktop-shell .main-header .window-options > summary { width: 32px; min-height: 32px; padding: 0; justify-content: center; }
+@media (max-width: 759px) {
+  .rail-utilities .window-options > div { bottom: 48px; }
 }
 @media (min-width: 1160px) {
   .desktop-shell .main-header { padding-top: 60px; }
@@ -72,7 +104,6 @@
   .desktop-shell .schedule-date-controls .icon-button { width: 40px; }
   .desktop-shell .schedule-date-controls .button { padding-inline: 14px; }
   .desktop-shell .schedule-heading .clock-button { padding-inline: 14px; font-size: 20px; min-height: 40px; }
-  .desktop-shell .schedule-heading .clock-ready { width: 24px; height: 24px; }
   .desktop-shell .schedule-header-actions button.button { padding: 9px 16px; }
   .desktop-shell .schedule-heading { column-gap: clamp(6px,.6vw,10px); }
   .desktop-shell .schedule-header-actions button svg, .desktop-shell .schedule-date-controls svg,
@@ -106,9 +137,6 @@
 }
 .desktop-shell :is(.resident-settings, .course-import) > details[open] summary::before { transform: rotate(45deg); }
 .quick-window[data-mode=wide] .float-heading .clock-button { font-size: 16px; font-weight: 500; }
-@media (hover: hover) and (min-width: 520px) and (forced-colors: none) {
-  .quick-window[data-mode=wide] .float-bar:not(:hover,:focus-within) .workspace-actions > button:not(.close-button,.float-fold,[aria-pressed=true],.float-original:has(span:not(.sr-only))) { opacity: 0; }
-}
 .desktop-shell .schedule-empty {
   border: none;
   padding-block: clamp(24px, 9vh, 88px);
@@ -123,11 +151,11 @@
   max-width: 800px;
   padding: 0 clamp(20px,2.7vw,48px) 20px;
 }
-.desktop-shell .main-compose h2 { display: flex; align-items: center; min-height: var(--headline); font-size: clamp(23px,2.2vw,32px); }
+.desktop-shell .main-compose h2 { display: flex; align-items: center; min-height: var(--headline); font-size: 24px; }
 .desktop-shell .main-compose > p { margin: 0 0 18px; }
 .desktop-shell .sidebar-header { gap: 10px; padding-top: 0; }
 .desktop-shell .sidebar-heading { min-height: var(--headline); }
-.desktop-shell .sidebar-heading h1 { font-size: clamp(23px,2.2vw,32px); }
+.desktop-shell .sidebar-heading h1 { font-size: 24px; }
 .desktop-shell .main-compose .composer-surface {
   background: transparent;
   border: 0;
@@ -181,7 +209,7 @@
   margin: 0;
   padding: 0;
   min-height: var(--headline);
-  font-size: clamp(20px, 1.9vw, 26px);
+  font-size: 22px;
   color: var(--ink);
   line-height: 1.3;
 }
@@ -219,7 +247,7 @@
     padding-inline: 9px;
     min-height: 34px;
   }
-  .desktop-shell .main-header .workspace-actions button[aria-label="设置"] { padding-inline: 6px; }
+  .desktop-shell .main-header .workspace-actions button[aria-label="设置"] { padding-inline: 6px; gap: 5px; }
   .desktop-shell .schedule-view { --right: 30vw; --timeline-gap: 10px; --timeline-time: 52px; }
   .desktop-shell .schedule-heading h1 { font-size: 22px; }
   .desktop-shell .schedule-heading { gap: 5px; }

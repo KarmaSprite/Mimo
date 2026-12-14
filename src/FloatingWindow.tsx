@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { useClock, useDayItems } from './clock';
+import { WindowOptions } from './WindowOptions';
 import { ClockButton, ClockPanel } from './ClockControl';
 import { SearchField } from './MemoList';
 import { memoTitle } from './memoUi';
@@ -51,7 +52,7 @@ export function useFloatMode(onChange: () => void) {
   }
 
   function drag(event: PointerEvent<HTMLElement>) {
-    if (event.button !== 0 || (event.target as Element).closest('button, input, select')) return;
+    if (event.button !== 0 || (event.target as Element).closest('button, input, select, details')) return;
     void invoke('float_drag').catch(() => setError('暂时无法移动窗口。'));
   }
 
@@ -286,17 +287,19 @@ export function FloatingWindow({ view, stamp, busy, error, selectedId, memos, on
       </nav>}
       <div className="workspace-actions">
         {!wide && clockButton}
-        <button type="button" className="icon-button" aria-label={wide ? '打开快记' : '展开日程和备忘'} title={wide ? '打开快记' : '展开日程和备忘'}
-          onClick={() => resize(wide ? 'quick' : 'wide')}>{wide ? <NotebookPen size={17} /> : <Maximize2 size={16} />}</button>
-        <button type="button" className="icon-button" title={pinned ? '取消固定' : '固定悬浮窗'} aria-label={pinned ? '取消固定' : '固定悬浮窗'}
-          aria-pressed={pinned} onClick={() => {
+        {!wide && <button type="button" className="icon-button" aria-label="展开日程和备忘" title="展开日程和备忘"
+          onClick={() => resize('wide')}><Maximize2 size={16} /></button>}
+        {selectedId && <button type="button" className="button subtle float-original" disabled={busy} onClick={onMain}
+          title="打开原文">打开原文<ArrowUpRight size={15} /></button>}
+        <WindowOptions key={mode}>
+          {wide && <button type="button" className="button subtle" onClick={() => resize('quick')}><NotebookPen size={17} />打开快记</button>}
+          <button type="button" className="button subtle" aria-pressed={pinned} onClick={() => {
             void setResident({ pinned: !pinned }).catch(() => view.setError('暂时无法更改固定状态。'));
-          }}>{pinned ? <PinOff size={16} /> : <Pin size={16} />}</button>
-        <button type="button" className="button subtle float-original" disabled={busy} onClick={onMain}
-          title={selectedId ? '打开原文' : '打开主窗'}>
-          <span className={wide && !selectedId ? 'sr-only' : undefined}>{selectedId ? '打开原文' : '打开主窗'}</span>
-          <ArrowUpRight size={wide && !selectedId ? 18 : 15} />
-        </button>
+          }}>{pinned ? <PinOff size={16} /> : <Pin size={16} />}{pinned ? '取消固定' : '固定悬浮窗'}</button>
+          {!selectedId && <button type="button" className="button subtle" disabled={busy} onClick={onMain}>
+            <ArrowUpRight size={16} />打开主窗
+          </button>}
+        </WindowOptions>
         <button type="button" className="icon-button float-fold" title="显示下一项" aria-label="显示下一项" onClick={() => resize('next')}><ChevronUp size={19} /></button>
         <button type="button" className="icon-button close-button" aria-label="收起快记" aria-keyshortcuts="Escape"
           title="收起快记（Esc）" disabled={busy} onClick={onHide}><X size={wide ? 22 : 19} /></button>

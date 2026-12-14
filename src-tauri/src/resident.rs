@@ -73,7 +73,7 @@ struct State {
     dragging: Option<Instant>,
     dirty: bool,
     #[cfg(windows)]
-    acrylic: Option<(bool, bool)>,
+    blur: Option<bool>,
     #[cfg(windows)]
     outline: Option<(i32, i32, i32)>,
 }
@@ -198,7 +198,7 @@ fn refresh(app: &AppHandle, previous: Option<View>, retry: bool) -> View {
         }
     }
     #[cfg(windows)]
-    sync_acrylic(app, &current.prefs);
+    sync_glass(app, current.prefs.glass);
     match current.overlay(old) {
         Overlay::Hide => {
             let _ = crate::dismiss(app);
@@ -216,41 +216,58 @@ fn refresh(app: &AppHandle, previous: Option<View>, retry: bool) -> View {
 }
 
 #[cfg(windows)]
-fn sync_acrylic(app: &AppHandle, prefs: &Preferences) {
+fn sync_glass(app: &AppHandle, enabled: bool) {
     use tauri::window::{Color, Effect, EffectsBuilder};
-    let dark = match prefs.theme {
-        Theme::Dark => true,
-        Theme::Light => false,
-        Theme::System => app
-            .get_webview_window("main")
-            .is_some_and(|window| matches!(window.theme(), Ok(tauri::Theme::Dark))),
+    use windows::Win32::Graphics::Dwm::{
+        DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE,
+        DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND, DWMWCP_ROUND,
     };
-    let desired = Some((prefs.glass, dark));
-    if with(app, |s| s.acrylic == desired) {
+    if with(app, |s| s.blur == Some(enabled)) {
         return;
     }
     for label in ["main", "quick"] {
         let Some(window) = app.get_webview_window(label) else {
             return;
         };
-        // Older Acrylic implementations use a tint here. Newer Windows releases
-        // choose a system backdrop and take the final tint from the WebView.
-        let color = match (dark, label) {
-            (true, _) => Color(23, 35, 60, 52),
-            (false, "main") => Color(221, 235, 255, 48),
-            (false, _) => Color(252, 248, 234, 46),
-        };
-        let effects = prefs.glass.then(|| {
+        // Desktop Acrylic can turn solid on deactivation. Blur lets the WebView
+        // supply the only tint and keeps its opacity adjustable without resetting the native effect.
+        let effects = enabled.then(|| {
             EffectsBuilder::new()
-                .effect(Effect::Acrylic)
-                .color(color)
+                .effect(Effect::Blur)
+                .color(Color(0, 0, 0, 0))
                 .build()
         });
         if window.set_effects(effects).is_err() {
             return;
         }
+        if let Ok(handle) = window.hwnd() {
+            // The floating window already has its own DPI-aware region.
+            // Older DWM versions simply ignore these Windows 11 attributes.
+            let corners = if label == "main" {
+                DWMWCP_ROUND
+            } else {
+                DWMWCP_DONOTROUND
+            };
+            let handle = windows::Win32::Foundation::HWND(handle.0);
+            let border = DWMWA_COLOR_NONE;
+            // SAFETY: both attributes take a single DWORD, copied synchronously.
+            unsafe {
+                let _ = DwmSetWindowAttribute(
+                    handle,
+                    DWMWA_BORDER_COLOR,
+                    std::ptr::from_ref(&border).cast(),
+                    std::mem::size_of_val(&border) as u32,
+                );
+                let _ = DwmSetWindowAttribute(
+                    handle,
+                    DWMWA_WINDOW_CORNER_PREFERENCE,
+                    std::ptr::from_ref(&corners).cast(),
+                    std::mem::size_of_val(&corners) as u32,
+                );
+            }
+        }
     }
-    with(app, |s| s.acrylic = desired);
+    with(app, |s| s.blur = Some(enabled));
 }
 
 pub(crate) fn tick(app: &AppHandle) {

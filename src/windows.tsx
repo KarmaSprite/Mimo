@@ -1,7 +1,8 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { Archive, ArrowLeft, ArchiveRestore, CalendarDays, FileText, Search, PanelsTopLeft, PanelBottomClose, Plus, Settings, SquarePen, Trash2 } from 'lucide-react';
+import { Archive, ArrowLeft, ArchiveRestore, CalendarDays, CornerDownLeft, FileText, Search, PanelsTopLeft, PanelBottomClose, Plus, Settings, SquarePen, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { WindowOptions } from './WindowOptions';
 import { MainClock } from './ClockControl';
 import { FloatingWindow, useFloatMode } from './FloatingWindow';
 import { useResident } from './resident';
@@ -250,15 +251,19 @@ export function MainWindow({ desktop, initialPage }: {
               onClick={() => run('float_mode')}><PanelsTopLeft size={18} />悬浮窗</button>
             {resident.paused && <span className="hotkey-warning" role="status">免打扰期间已暂停快记</span>}
             {hotkey === false && resident.shortcut && !resident.paused && <span className="hotkey-warning" role="status">快捷键未启用，可能已被占用。</span>}
-            <button type="button" className="button subtle quick-launch" disabled={busy || resident.paused} title={resident.paused ? '免打扰期间已暂停快记' : '打开快记'} onClick={() => run('open_quick')}>
-              <SquarePen size={16} />打开快记 {hotkey === true && resident.shortcut && !resident.paused && <kbd>{resident.shortcut.replace(/\s*\+\s*/g, ' + ')}</kbd>}
-            </button>
-            <button type="button" className="button subtle tray-button" aria-label="收起到托盘" title="收起到托盘" disabled={busy} onClick={() => run('hide_window')}><PanelBottomClose size={16}/><span className="sr-only">收起</span></button>
-            <button type="button" className="icon-button" aria-label="设置" title="设置" onClick={() => {
-              reset();
-              if (inSchedule) setPage({ kind: 'schedule' });
-              setSettingsOpen(true);
-            }}><Settings size={18} />设置</button>
+            <div className="rail-utilities">
+              <button type="button" className="icon-button" aria-label="设置" title="设置" onClick={() => {
+                reset();
+                if (inSchedule) setPage({ kind: 'schedule' });
+                setSettingsOpen(true);
+              }}><Settings size={18} />设置</button>
+              <WindowOptions>
+                <button type="button" className="button subtle quick-launch" aria-label="打开快记" disabled={busy || resident.paused} title={resident.paused ? '免打扰期间已暂停快记' : '打开快记'} onClick={() => run('open_quick')}>
+                  <SquarePen size={16} />打开快记 {hotkey === true && resident.shortcut && !resident.paused && <kbd className="sr-only">{resident.shortcut.replace(/\s*\+\s*/g, ' + ')}</kbd>}
+                </button>
+                <button type="button" className="button subtle" aria-label="收起到托盘" title="收起到托盘" disabled={busy} onClick={() => run('hide_window')}><PanelBottomClose size={16}/>收起到托盘</button>
+              </WindowOptions>
+            </div>
           </div>
         )}
       </header>
@@ -280,7 +285,7 @@ export function MainWindow({ desktop, initialPage }: {
             <input aria-label="随手记" placeholder="随手记…" value={composer.draft.text} disabled={composer.draft.status === 'saving'}
               onChange={(e) => composer.update({ text: e.currentTarget.value })}
               onKeyDown={(e) => { if (e.key === 'Enter' && e.nativeEvent.isComposing) e.preventDefault(); }} />
-            {composer.draft.text && <button type="submit" className="icon-button" title="仅保存" aria-label="仅保存" disabled={composer.draft.status === 'saving'}>↵</button>}
+            {composer.draft.text && <button type="submit" className="icon-button" title="仅保存" aria-label="仅保存" disabled={composer.draft.status === 'saving'}><CornerDownLeft size={17} /></button>}
             {composer.draft.error && <span role="alert">{composer.draft.error}</span>}
           </form>} suggestionEntry={page.suggestionEntry}
           onSource={(id) => navigate({ kind: 'memo', id, fromSchedule: true }, 'active')}

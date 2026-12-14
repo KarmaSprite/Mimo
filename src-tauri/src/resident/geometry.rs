@@ -144,7 +144,7 @@ pub(super) fn position(
     Ok(saved)
 }
 
-// CSS clips the WebView, but the Windows backdrop also needs the same outline.
+// One region clips the WebView and the native blur together, including fractional DPI.
 // SetWindowRgn takes ownership only after a successful call.
 #[cfg(windows)]
 fn round_outline(window: &WebviewWindow, rect: Rect, scale: f64, mode: Mode) {

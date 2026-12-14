@@ -25,14 +25,20 @@
     scrollbar-width: thin;
   }
 
-  :root.acrylic { background: transparent; }
+  /* Keep the WebView canvas transparent. Apply native control colors below it. */
+  :root.acrylic[data-theme][data-glass=on] {
+    background: transparent;
+    color-scheme: normal;
+  }
+  :root.acrylic[data-theme=dark] body { color-scheme: dark; }
+  :root.acrylic[data-theme=light] body { color-scheme: light; }
 
   .main-window {
     background:
       radial-gradient(ellipse at 8% -20%, rgb(114 150 217 / 16%), transparent 62%),
       radial-gradient(ellipse at 80% 110%, rgb(179 128 145 / 7%), transparent 60%),
       linear-gradient(158deg, rgb(21 35 64 / 82%), rgb(24 32 53 / 86%));
-    box-shadow: inset 0 1px rgb(238 244 255 / 18%);
+    box-shadow: none;
   }
 
   .main-header {
@@ -40,8 +46,7 @@
     border-color: var(--selected-line);
   }
 
-  .main-header .brand { letter-spacing: .01em; }
-  .main-header .tray-button { border-color: transparent; }
+  .main-header .brand { letter-spacing: 0; }
   .main-header .page-nav,
   .main-window .scope-nav {
     background: rgb(7 15 33 / 16%);
@@ -60,15 +65,14 @@
     box-shadow: inset 0 1px rgb(255 255 255 / 26%), 0 2px 6px rgb(9 18 42 / 16%);
   }
 
-  .main-window :is(.schedule-date-controls input, .search-field, .rich-editor, .composer-surface,
-      .settings-option:not(:has(input:checked)), .schedule-header-actions .button.subtle) {
+  .main-window :is(.search-field, .rich-editor, .composer-surface, .settings-option:not(:has(input:checked))) {
     background-color: var(--field);
   }
 
   .main-window .schedule-header-actions .button.subtle:enabled:hover { background-color: var(--hover); }
   .main-window ::selection { background: #536893; }
 
-  .schedule-header h1 { letter-spacing: .01em; }
+  .schedule-header h1 { letter-spacing: 0; }
   .schedule-section h2 { color: var(--accent); font-size: 16px; }
   .schedule-item-heading h3 { font-size: 15px; }
   .schedule-time { font-size: 13px; color: var(--ink); font-weight: 550; }
