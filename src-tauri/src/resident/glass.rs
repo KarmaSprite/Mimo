@@ -14,7 +14,24 @@ use windows::{
 
 use tauri::{AppHandle, Manager};
 
-pub(super) fn sync(app: &AppHandle, frost: bool) {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
+pub(super) enum Frost {
+    Off = 0,
+    Blur = 3,
+    Acrylic = 4,
+}
+
+fn material(glass: bool, clarity: u8) -> Frost {
+    match (glass, clarity) {
+        (false, _) | (_, 0 | 100..) => Frost::Off,
+        (true, 80..) => Frost::Blur,
+        _ => Frost::Acrylic,
+    }
+}
+
+pub(super) fn sync(app: &AppHandle, glass: bool, clarity: u8) {
+    let frost = material(glass, clarity);
     if with(app, |state| state.blur == Some(frost)) {
         return;
     }
@@ -27,8 +44,8 @@ pub(super) fn sync(app: &AppHandle, frost: bool) {
         };
         let hwnd = HWND(handle.0);
         // Keep the WebView's transparent surface when the compositor declines the effect.
-        if !set_frost(hwnd, frost) && frost {
-            set_frost(hwnd, false);
+        if !set_frost(hwnd, frost) && frost != Frost::Off {
+            set_frost(hwnd, Frost::Off);
         }
         // The floating window already has its own DPI-aware clipping region.
         let corners = if label == "main" {
@@ -73,21 +90,19 @@ struct Attribute {
     size: usize,
 }
 
-fn set_frost(hwnd: HWND, enabled: bool) -> bool {
+fn set_frost(hwnd: HWND, frost: Frost) -> bool {
     const WCA_ACCENT_POLICY: u32 = 19;
-    const ACCENT_ENABLE_ACRYLICBLURBEHIND: u32 = 4;
-    const ACCENT_DISABLED: u32 = 0;
     type SetAttribute = unsafe extern "system" fn(HWND, *mut Attribute) -> i32;
 
     let mut accent = Accent {
-        state: if enabled {
-            ACCENT_ENABLE_ACRYLICBLURBEHIND
-        } else {
-            ACCENT_DISABLED
-        },
+        state: frost as u32,
         flags: 0,
-        // Windows requires non-zero alpha for this effect. CSS owns the tint.
-        color: if enabled { 0x01000000 } else { 0 },
+        // Acrylic requires non-zero alpha. The lighter blur uses no native tint.
+        color: if frost == Frost::Acrylic {
+            0x01000000
+        } else {
+            0
+        },
         animation: 0,
     };
     let mut data = Attribute {
@@ -107,4 +122,14 @@ fn set_frost(hwnd: HWND, enabled: bool) -> bool {
         let set: SetAttribute = std::mem::transmute(set);
         set(hwnd, &mut data) != 0
     }
+}
+
+#[test]
+fn transparent_and_opaque_endpoints_do_not_request_blur() {
+    assert_eq!(material(false, 80), Frost::Off);
+    assert_eq!(material(true, 0), Frost::Off);
+    assert_eq!(material(true, 75), Frost::Acrylic);
+    assert_eq!(material(true, 80), Frost::Blur);
+    assert_eq!(material(true, 95), Frost::Blur);
+    assert_eq!(material(true, 100), Frost::Off);
 }

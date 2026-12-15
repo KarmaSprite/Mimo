@@ -11,6 +11,15 @@ pub(super) enum Theme {
     System,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(super) enum FloatLayer {
+    Desktop,
+    #[default]
+    Smart,
+    Always,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub(super) struct Preferences {
@@ -20,6 +29,10 @@ pub(super) struct Preferences {
     pub reduced: bool,
     pub shortcut: String,
     pub floating: bool,
+    pub float_layer: FloatLayer,
+    pub rise_minutes: u16,
+    pub hold_after_rise: bool,
+    pub countdown_minutes: u16,
     pub manual: bool,
     pub pinned: bool,
     pub games: Vec<String>,
@@ -32,10 +45,14 @@ impl Default for Preferences {
         Self {
             theme: Theme::default(),
             glass: true,
-            clarity: 70,
+            clarity: 80,
             reduced: false,
             shortcut: "Alt+Q".into(),
-            floating: false,
+            floating: true,
+            float_layer: FloatLayer::Smart,
+            rise_minutes: 10,
+            hold_after_rise: false,
+            countdown_minutes: 10,
             manual: false,
             pinned: false,
             games: Vec::new(),
@@ -54,6 +71,10 @@ pub(crate) struct Patch {
     reduced: Option<bool>,
     pub(super) shortcut: Option<String>,
     floating: Option<bool>,
+    float_layer: Option<FloatLayer>,
+    rise_minutes: Option<u16>,
+    hold_after_rise: Option<bool>,
+    countdown_minutes: Option<u16>,
     #[serde(alias = "paused")]
     pub(super) manual: Option<bool>,
     pinned: Option<bool>,
@@ -71,6 +92,10 @@ impl Preferences {
             reduced: patch.reduced.unwrap_or(self.reduced),
             shortcut: patch.shortcut.unwrap_or_else(|| self.shortcut.clone()),
             floating: patch.floating.unwrap_or(self.floating),
+            float_layer: patch.float_layer.unwrap_or(self.float_layer),
+            rise_minutes: patch.rise_minutes.unwrap_or(self.rise_minutes),
+            hold_after_rise: patch.hold_after_rise.unwrap_or(self.hold_after_rise),
+            countdown_minutes: patch.countdown_minutes.unwrap_or(self.countdown_minutes),
             manual: patch.manual.unwrap_or(self.manual),
             pinned: patch.pinned.unwrap_or(self.pinned),
             games: patch.games.unwrap_or_else(|| self.games.clone()),
@@ -82,6 +107,9 @@ impl Preferences {
     }
 
     fn validate(&self) -> Result<(), String> {
+        if !(1..=180).contains(&self.rise_minutes) || self.countdown_minutes > 180 {
+            return Err("invalid_float_minutes".into());
+        }
         if self.clarity > 100 {
             return Err("invalid_clarity".into());
         }
@@ -157,11 +185,40 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn overlay_defaults_and_legacy_profiles_round_trip() {
+        let old: Preferences = serde_json::from_value(json!({"floating": false})).unwrap();
+        assert!(Preferences::default().floating);
+        assert!(!old.floating);
+        assert_eq!(old.float_layer, FloatLayer::Smart);
+        assert!(!old.hold_after_rise);
+        assert_eq!((old.rise_minutes, old.countdown_minutes), (10, 10));
+        for patch in [json!({"riseMinutes": 0}), json!({"countdownMinutes": 181})] {
+            assert!(old.update(serde_json::from_value(patch).unwrap()).is_err());
+        }
+        let patch = serde_json::from_value(json!({
+            "floating":true, "floatLayer":"always", "riseMinutes":3,
+            "holdAfterRise":true, "countdownMinutes":0
+        }))
+        .unwrap();
+        let root = tempfile::tempdir().unwrap();
+        let saved = Saved {
+            prefs: old.update(patch).unwrap(),
+            anchor: None,
+        };
+        saved.save(Some(root.path())).unwrap();
+        let loaded = Saved::load(Some(root.path())).unwrap().prefs;
+        assert_eq!(loaded, saved.prefs);
+        assert_eq!(loaded.float_layer, FloatLayer::Always);
+        assert_eq!((loaded.rise_minutes, loaded.countdown_minutes), (3, 0));
+        assert!(loaded.hold_after_rise && loaded.floating);
+    }
+
+    #[test]
     fn new_profiles_are_dark_and_keep_existing_theme_and_clarity() {
         assert_eq!(Preferences::default().theme, Theme::Dark);
         let saved: Preferences = serde_json::from_value(json!({"theme":"light"})).unwrap();
         assert_eq!(saved.theme, Theme::Light);
-        assert_eq!(saved.clarity, 70);
+        assert_eq!(saved.clarity, 80);
         let patch = |n| serde_json::from_value(json!({"clarity":n})).unwrap();
         assert_eq!(saved.update(patch(0)).unwrap().clarity, 0);
         assert_eq!(saved.update(patch(100)).unwrap().clarity, 100);

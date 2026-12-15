@@ -32,7 +32,8 @@ struct Desktop {
 
 #[derive(Default)]
 struct QuickSession {
-    ready: bool,
+    main_ready: bool,
+    origin: Option<(isize, u32)>,
     pending: Option<Preview>,
     picker_started: Option<std::time::Instant>,
 }
@@ -87,12 +88,14 @@ fn hotkey_available(state: tauri::State<'_, Desktop>) -> bool {
 #[tauri::command]
 fn quick_ready(window: WebviewWindow, state: tauri::State<'_, Desktop>) -> tauri::Result<()> {
     if window.label() == "quick" {
-        let mode = resident::mode(window.app_handle());
+        window
+            .app_handle()
+            .emit_to("quick", "float-mode", resident::mode(window.app_handle()))?;
+    } else if window.label() == "main" {
         let mut session = state.quick.lock().unwrap();
-        session.ready = true;
-        window.app_handle().emit_to("quick", "float-mode", mode)?;
+        session.main_ready = true;
         if let Some(preview) = session.pending.take() {
-            window.app_handle().emit_to("quick", "capture", preview)?;
+            window.emit_to("main", "capture", preview)?;
         }
     }
     Ok(())
@@ -106,7 +109,6 @@ fn dismiss(app: &AppHandle) -> tauri::Result<()> {
         {
             let state = app.state::<Desktop>();
             let mut quick = state.quick.lock().unwrap();
-            quick.pending = None;
             quick.picker_started = None;
         }
         app.emit_to("quick", "dismiss", ())?;
@@ -119,16 +121,20 @@ fn hide_window(window: WebviewWindow) -> tauri::Result<()> {
     if window.label() == "quick" {
         dismiss(window.app_handle())
     } else {
-        window.hide()
+        window.hide()?;
+        resident::main_visibility(window.app_handle(), false);
+        window.state::<Desktop>().quick.lock().unwrap().origin = None;
+        Ok(())
     }
 }
 
 #[tauri::command]
 fn open_main(app: AppHandle, memo_id: Option<String>) -> tauri::Result<()> {
-    dismiss(&app)?;
     if let Some(main) = app.get_webview_window("main") {
         main.unminimize()?;
         main.show()?;
+        resident::main_visibility(&app, true);
+        dismiss(&app)?;
         main.set_focus()?;
         if let Some(id) = memo_id {
             main.emit_to("main", "open-memo", id)?;
@@ -138,30 +144,47 @@ fn open_main(app: AppHandle, memo_id: Option<String>) -> tauri::Result<()> {
 }
 
 fn present(app: &AppHandle, capture: Option<Capture>) -> tauri::Result<()> {
-    let Some(quick) = app.get_webview_window("quick") else {
-        return Ok(());
-    };
     if resident::paused(app) {
         return Ok(());
     }
-    if quick.is_visible()? && resident::mode(app) == "quick" {
-        return quick.set_focus();
+    #[cfg(windows)]
+    let origin = capture.as_ref().and_then(|_| platform::chrome::origin());
+    open_main(app.clone(), None)?;
+    let state = app.state::<Desktop>();
+    let mut session = state.quick.lock().unwrap();
+    #[cfg(windows)]
+    {
+        session.origin = origin;
     }
-    if resident::float_mode(app.clone(), "quick".into()).is_err() {
+    let preview = Preview::from(capture);
+    if session.main_ready {
+        app.emit_to("main", "capture", preview)?;
+    } else {
+        session.pending = Some(preview);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn return_capture(window: WebviewWindow) -> tauri::Result<()> {
+    if window.label() != "main" {
         return Ok(());
     }
-    {
-        let state = app.state::<Desktop>();
-        let mut session = state.quick.lock().unwrap();
-        let preview = Preview::from(capture);
-        if session.ready {
-            app.emit_to("quick", "capture", preview)?;
-        } else {
-            session.pending = Some(preview);
+    let origin = window
+        .state::<Desktop>()
+        .quick
+        .lock()
+        .unwrap()
+        .origin
+        .take();
+    if origin.is_some() && window.is_focused()? {
+        hide_window(window)?;
+        #[cfg(windows)]
+        if let Some(previous) = origin {
+            platform::chrome::return_to(previous);
         }
     }
-    quick.show()?;
-    quick.set_focus()
+    Ok(())
 }
 
 #[tauri::command]
@@ -170,12 +193,10 @@ fn open_quick(app: AppHandle) -> tauri::Result<()> {
 }
 
 fn install_tray(app: &AppHandle) -> tauri::Result<()> {
-    let quick = MenuItem::with_id(app, "quick", "打开快记", true, None::<&str>)?;
     let main = MenuItem::with_id(app, "main", "打开主窗", true, None::<&str>)?;
-    let floating = MenuItem::with_id(app, "floating", "展开日程和备忘", true, None::<&str>)?;
     let pause = MenuItem::with_id(app, "pause", "暂停或恢复悬浮窗与快捷键", true, None::<&str>)?;
     let exit = MenuItem::with_id(app, "exit", "彻底退出", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&quick, &floating, &main, &pause, &exit])?;
+    let menu = Menu::with_items(app, &[&main, &pause, &exit])?;
     TrayIconBuilder::new()
         .icon(app.default_window_icon().expect("bundled icon").clone())
         .tooltip("mimo · 日程和备忘")
@@ -184,12 +205,6 @@ fn install_tray(app: &AppHandle) -> tauri::Result<()> {
         .on_menu_event(|app, event| match event.id.as_ref() {
             "main" => {
                 let _ = open_main(app.clone(), None);
-            }
-            "quick" => {
-                let _ = present(app, None);
-            }
-            "floating" => {
-                let _ = resident::float_mode(app.clone(), "wide".into());
             }
             "pause" => {
                 resident::toggle_manual(app);
@@ -207,17 +222,7 @@ fn install_tray(app: &AppHandle) -> tauri::Result<()> {
                 }
             ) {
                 let app = tray.app_handle();
-                if resident::paused(app) {
-                    let _ = open_main(app.clone(), None);
-                } else if resident::mode(app) == "quick"
-                    && app
-                        .get_webview_window("quick")
-                        .is_some_and(|w| w.is_visible().unwrap_or(false))
-                {
-                    let _ = present(app, None);
-                } else {
-                    let _ = resident::float_mode(app.clone(), "next".into());
-                }
+                let _ = open_main(app.clone(), None);
             }
         })
         .build(app)?;
@@ -267,9 +272,13 @@ pub fn run() {
             app.manage(course_import::Pending::default());
             resident::init(app.handle(), Some(paths.root));
             for config in &app.config().app.windows {
-                tauri::WebviewWindowBuilder::from_config(app, config)?
+                let built = tauri::WebviewWindowBuilder::from_config(app, config)?
                     .data_directory(paths.webview.clone())
                     .build()?;
+                #[cfg(windows)]
+                if !config.decorations {
+                    platform::chrome::attach(windows::Win32::Foundation::HWND(built.hwnd()?.0))?;
+                }
             }
             install_tray(app.handle())?;
             resident::activate(app.handle());
@@ -283,7 +292,10 @@ pub fn run() {
                 if window.label() == "quick" {
                     let _ = dismiss(window.app_handle());
                 } else {
-                    let _ = window.hide();
+                    if window.hide().is_ok() {
+                        resident::main_visibility(window.app_handle(), false);
+                        window.state::<Desktop>().quick.lock().unwrap().origin = None;
+                    }
                 }
             }
             WindowEvent::Moved(_) if window.label() == "quick" => {
@@ -317,6 +329,8 @@ pub fn run() {
             resident::resident_read,
             resident::resident_write,
             resident::float_mode,
+            resident::float_layout,
+            return_capture,
             resident::float_drag,
             clock::clock_read,
             clock::clock_action,

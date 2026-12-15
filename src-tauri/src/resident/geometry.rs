@@ -64,11 +64,10 @@ impl Anchor {
         }
     }
 
-    fn place(&self, work: Rect, scale: f64, mode: Mode) -> Rect {
+    fn place(&self, work: Rect, scale: f64, mode: Mode, height: Option<u16>) -> Rect {
         let (width, height) = match mode {
-            Mode::Capsule => (288., 56.),
-            Mode::Next => (300., 148.),
-            Mode::Wide => (556., 446.),
+            Mode::Capsule | Mode::Next => (320., f64::from(height.unwrap_or(128).clamp(74, 500))),
+            Mode::Wide => (440., 470.),
             Mode::Quick => (440., 470.),
         };
         let pixels = |dip: f64| (dip * scale).round() as i32;
@@ -99,6 +98,7 @@ pub(super) fn position(
     window: &WebviewWindow,
     anchor: Option<Anchor>,
     mode: Mode,
+    height: Option<u16>,
 ) -> Result<Anchor, String> {
     let preferred = if let Some(saved) = &anchor {
         window
@@ -122,7 +122,7 @@ pub(super) fn position(
         x: 16.,
         y: 16.,
     });
-    let target = saved.place(area(&display), display.scale_factor(), mode);
+    let target = saved.place(area(&display), display.scale_factor(), mode, height);
     if target.w <= 0 || target.h <= 0 {
         return Err("monitor_unavailable".into());
     }
@@ -153,7 +153,7 @@ fn round_outline(window: &WebviewWindow, rect: Rect, scale: f64, mode: Mode) {
     use windows::Win32::Graphics::Gdi::{CreateRoundRectRgn, DeleteObject, SetWindowRgn};
     let app = window.app_handle();
     let radius = match mode {
-        Mode::Capsule => 28.,
+        Mode::Capsule => 19.,
         Mode::Quick => 20.,
         Mode::Next => 19.,
         Mode::Wide => 18.,
@@ -189,18 +189,18 @@ mod tests {
             w: 1920,
             h: 1040,
         };
-        for x in [-1910, -370] {
+        for x in [-1910, -410] {
             let original = Rect {
                 x,
-                y: 792,
-                w: 360,
-                h: 70,
+                y: 702,
+                w: 400,
+                h: 160,
             };
             let anchor = Anchor::from_rect("left".into(), work, original, 1.25);
-            let wide = anchor.place(work, 1.25, Mode::Wide);
-            assert_eq!(wide.w, 695);
-            let next = anchor.place(work, 1.25, Mode::Next);
-            assert_eq!((next.w, next.h), (375, 185));
+            let wide = anchor.place(work, 1.25, Mode::Wide, None);
+            assert_eq!(wide.w, 550);
+            let next = anchor.place(work, 1.25, Mode::Next, Some(272));
+            assert_eq!((next.w, next.h), (400, 340));
             assert_eq!(next.y + next.h, original.y + original.h);
             assert_eq!(wide.y + wide.h, original.y + original.h);
             if x == -1910 {
@@ -208,7 +208,7 @@ mod tests {
             } else {
                 assert_eq!(wide.x + wide.w, x + original.w);
             }
-            assert_eq!(anchor.place(work, 1.25, Mode::Capsule), original);
+            assert_eq!(anchor.place(work, 1.25, Mode::Capsule, None), original);
         }
     }
 
@@ -221,10 +221,10 @@ mod tests {
             h: 1360,
         };
         let rect = Rect {
-            x: 4016,
-            y: 1244,
-            w: 432,
-            h: 84,
+            x: 3968,
+            y: 1136,
+            w: 480,
+            h: 192,
         };
         let anchor = Anchor::from_rect("external".into(), work, rect, 1.5);
         let smaller = Rect {
@@ -233,17 +233,25 @@ mod tests {
             w: 800,
             h: 650,
         };
-        assert_eq!(anchor.place(smaller, 1.5, Mode::Wide), smaller);
         assert_eq!(
-            anchor.place(smaller, 1.0, Mode::Capsule),
+            anchor.place(smaller, 1.5, Mode::Wide, None),
             Rect {
-                x: 547,
-                y: 573,
-                w: 288,
-                h: 56
+                x: 164,
+                y: 0,
+                w: 660,
+                h: 650
             }
         );
-        assert_eq!(anchor.place(work, 1.5, Mode::Capsule), rect);
+        assert_eq!(
+            anchor.place(smaller, 1.0, Mode::Capsule, None),
+            Rect {
+                x: 515,
+                y: 501,
+                w: 320,
+                h: 128
+            }
+        );
+        assert_eq!(anchor.place(work, 1.5, Mode::Capsule, None), rect);
         assert_eq!(anchor.monitor, "external");
     }
 }

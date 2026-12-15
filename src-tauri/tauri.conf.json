@@ -16,15 +16,15 @@
         "title": "mimo",
         "width": 1000,
         "height": 680,
-        "minWidth": 480,
-        "minHeight": 420,
+        "minWidth": 740,
+        "minHeight": 500,
         "center": true,
         "shadow": false,
         "dragDropEnabled": false,
         "transparent": true,
         "decorations": false
       },
-      { "label": "quick", "create": false, "title": "mimo 快记", "width": 440, "height": 470, "visible": false, "focus": false, "shadow": false, "transparent": true,
+      { "label": "quick", "create": false, "title": "Mimo · 桌面", "width": 300, "height": 150, "visible": false, "focus": false, "shadow": false, "transparent": true,
         "decorations": false, "resizable": false, "alwaysOnTop": true, "skipTaskbar": true, "dragDropEnabled": false }
     ],
     "security": {

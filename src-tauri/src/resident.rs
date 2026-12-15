@@ -3,6 +3,7 @@ mod geometry;
 #[cfg(windows)]
 mod glass;
 mod keys;
+mod layer;
 mod preferences;
 
 use game::{Activity, Detector};
@@ -29,6 +30,8 @@ enum Mode {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct View {
+    #[serde(skip)]
+    main_visible: bool,
     #[serde(flatten)]
     prefs: Preferences,
     mode: Mode,
@@ -53,7 +56,7 @@ impl View {
         }) {
             return Overlay::Keep;
         }
-        if !self.paused && self.prefs.floating {
+        if !self.main_visible && !self.paused && self.prefs.floating {
             return Overlay::ShowCapsule;
         }
         if previous.is_some_and(|old| !old.paused) {
@@ -67,6 +70,9 @@ type Resident = Mutex<State>;
 
 #[derive(Default)]
 struct State {
+    main_visible: bool,
+    float_height: Option<u16>,
+    layer: layer::Layer,
     root: Option<PathBuf>,
     saved: Saved,
     detector: Detector,
@@ -75,7 +81,7 @@ struct State {
     dragging: Option<Instant>,
     dirty: bool,
     #[cfg(windows)]
-    blur: Option<bool>,
+    blur: Option<glass::Frost>,
     #[cfg(windows)]
     outline: Option<(i32, i32, i32)>,
 }
@@ -91,6 +97,7 @@ impl State {
 
     fn view(&self) -> View {
         View {
+            main_visible: self.main_visible,
             prefs: self.saved.prefs.clone(),
             mode: self.mode,
             hotkey: self.binding.active.is_some(),
@@ -120,7 +127,21 @@ pub(crate) fn init(app: &AppHandle, root: Option<PathBuf>) {
 }
 
 pub(crate) fn activate(app: &AppHandle) {
+    let visible = app
+        .get_webview_window("main")
+        .is_some_and(|w| w.is_visible().unwrap_or(true));
+    with(app, |s| s.main_visible = visible);
     refresh(app, None, false);
+}
+
+pub(crate) fn main_visibility(app: &AppHandle, visible: bool) {
+    with(app, |s| {
+        s.main_visible = visible;
+        s.layer.reset();
+    });
+    if !visible {
+        collapse(app);
+    }
 }
 
 pub(crate) fn paused(app: &AppHandle) -> bool {
@@ -200,7 +221,7 @@ fn refresh(app: &AppHandle, previous: Option<View>, retry: bool) -> View {
         }
     }
     #[cfg(windows)]
-    glass::sync(app, current.prefs.glass && current.prefs.clarity < 100);
+    glass::sync(app, current.prefs.glass, current.prefs.clarity);
     match current.overlay(old) {
         Overlay::Hide => {
             let _ = crate::dismiss(app);
@@ -208,7 +229,13 @@ fn refresh(app: &AppHandle, previous: Option<View>, retry: bool) -> View {
         Overlay::ShowCapsule => {
             let _ = set_mode(app, Mode::Capsule);
         }
-        Overlay::Keep => {}
+        Overlay::Keep => {
+            if let Some(window) = app.get_webview_window("quick") {
+                if window.is_visible().unwrap_or(false) {
+                    let _ = layer::sync(&window, false);
+                }
+            }
+        }
     }
     let result = resident_read(app.clone());
     if old != Some(&result) {
@@ -251,8 +278,8 @@ pub(crate) fn tick(app: &AppHandle) {
 
 fn position(window: &WebviewWindow, mode: Mode) -> Result<(), String> {
     let app = window.app_handle();
-    let anchor = with(app, |s| s.saved.anchor.clone());
-    let saved = geometry::position(window, anchor, mode)?;
+    let (anchor, height) = with(app, |s| (s.saved.anchor.clone(), s.float_height));
+    let saved = geometry::position(window, anchor, mode, height)?;
     with(app, |s| s.saved.anchor = Some(saved));
     Ok(())
 }
@@ -263,12 +290,22 @@ pub(crate) fn collapse(app: &AppHandle) -> bool {
     };
     let show = {
         let s = state.lock().unwrap();
-        !s.paused() && s.saved.prefs.floating
+        !s.main_visible && !s.paused() && s.saved.prefs.floating
     };
     if show {
         return set_mode(app, Mode::Capsule).is_ok();
     }
+    with(app, |s| s.layer.reset());
+    notify_mode(app, Mode::Capsule);
     false
+}
+
+fn notify_mode(app: &AppHandle, mode: Mode) {
+    let changed = with(app, |s| std::mem::replace(&mut s.mode, mode) != mode);
+    if changed {
+        let _ = app.emit_to("quick", "float-mode", mode);
+        let _ = app.emit("resident-changed", resident_read(app.clone()));
+    }
 }
 
 fn set_mode(app: &AppHandle, mode: Mode) -> Result<(), String> {
@@ -278,17 +315,37 @@ fn set_mode(app: &AppHandle, mode: Mode) -> Result<(), String> {
     let window = app
         .get_webview_window("quick")
         .ok_or("window_unavailable")?;
-    with(app, |s| s.dragging = None);
+    with(app, |s| {
+        s.dragging = None;
+        s.layer.applied = None;
+    });
     position(&window, mode)?;
-    let changed = with(app, |s| std::mem::replace(&mut s.mode, mode) != mode);
-    if changed {
-        let _ = window.emit_to("quick", "float-mode", mode);
-        let _ = app.emit("resident-changed", resident_read(app.clone()));
+    notify_mode(app, mode);
+    layer::sync(
+        &window,
+        mode != Mode::Quick && !window.is_visible().unwrap_or(false),
+    )
+}
+
+#[tauri::command]
+pub(crate) fn float_layout(
+    window: WebviewWindow,
+    height: u16,
+    course_start: Option<i64>,
+) -> Result<(), String> {
+    if window.label() != "quick" {
+        return Err("window_unavailable".into());
     }
-    // The quick window starts with focus=false. Explicit capture is the only
-    // path that requests foreground focus, after its preview is delivered.
-    if mode != Mode::Quick && !window.is_visible().unwrap_or(false) {
-        window.show().map_err(|_| "show_failed")?;
+    let app = window.app_handle();
+    let (mode, moving) = with(app, |s| {
+        s.float_height = Some(height.clamp(74, 500));
+        s.layer.course_start = course_start;
+        (s.mode, s.dragging.is_some())
+    });
+    if !moving && matches!(mode, Mode::Capsule | Mode::Next) && window.is_visible().unwrap_or(false)
+    {
+        position(&window, mode)?;
+        layer::sync(&window, false)?;
     }
     Ok(())
 }
@@ -338,6 +395,21 @@ pub(crate) fn move_event(app: &AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn startup_and_unpausing_do_not_duplicate_the_main_window() {
+        let mut state = State {
+            main_visible: true,
+            ..Default::default()
+        };
+        assert_eq!(state.view().overlay(None), Overlay::Keep);
+        state.saved.prefs.manual = true;
+        let paused = state.view();
+        state.saved.prefs.manual = false;
+        assert_eq!(state.view().overlay(Some(&paused)), Overlay::Keep);
+        state.main_visible = false;
+        assert_eq!(state.view().overlay(None), Overlay::ShowCapsule);
+    }
 
     #[test]
     fn manual_and_automatic_pause_keep_the_original_floating_preference() {

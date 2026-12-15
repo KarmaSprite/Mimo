@@ -1,4 +1,6 @@
 #[cfg(windows)]
+pub(crate) mod chrome;
+#[cfg(windows)]
 mod selection;
 #[cfg(windows)]
 mod taskbar;
