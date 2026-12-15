@@ -9,7 +9,7 @@
   }
   :root.acrylic :is(.desktop-shell,.quick-window) :is(button:enabled,summary):active {
     box-shadow: none;
-    background-image: linear-gradient(rgb(60 100 168 / 10%) 0 100%);
+    background-image: linear-gradient(var(--control-down) 0 100%);
   }
   :root.acrylic :is(.desktop-shell,.quick-window) :is(.schedule-dialog,.action-menu,.preferences-pane) :is(select,input:not([type=checkbox],[type=radio],[type=file],[type=range],[role=combobox])) {
     font: inherit;
@@ -64,10 +64,16 @@
   }
   :root:not([data-motion=reduced]) :is(.desktop-shell,.quick-window)
     :is(.button,.scope-button,.memo-row,.float-summary,.course-time,.float-empty,.choice-button,.desk-menu button,.shelf button):enabled:active {
-    scale: .975; transition-duration: 65ms;
+    transition-duration: 65ms;
   }
   :root:not([data-motion=reduced]) :is(.desktop-shell,.quick-window) .icon-button:enabled:active {
-    scale: .91; transition-duration: 65ms;
+    transition-duration: 65ms;
+  }
+  :root:not([data-motion=reduced]) :is(.desktop-shell,.quick-window) :is(.icon-button,.clock-button) > :is(svg,.brand-mark) {
+    transition: scale 190ms var(--ease-settle);
+  }
+  :root:not([data-motion=reduced]) :is(.desktop-shell,.quick-window) :is(.icon-button,.clock-button):enabled:active > :is(svg,.brand-mark) {
+    scale: .88; transition-duration: 55ms;
   }
   :is(.agenda-check,.float-note) input[type=checkbox] {
     transition: scale 175ms var(--ease-settle), background-color 100ms, border-color 100ms;

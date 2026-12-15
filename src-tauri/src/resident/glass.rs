@@ -35,6 +35,7 @@ pub(super) fn sync(app: &AppHandle, glass: bool, clarity: u8) {
     if with(app, |state| state.blur == Some(frost)) {
         return;
     }
+    let mut unavailable = false;
     for label in ["main", "quick"] {
         let Some(window) = app.get_webview_window(label) else {
             return;
@@ -43,8 +44,9 @@ pub(super) fn sync(app: &AppHandle, glass: bool, clarity: u8) {
             return;
         };
         let hwnd = HWND(handle.0);
-        // Keep the WebView's transparent surface when the compositor declines the effect.
+        // Keep both windows readable when even one native backdrop fails.
         if !set_frost(hwnd, frost) && frost != Frost::Off {
+            unavailable = true;
             set_frost(hwnd, Frost::Off);
         }
         // Both WebViews fill their rectangular clients. DWM owns the corners
@@ -67,7 +69,10 @@ pub(super) fn sync(app: &AppHandle, glass: bool, clarity: u8) {
             );
         }
     }
-    with(app, |state| state.blur = Some(frost));
+    with(app, |state| {
+        state.blur = Some(frost);
+        state.glass_unavailable = unavailable;
+    });
 }
 
 // Use the per-window accent path on both Windows 10 and 11. The system

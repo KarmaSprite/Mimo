@@ -53,6 +53,16 @@ it('跟随系统切换浅深色，关闭玻璃和减少动态互相独立', () =
   expect(element.dataset.theme).toBe('dark');
 });
 
+it('系统拒绝模糊时使用实色，恢复后仍沿用用户原通透度', () => {
+  const element = document.createElement('div');
+  const prefs = { glass: true, theme: 'dark', clarity: 80 } as Resident;
+  applyTheme({ ...prefs, glassUnavailable: true }, element, false);
+  expect(element.dataset.glass).toBe('off');
+  applyTheme({ ...prefs, glassUnavailable: false }, element, false);
+  expect(element.dataset.glass).toBe('on');
+  expect(element.style.getPropertyValue('--clarity')).toBe('0.8');
+});
+
 it('冲突提示提供改键选项，真正暂停时不误报冲突', async () => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   const host = document.createElement('div');

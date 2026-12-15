@@ -39,6 +39,7 @@ pub(crate) struct View {
     mode: Mode,
     hotkey: bool,
     release_failed: bool,
+    glass_unavailable: bool,
     paused: bool,
     fullscreen: bool,
     silent: bool,
@@ -84,6 +85,7 @@ struct State {
     dirty: bool,
     #[cfg(windows)]
     blur: Option<glass::Frost>,
+    glass_unavailable: bool,
 }
 
 impl State {
@@ -108,6 +110,7 @@ impl State {
             mode: self.mode,
             hotkey: self.binding.active.is_some(),
             release_failed: self.binding.release_failed,
+            glass_unavailable: self.glass_unavailable,
             paused: self.paused(),
             fullscreen: self.detector.active != Activity::Normal,
             silent: self.silent(),

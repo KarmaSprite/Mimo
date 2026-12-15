@@ -5,6 +5,7 @@ import { useSyncExternalStore } from 'react';
 export interface Resident {
   theme: 'light' | 'dark' | 'system';
   glass: boolean;
+  glassUnavailable?: boolean;
   clarity: number;
   reduced: boolean;
   shortcut: string;
@@ -44,7 +45,7 @@ export function useResident() {
 }
 export function applyTheme(prefs: Resident, target: HTMLElement, light: boolean) {
   target.dataset.theme = prefs.theme === 'system' ? (light ? 'light' : 'dark') : prefs.theme;
-  target.dataset.glass = prefs.glass ? 'on' : 'off';
+  target.dataset.glass = prefs.glass && !prefs.glassUnavailable ? 'on' : 'off';
   target.dataset.direct = prefs.glass && prefs.clarity === 100 ? 'on' : 'off';
   target.style.setProperty('--clarity', String((prefs.clarity ?? initial.clarity) / 100));
   target.dataset.motion = prefs.reduced ? 'reduced' : 'full';

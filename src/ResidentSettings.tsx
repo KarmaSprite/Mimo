@@ -87,7 +87,10 @@ export function ResidentSettings() {
     </Choice></label>
     <label>主窗和悬浮窗使用毛玻璃<input type="checkbox" checked={value.glass} onChange={() => void change({ glass: !value.glass })} /></label>
     {value.glass && <GlassClarity value={value.clarity} save={(clarity) => change({ clarity })} />}
-    {value.glass && value.clarity !== 100 && <p className="glass-system-status" role="status">
+    {value.glass && value.glassUnavailable && <p role="status">
+      系统暂时无法显示磨砂，已使用实色背景。重新开启毛玻璃可重试。
+    </p>}
+    {value.glass && !value.glassUnavailable && value.clarity !== 100 && <p className="glass-system-status" role="status">
       系统已减少透明效果，当前为实色。
       <button className="button subtle" type="button" onClick={() => void change({ clarity: 100 })}>仅 Mimo 直透</button>
     </p>}
