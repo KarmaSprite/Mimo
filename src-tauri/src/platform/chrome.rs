@@ -19,10 +19,12 @@ fn frameless(style: u32, index: i32, widget: bool) -> u32 {
     if index == GWL_EXSTYLE.0 {
         return style & !WS_EX_WINDOWEDGE.0;
     }
-    let mut remove = WS_CAPTION;
-    if widget {
-        remove |= WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_THICKFRAME;
+    if !widget {
+        // Keep Tao's overlapped frame for shell transitions. Its undecorated
+        // WM_NCCALCSIZE still gives the entire client to the WebView.
+        return style & !WS_POPUP.0;
     }
+    let remove = WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_THICKFRAME;
     (style & !remove.0) | WS_POPUP.0
 }
 
@@ -42,8 +44,8 @@ pub(crate) fn repaint(hwnd: HWND) {
 }
 
 pub(crate) fn attach(hwnd: HWND, widget: bool) -> windows::core::Result<()> {
-    // Tao keeps WS_CAPTION on undecorated top-level windows and can rebuild
-    // the styles on show/restore. Strip it before DWM first paints our frame.
+    // Apply the respective style before first paint and on subsequent Tao
+    // style changes. Only the floating tool window uses popup semantics.
     // SAFETY: called once, on the owner thread, for our own top-level HWND.
     unsafe {
         SetWindowSubclass(hwnd, Some(chrome), 1, usize::from(widget)).ok()?;
@@ -83,7 +85,11 @@ unsafe extern "system" fn chrome(
             change.styleNew = frameless(change.styleNew, index, widget != 0);
         }
     }
-    if message == WM_NCPAINT {
+    // A retained WS_CAPTION must never draw a second title on activation
+    // or theme changes. These two UAH messages only paint non-client chrome.
+    const WM_UAHDRAWCAPTION: u32 = 0x00AE;
+    const WM_UAHDRAWFRAME: u32 = 0x00AF;
+    if matches!(message, WM_NCPAINT | WM_UAHDRAWCAPTION | WM_UAHDRAWFRAME) {
         return LRESULT(0);
     }
     if message == WM_NCDESTROY {
@@ -104,11 +110,17 @@ unsafe extern "system" fn chrome(
 }
 
 #[test]
-fn restoring_styles_keeps_windows_frameless_and_main_resizable() {
+fn restoring_styles_preserves_the_shell_frame_only_for_the_main_window() {
     use windows::Win32::UI::WindowsAndMessaging::{WS_EX_TOPMOST, WS_VISIBLE};
     let main = WS_VISIBLE | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU;
     let restored = (main | WS_CAPTION).0;
-    assert_eq!(frameless(restored, GWL_STYLE.0, false), (main | WS_POPUP).0);
+    assert_eq!(frameless(restored, GWL_STYLE.0, false), restored);
+    assert_eq!(
+        frameless(restored | WS_POPUP.0, GWL_STYLE.0, false),
+        restored
+    );
+    // Fullscreen can intentionally remove the frame. Never force it back.
+    assert_eq!(frameless(WS_VISIBLE.0, GWL_STYLE.0, false), WS_VISIBLE.0);
     assert_eq!(
         frameless(restored, GWL_STYLE.0, true),
         (WS_VISIBLE | WS_POPUP).0

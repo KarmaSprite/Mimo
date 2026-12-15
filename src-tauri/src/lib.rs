@@ -133,11 +133,17 @@ fn hide_window(window: WebviewWindow) -> tauri::Result<()> {
 #[tauri::command]
 fn open_main(app: AppHandle, memo_id: Option<String>) -> tauri::Result<()> {
     if let Some(main) = app.get_webview_window("main") {
-        main.unminimize()?;
-        main.show()?;
+        if main.is_minimized()? {
+            main.unminimize()?;
+        }
+        if !main.is_visible()? {
+            main.show()?;
+        }
         resident::main_visibility(&app, true);
         dismiss(&app)?;
-        main.set_focus()?;
+        if !main.is_focused()? {
+            main.set_focus()?;
+        }
         if let Some(id) = memo_id {
             main.emit_to("main", "open-memo", id)?;
         }
