@@ -26,6 +26,8 @@ describe('本地识别', () => {
   it('区分待办、随手记和固定义务，日期基于原始参考日', () => {
     expect(memoIntent(memo)).toEqual({ kind: 'work', day, title: '上班', period: '晚上', range: null });
     expect(memoIntent({ ...memo, plain: '买洗衣液' })).toEqual({ kind: 'task', day: null, dueMs: null });
+    expect(memoIntent({ ...memo, plain: '拿快递' })).toEqual({ kind: 'task', day: null, dueMs: null });
+    expect(memoIntent({ ...memo, plain: '拿铁配方' })).toEqual({ kind: 'note' });
     expect(memoIntent({ ...memo, plain: '周六买洗衣液' })).toEqual({ kind: 'task', day, dueMs: null });
     expect(memoIntent({ ...memo, plain: '星期六晚班' })).toEqual({ kind: 'work', day, title: '晚班', period: '晚上', range: null });
     expect(memoIntent({ ...memo, plain: '本周六17:00前交作业' })).toEqual({ kind: 'task', day, dueMs: stamp(day, '17:00') });

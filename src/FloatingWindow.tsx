@@ -1,7 +1,7 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { ArrowUpRight, Check, ChevronDown, Pin, PinOff, Timer, X } from 'lucide-react';
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { dueToday, eventStripe, useAgenda } from './agenda';
 import { clockDuration, useClock, useDayItems } from './clock';
 import { ClockButton, ClockPanel } from './ClockControl';
@@ -11,6 +11,7 @@ import type { ScheduleItem } from './schedule';
 import { dayLabel, localDay, localTime, timeRange } from './ScheduleEditor';
 import { useTeachingWeek } from './teachingWeek';
 import { WindowOptions } from './WindowOptions';
+import { useWidgetLayout } from './widgetLayout';
 import './floating.css';
 
 type Mode = 'capsule' | 'next' | 'wide' | 'quick';
@@ -83,20 +84,28 @@ function CourseTime({ item, minutes }: { item: TimedItem; minutes: number }) {
       if (!end || end <= time) return;
       const until = end - time;
       const threshold = minutes * 60_000;
-      const delay = details || until <= threshold ? (until % 1000 || 1000) : until - threshold;
+      // Align each value to the clock it represents even for fractional starts.
+      const nextSecond = until % 1000 || 1000;
+      const delay = details
+        ? Math.min(nextSecond, 1000 - (time - item.startMs) % 1000)
+        : until <= threshold ? nextSecond : Math.min(60_000, until - threshold);
       timer = window.setTimeout(update, delay);
     };
     update();
     document.addEventListener('visibilitychange', update);
+    window.addEventListener('focus', update);
+    window.addEventListener('pageshow', update);
     return () => {
       window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', update);
+      window.removeEventListener('focus', update);
+      window.removeEventListener('pageshow', update);
     };
   }, [item.startMs, item.endMs, minutes, details]);
 
   if (remaining <= 0 || (!active && !near)) return null;
   if (!active) return <time className="course-time" aria-label="距开始" title="距开始">
-    <Timer size={17} aria-hidden="true" />{clockDuration(remaining)}
+    <Timer size={16} aria-hidden="true" /><span>{clockDuration(remaining)}</span>
   </time>;
   const label = details ? '收起时间详情' : '查看已过和剩余时间';
   const leave = () => {
@@ -104,12 +113,13 @@ function CourseTime({ item, minutes }: { item: TimedItem; minutes: number }) {
     if (details) reset.current = window.setTimeout(() => setDetails(false), 3000);
   };
   return <button type="button" className="course-time" aria-label={label} aria-pressed={details} title={label}
-    onPointerEnter={() => window.clearTimeout(reset.current)} onPointerLeave={leave} onBlur={leave}
+    onPointerEnter={() => window.clearTimeout(reset.current)} onPointerLeave={leave}
+    onFocus={() => window.clearTimeout(reset.current)} onBlur={leave}
     onClick={() => { window.clearTimeout(reset.current); setDetails(!details); }}>
     {details ? <span key="details" className="course-detail">
       <span>已过 <time>{clockDuration(Math.floor((now - item.startMs) / 1000) * 1000)}</time></span>
       <span>剩余 <time>{clockDuration(remaining)}</time></span>
-    </span> : near ? <time key="end" aria-label="距结束">{clockDuration(remaining)}</time>
+    </span> : near ? <time key="end" className="course-end" aria-label="距结束">{clockDuration(remaining)}</time>
       : <span key="active" className="course-active">进行中</span>}
   </button>;
 }
@@ -119,11 +129,13 @@ function previewTasks(items: ScheduleItem[], today: string) {
   return [...items.slice(0, 2), ...(due ? [due] : [])];
 }
 
-function TaskList({ items, complete, label, expanded }: {
+function TaskList({ items, complete, label, expanded, closing, extra = false }: {
   items: ScheduleItem[];
   complete: (item: ScheduleItem) => Promise<void>;
   label: string;
   expanded: boolean;
+  closing: boolean;
+  extra?: boolean;
 }) {
   const [pending, setPending] = useState('');
   const [error, setError] = useState('');
@@ -137,10 +149,12 @@ function TaskList({ items, complete, label, expanded }: {
   }
   if (!items.length) return null;
   const today = localDay(Date.now());
-  const visible = expanded ? items : previewTasks(items, today);
-  return <section className="float-tasks" aria-label={label}>
+  const preview = previewTasks(items, today);
+  const visible = expanded || closing ? items : preview;
+  return <section className="float-tasks" aria-label={label} data-extra={extra || undefined} inert={closing && extra}>
     {visible.map((item) =>
-      <label key={item.id} className="float-note" data-missed={!!item.missed} title={item.title}>
+      <label key={item.id} className="float-note" data-missed={!!item.missed} title={item.title}
+        data-extra={!extra && !preview.includes(item) || undefined} inert={closing && !preview.includes(item)}>
         <input type="checkbox" aria-label={'完成并归档 ' + item.title} checked={pending === item.id}
           disabled={!!pending} onChange={() => void archive(item)} />
         {pending === item.id && <Check className="float-check" size={12} aria-hidden="true" />}
@@ -160,8 +174,9 @@ function DailyWidget({ view, stamp, onMain, clock, openClock, error }: {
   error: string;
 }) {
   const { mode, resize, drag, setError } = view;
+  const foldButton = useRef<HTMLButtonElement>(null);
   const expanded = mode === 'next';
-  const { countdownMinutes, riseMinutes } = useResident();
+  const { countdownMinutes, riseMinutes, reduced } = useResident();
   const [now, setNow] = useState(Date.now);
   const day = localDay(now);
   const week = useTeachingWeek(day);
@@ -174,17 +189,16 @@ function DailyWidget({ view, stamp, onMain, clock, openClock, error }: {
   const lead = Math.max(countdownMinutes, riseMinutes) * 60_000;
   const showNext = next && next.startMs - now <= lead;
   const previewCount = showNext ? 2 : 1;
-  const visible = expanded ? events : events.slice(0, previewCount);
+  const { content, closing } = useWidgetLayout(mode, loading, courseStart, reduced, setError);
+  const visible = expanded || closing ? events : events.slice(0, previewCount);
   const gapTasks = (id: string | null) => before(id).filter((item) => !item.missed && !item.done);
   function hiddenTasks(tasks: ScheduleItem[], shown: boolean) {
     return shown ? tasks.length - previewTasks(tasks, day).length : tasks.length;
   }
-  const hiddenCount = expanded ? 0 : events.length - visible.length + hiddenTasks(loose, true)
-    + hiddenTasks(gapTasks(null), visible.length === events.length)
+  const hiddenCount = Math.max(0, events.length - previewCount) + hiddenTasks(loose, true)
+    + hiddenTasks(gapTasks(null), previewCount >= events.length)
     + events.reduce((count, item, index) =>
-      count + hiddenTasks(gapTasks(item.id), index < visible.length), 0);
-  const content = useRef<HTMLDivElement>(null);
-  const layout = useRef<{ height: number; mode: Mode } | null>(null);
+      count + hiddenTasks(gapTasks(item.id), index < previewCount), 0);
   const boundary = Math.min(...[current?.startMs, current?.endMs, next?.startMs,
     next && next.startMs - lead, courseStart].filter((time): time is number => time != null && time > now));
 
@@ -201,84 +215,50 @@ function DailyWidget({ view, stamp, onMain, clock, openClock, error }: {
     update();
     document.addEventListener('visibilitychange', update);
     window.addEventListener('focus', update);
+    window.addEventListener('pageshow', update);
     return () => {
       window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', update);
       window.removeEventListener('focus', update);
+      window.removeEventListener('pageshow', update);
     };
   }, [boundary]);
-
-  useLayoutEffect(() => {
-    const node = content.current;
-    if (!node || !isTauri() || mode === 'wide' || loading) {
-      layout.current = null;
-      return;
-    }
-    let frame = 0;
-    let target = 0;
-    let last = 0;
-    const report = (height: number) => {
-      if (height === last) return;
-      layout.current = { height, mode };
-      last = height;
-      void invoke('float_layout', { height, courseStart })
-        .catch(() => setError('暂时无法调整悬浮窗。'));
-    };
-    const sync = () => {
-      const height = Math.min(500, Math.ceil(node.getBoundingClientRect().height));
-      if (!height || height === target) return;
-      target = height;
-      if (frame) cancelAnimationFrame(frame);
-      const previous = layout.current;
-      const reduce = document.documentElement.dataset.motion === 'reduced'
-        || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-      if (!previous || previous.mode === mode || height === previous.height || reduce
-        || typeof requestAnimationFrame !== 'function') {
-        report(height);
-        return;
-      }
-      // Measure natural content once. Only explicit folds animate the native edge.
-      const start = performance.now();
-      const duration = expanded ? 205 : 155;
-      const tick = (time: number) => {
-        const left = Math.min(1, Math.max(0, 1 - (time - start) / duration));
-        report(Math.round(height + (previous.height - height) * left ** 3));
-        if (left > 0) frame = requestAnimationFrame(tick);
-      };
-      frame = requestAnimationFrame(tick);
-    };
-    sync();
-    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(sync) : null;
-    observer?.observe(node);
-    return () => {
-      if (frame) cancelAnimationFrame(frame);
-      observer?.disconnect();
-    };
-  }, [mode, expanded, courseStart, loading, setError]);
 
   async function archive(item: ScheduleItem) {
     await complete(item);
     refresh();
   }
-  function gap(id: string | null) {
+  function gap(id: string | null, extra: boolean) {
     return <TaskList key={'gap:' + (id ?? 'tail')} items={gapTasks(id)}
-      label="间隔待办" complete={archive} expanded={expanded} />;
+      label="间隔待办" complete={archive} expanded={expanded} closing={closing} extra={extra} />;
   }
   const fold = expanded ? '收起日程' : '展开日程';
   const foldHint = expanded ? fold : '另有 ' + hiddenCount + ' 项';
   const focus = clock.state?.focus;
   const clockButton = <ClockButton compact={expanded} icon="tomato" clock={clock} onOpen={openClock} />;
-  return <div className="float-scroll">
-    <div className="float-content" ref={content}>
+  function collapse() {
+    foldButton.current?.focus({ preventScroll: true });
+    resize('capsule');
+  }
+  return <div className="float-scroll" onScroll={({ currentTarget }) => {
+    currentTarget.toggleAttribute('data-scrolled', currentTarget.scrollTop > 1);
+  }} onKeyDown={(event) => {
+    if (event.key !== 'Escape' || !expanded || event.defaultPrevented || event.repeat
+      || event.nativeEvent.isComposing || event.keyCode === 229) return;
+    event.preventDefault();
+    event.stopPropagation();
+    collapse();
+  }}>
+    <div className="float-content" ref={content} data-closing={closing || undefined}>
       <header className="float-bar" onPointerDown={drag}>
         <button type="button" className="icon-button float-home" onClick={onMain} aria-label="打开主窗" title="打开主窗">
           <span aria-hidden="true" className="brand-mark" />
         </button>
         <h1>{dayLabel(day).replace('星期', ' 周')}{week !== null && <span>第{week}周</span>}</h1>
         {!focus && clockButton}
-        {(expanded || hiddenCount > 0) && <button type="button" className="icon-button float-fold"
+        {(expanded || hiddenCount > 0) && <button type="button" className="icon-button float-fold" ref={foldButton}
           title={foldHint} aria-label={fold} aria-description={expanded ? undefined : foldHint}
-          aria-expanded={expanded} onClick={() => resize(expanded ? 'capsule' : 'next')}>
+          aria-expanded={expanded} onClick={() => expanded ? collapse() : resize('next')}>
           {!expanded && <span aria-hidden="true">{hiddenCount > 99 ? '99+' : hiddenCount}</span>}
           <ChevronDown size={17} />
         </button>}
@@ -297,19 +277,22 @@ function DailyWidget({ view, stamp, onMain, clock, openClock, error }: {
           {loading ? '正在读取…' : '今天没有更多安排'}
         </button>)}
       {visible.map((item, index) => <Fragment key={item.id}>
-        {gap(item.id)}
-        <div key={index ? 'following' : 'current'} className={index ? 'float-follow' : 'float-next'} data-stripe={eventStripe(item.title)}>
+        {gap(item.id, index >= previewCount)}
+        <div key={index ? 'following' : 'current'} className={index ? 'float-follow' : 'float-next'} data-stripe={eventStripe(item.title)}
+          data-countdown={index === 0 && countdownMinutes > 0 || undefined}
+          data-extra={index >= previewCount || undefined} inert={closing && index >= previewCount}>
           <button type="button" className="float-summary" onClick={onMain}
             title={[item.title, item.place, timeRange(item, day)].filter(Boolean).join(' · ')}>
             <strong>{item.title}</strong>
+            {!index && <time>{timeRange(item, day)}</time>}
             {item.place && <span>{item.place}</span>}
-            <time>{index && !expanded ? localTime(item.startMs) : timeRange(item, day)}</time>
+            {!!index && <time>{expanded ? timeRange(item, day) : localTime(item.startMs)}</time>}
           </button>
-          {!index && <CourseTime item={item} minutes={countdownMinutes} />}
+          {!index && <CourseTime key={item.startMs} item={item} minutes={countdownMinutes} />}
         </div>
       </Fragment>)}
-      {!loading && visible.length === events.length && gap(null)}
-      <TaskList items={loose} label="未安排待办" complete={archive} expanded={expanded} />
+      {!loading && visible.length === events.length && gap(null, previewCount < events.length)}
+      <TaskList items={loose} label="未安排待办" complete={archive} expanded={expanded} closing={closing} />
     </div>
   </div>;
 }

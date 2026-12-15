@@ -8,6 +8,7 @@ import { setResident } from './resident';
 import { saveTeachingTerm } from './teachingWeek';
 import { textDocument } from './memoUi';
 import { MainWindow, QuickWindow } from './windows';
+import { layoutWriter } from './widgetLayout';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }));
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn() }));
@@ -268,6 +269,111 @@ describe('G06 悬浮窗', () => {
     expect(find('.float-fold').getAttribute('title')).toBe('另有 2 项');
     await click('展开日程');
     expect(host.querySelectorAll('.float-note')).toHaveLength(5);
+  });
+
+  it('提前二十分钟浮现，休眠恢复时直接校准，跨越整分不替换数字节点', async () => {
+    vi.useFakeTimers();
+    const start = Date.parse('2026-12-14T16:00:00+08:00');
+    vi.setSystemTime(start - 1_201_000);
+    vi.mocked(invoke).mockResolvedValueOnce({ theme: 'dark', countdownMinutes: 20 });
+    await act(async () => { await setResident({ countdownMinutes: 20 }); });
+    entries = [{ ...event, startMs: start, endMs: start + 90 * 60_000, title: '实验报告讨论' }];
+    await act(async () => root.render(<QuickWindow />));
+    await emit('float-mode', 'capsule');
+    expect(host.querySelector('.course-time')).toBeNull();
+    await act(async () => vi.advanceTimersByTimeAsync(1000));
+    const digits = find('.course-time span');
+    expect(digits.textContent).toBe('20:00');
+    vi.setSystemTime(start - 600_000);
+    await act(async () => { window.dispatchEvent(new Event('pageshow')); });
+    expect(digits.textContent).toBe('10:00');
+    await act(async () => vi.advanceTimersByTimeAsync(1000));
+    expect(find('.course-time span')).toBe(digits);
+    expect(digits.textContent).toBe('09:59');
+    vi.setSystemTime(start + 15 * 60_000);
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    expect(find('.course-time').textContent).toBe('进行中');
+    await click('查看已过和剩余时间');
+    expect(find('.course-detail').textContent).toContain('剩余 75:00');
+  });
+
+  it('连续反向收展保留当前高度，收尾移除退出的行，Esc 还原键盘焦点', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(now);
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const open = this.querySelector('[aria-expanded=true]');
+      return new DOMRect(0, 0, 320, open ? 166 : 108);
+    });
+    entries = ['买洗衣液', '拿快递', '交报告', '学 Rust'].map((title, i) =>
+      ({ ...note, title, id: 'memo:' + i, sourceId: String(i) }));
+    await act(async () => root.render(<QuickWindow />));
+    await emit('float-mode', 'capsule');
+    const heights = () => vi.mocked(invoke).mock.calls.flatMap(([cmd, args]) =>
+      cmd === 'float_layout' ? [(args as { height: number }).height] : []);
+    await click('展开日程');
+    await act(async () => vi.advanceTimersByTimeAsync(64));
+    const turningPoint = heights().at(-1)!;
+    expect(turningPoint).toBeGreaterThan(108);
+    expect(turningPoint).toBeLessThan(166);
+    const last = host.querySelectorAll<HTMLInputElement>('.float-note input')[3];
+    await act(async () => {
+      last.focus();
+      last.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    });
+    expect(document.activeElement).toBe(find('.float-fold'));
+    expect(last.closest('[inert]')).not.toBeNull();
+    await act(async () => vi.advanceTimersByTimeAsync(48));
+    expect(heights().at(-1)).toBeLessThan(turningPoint);
+    await click('展开日程');
+    await act(async () => vi.advanceTimersByTimeAsync(260));
+    expect(heights().at(-1)).toBe(166);
+    expect(last.closest('[inert]')).toBeNull();
+    await click('收起日程');
+    await act(async () => vi.advanceTimersByTimeAsync(240));
+    expect(heights().at(-1)).toBe(108);
+    expect(host.querySelectorAll('.float-note')).toHaveLength(2);
+    expect(invoke).not.toHaveBeenCalledWith('hide_window');
+  });
+
+  it('原生层繁忙时只保留最新高度，切到其他模式丢弃未发送帧', async () => {
+    const heights: number[] = [];
+    const release: (() => void)[] = [];
+    const writer = layoutWriter(({ height }) => {
+      heights.push(height);
+      return new Promise<void>((done) => release.push(done));
+    });
+    const put = (height: number) => writer.put({ height, courseStart: null }, () => expect.fail());
+    put(108);
+    put(124);
+    put(158);
+    put(115);
+    expect(heights).toEqual([108]);
+    release.shift()!();
+    await Promise.resolve();
+    expect(heights).toEqual([108, 115]);
+    put(166);
+    writer.cancel();
+    release.shift()!();
+    await Promise.resolve();
+    expect(heights).toEqual([108, 115]);
+  });
+
+  it('开启减少动态时展开直接给出最终高度，长列表仍有上限', async () => {
+    vi.mocked(invoke).mockResolvedValueOnce({ theme: 'dark', reduced: true });
+    await act(async () => { await setResident({ reduced: true }); });
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return new DOMRect(0, 0, 320, this.querySelector('[aria-expanded=true]') ? 834 : 108);
+    });
+    entries = Array.from({ length: 27 }, (_, i) =>
+      ({ ...note, title: '任务' + i, id: 'memo:' + i, sourceId: String(i) }));
+    await act(async () => root.render(<QuickWindow />));
+    await emit('float-mode', 'capsule');
+    await click('展开日程');
+    expect(host.querySelectorAll('.float-note')).toHaveLength(27);
+    await click('收起日程');
+    expect(host.querySelectorAll('.float-note')).toHaveLength(2);
+    expect(vi.mocked(invoke).mock.calls.flatMap(([cmd, args]) =>
+      cmd === 'float_layout' ? [(args as { height: number }).height] : [])).toEqual([108, 500, 108]);
   });
 
   it('关闭倒计时仍显示进行中，不影响独立设置的智能浮现', async () => {
