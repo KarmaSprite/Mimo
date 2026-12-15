@@ -1,3 +1,5 @@
+import { DateField } from './DayPicker';
+import { validDayInput } from './dates';
 import { TimeField } from './TimeField';
 import { Choice } from './Choice';
 import { useEffect, useState, type FormEvent } from 'react';
@@ -92,7 +94,7 @@ function CourseForm({ day, item, busy, hidden, onClose, onPreview }: FormControl
     event.preventDefault();
     const startMs = stamp(date, start);
     const endMs = stamp(date, end);
-    if (!(startMs < endMs)) {
+    if (!validDayInput(date, localDay()) || !(startMs < endMs)) {
       setError('请选择实际日期，结束须晚于开始。');
       return;
     }
@@ -101,7 +103,7 @@ function CourseForm({ day, item, busy, hidden, onClose, onPreview }: FormControl
   }}>
     <p className="planner-form-title">{item.title}</p>
     <fieldset disabled={busy || hidden}>
-      <label>实际日期<input type="date" min={localDay()} max="2099-12-31" value={date} required onChange={(event) => setDate(event.target.value)} /></label>
+      <label>实际日期<DateField label="实际日期" min={localDay()} value={date} required onChange={setDate} /></label>
       <div className="schedule-form-times">
         <label>开始时间<TimeField value={start} required onChange={(value) => setStart(value)} /></label>
         <label>结束时间<TimeField value={end} required onChange={(value) => setEnd(value)} /></label>

@@ -27,11 +27,19 @@ export function useCompletion(complete: (item: ScheduleItem) => Promise<void>) {
       }
       if (row?.isConnected && row.animate && row.offsetHeight && document.documentElement.dataset.motion !== 'reduced'
           && !window.matchMedia('(prefers-reduced-motion: reduce)').matches && !document.hidden) {
-        const animation = row.animate([ { overflow: 'hidden', height: row.offsetHeight + 'px', opacity: 1 },
-          { height: '0px', opacity: 0, overflow: 'hidden' },
-        ], { duration: 205, delay: Math.max(0, 105 - (performance.now() - started)), easing: 'cubic-bezier(.22,.72,.28,1)' });
-        // Hidden WebViews may suspend their animation timeline.
-        await Promise.race([animation.finished.catch(() => {}), new Promise((resolve) => window.setTimeout(resolve, 360))]);
+        try {
+          const animation = row.animate([
+            { overflow: 'hidden', height: row.offsetHeight + 'px', opacity: 1 },
+            { overflow: 'hidden', height: '0px', opacity: 0 },
+          ], { duration: 205, delay: Math.max(0, 105 - (performance.now() - started)), easing: 'cubic-bezier(.22,.72,.28,1)' });
+          const cancel = () => animation.cancel();
+          const timer = window.setTimeout(cancel, 360);
+          document.addEventListener('visibilitychange', cancel, { once: true });
+          try { await animation.finished; } finally {
+            window.clearTimeout(timer);
+            document.removeEventListener('visibilitychange', cancel);
+          }
+        } catch { /* Interruption cannot undo an accepted archive. */ }
       }
       success();
     } finally {

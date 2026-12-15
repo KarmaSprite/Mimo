@@ -79,12 +79,28 @@ export function UnderstandingSettings({ onBack, onChanged }: { onBack: () => voi
   ] as const;
   const [section, setSection] = useState<string>('appearance');
   return (
-    <section className="understanding-settings" aria-labelledby="settings-title">
+    <section className="understanding-settings" aria-labelledby="settings-title" onKeyDown={(event) => {
+      if (event.key === 'Escape' && !event.defaultPrevented && !event.nativeEvent.isComposing && !busy) {
+        if (event.currentTarget.querySelector('.course-progress, [aria-expanded=true], [role=alert]')) return;
+        event.preventDefault();
+        onBack();
+      }
+    }}>
       <header className="preferences-title">
         <button type="button" aria-label="返回" title="返回" className="icon-button back-button" disabled={busy} onClick={onBack}><ArrowLeft size={19} /><span className="sr-only">返回</span></button>
         <h1 id="settings-title">设置</h1>
       </header>
-      <nav className="preferences-nav" aria-label="设置类别">
+      <nav className="preferences-nav" aria-label="设置类别" onKeyDown={(event) => {
+        if (!['ArrowLeft','ArrowRight','ArrowDown','ArrowUp','Home','End'].includes(event.key)) return;
+        event.preventDefault();
+        const entries = [...event.currentTarget.querySelectorAll('button')];
+        const current = entries.indexOf(event.target as HTMLButtonElement);
+        const direction = ['ArrowUp','ArrowLeft'].includes(event.key) ? -1 : 1;
+        const index = event.key === 'Home' ? 0 : event.key === 'End' ? entries.length - 1 :
+          (current + direction + entries.length) % entries.length;
+        entries[index]?.focus();
+        entries[index]?.click();
+      }}>
         {sections.map(([key, label, Icon]) => <button type="button" className="button subtle" key={key}
           aria-current={section === key ? 'page' : undefined} aria-controls={'settings-' + key}
           onClick={() => setSection(key)}><Icon size={17} />{label}</button>)}

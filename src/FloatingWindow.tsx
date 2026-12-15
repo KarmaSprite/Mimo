@@ -133,7 +133,7 @@ function previewTasks(items: ScheduleItem[], today: string) {
 function TaskList({ items, complete, refresh, label, expanded, closing, extra = false }: {
   items: ScheduleItem[];
   complete: (item: ScheduleItem) => Promise<void>;
-  refresh: () => void;
+  refresh: (item: ScheduleItem) => void;
   label: string;
   expanded: boolean;
   closing: boolean;
@@ -152,7 +152,7 @@ function TaskList({ items, complete, refresh, label, expanded, closing, extra = 
         <input type="checkbox" aria-label={'完成并归档 ' + item.title} checked={pending(item)}
           disabled={pending(item)} onChange={(event) => {
             setError('');
-            void archive(item, event.currentTarget.closest('label'), () => { retireSlot(item); refresh(); },
+            void archive(item, event.currentTarget.closest('label'), () => { refresh(item); retireSlot(item); },
               () => setError('未能归档，请刷新后重试。'));
           }} />
         {pending(item) && <Check className="float-check" size={12} aria-hidden="true" />}
@@ -178,7 +178,11 @@ function DailyWidget({ view, stamp, onMain, clock, openClock, error }: {
   const [now, setNow] = useState(Date.now);
   const day = localDay(now);
   const week = useTeachingWeek(day);
-  const { items, loading, failed, refresh } = useDayItems(day, stamp);
+  const { items, loading, failed, refresh, remove } = useDayItems(day, stamp);
+  function archived(item: ScheduleItem) {
+    remove(item);
+    refresh();
+  }
   const { before, loose, complete } = useAgenda(items, day, now);
   const events = timeline(items, now);
   const [current, next] = events;
@@ -224,7 +228,7 @@ function DailyWidget({ view, stamp, onMain, clock, openClock, error }: {
 
   function gap(id: string | null, extra: boolean) {
     return <TaskList key={'gap:' + (id ?? 'tail')} items={gapTasks(id)}
-      label="间隔待办" complete={complete} refresh={refresh} expanded={expanded} closing={closing} extra={extra} />;
+      label="间隔待办" complete={complete} refresh={archived} expanded={expanded} closing={closing} extra={extra} />;
   }
   const fold = expanded ? '收起日程' : '展开日程';
   const hiddenDue = [loose, gapTasks(null), ...events.map((item) => gapTasks(item.id))].reduce((sum, group, index) => {
@@ -291,7 +295,7 @@ function DailyWidget({ view, stamp, onMain, clock, openClock, error }: {
         </div>
       </Fragment>)}
       {!loading && visible.length === events.length && gap(null, previewCount < events.length)}
-      <TaskList items={loose} label="未安排待办" complete={complete} refresh={refresh} expanded={expanded} closing={closing} />
+      <TaskList items={loose} label="未安排待办" complete={complete} refresh={archived} expanded={expanded} closing={closing} />
     </div>
   </div>;
 }

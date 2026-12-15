@@ -48,8 +48,12 @@ export function useDayItems(day: string, stamp: number) {
       window.removeEventListener('focus', refresh);
     };
   }, [key, day, version, refresh]);
+  function remove(item: ScheduleItem) {
+    setView((old) => !old?.items ? old : { ...old, items: old.items.filter((entry) =>
+      entry.id !== item.id || (entry.sourceRev ?? entry.rev) !== (item.sourceRev ?? item.rev)) });
+  }
   const current = view?.key === key ? view.items : undefined;
-  return { items: current ?? [], loading: current === undefined, failed: current === null, refresh };
+  return { items: current ?? [], loading: current === undefined, failed: current === null, refresh, remove };
 }
 
 export function useClock(stamp: number) {

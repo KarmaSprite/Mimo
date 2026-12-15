@@ -3,23 +3,11 @@ import { AlertTriangle, Bell, MapPin, X } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { ScheduleDraft, ScheduleItem, SchedulePreview as ChangePreview } from './schedule';
 
-const zone = 'Asia/Shanghai';
-const calendar = new Intl.DateTimeFormat('sv-SE', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' });
-const clock = new Intl.DateTimeFormat('zh-CN', { timeZone: zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-const fullDate = new Intl.DateTimeFormat('zh-CN', { timeZone: zone, month: 'long', day: 'numeric', weekday: 'long' });
-const shortDate = new Intl.DateTimeFormat('zh-CN', { timeZone: zone, month: 'numeric', day: 'numeric' });
+import { DateField } from './DayPicker';
+import { localDay, localTime, dayLabel, stamp, validDayInput } from './dates';
+export { firstScheduleDay, lastScheduleDay, localDay, localTime, dayLabel, shiftDay, stamp } from './dates';
 
-export const firstScheduleDay = '2000-01-01';
-export const lastScheduleDay = '2099-12-31';
-
-export const localDay = (ms = Date.now()) => calendar.format(ms);
-export const localTime = (ms: number) => clock.format(ms);
-export const dayLabel = (day: string) => fullDate.format(Date.parse(day + 'T00:00:00+08:00'));
-export const shiftDay = (day: string, days: number) => localDay(Date.parse(day + 'T00:00:00+08:00') + days * 86_400_000);
-
-export function stamp(day: string, time: string) {
-  return Date.parse(day + 'T' + time + ':00+08:00');
-}
+const shortDate = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', month: 'numeric', day: 'numeric' });
 
 function timeAt(ms: number, day: string) {
   return localDay(ms) === day ? localTime(ms) : shortDate.format(ms) + ' ' + localTime(ms);
@@ -101,11 +89,11 @@ export function ScheduleForm({ day, item, busy, hidden = false, onPreview, onClo
     event.preventDefault();
     const startMs = stamp(startDay, startTime);
     const endMs = endTime ? stamp(endDay, endTime) : undefined;
-    if (!title.trim() || !Number.isFinite(startMs)) {
+    if (!title.trim() || !validDayInput(startDay) || !Number.isFinite(startMs)) {
       setError('请填写标题、开始日期和时间。');
       return;
     }
-    if (endMs !== undefined && (!Number.isFinite(endMs) || endMs <= startMs)) {
+    if ((endDay && !validDayInput(endDay)) || (endMs !== undefined && (!validDayInput(endDay) || !Number.isFinite(endMs) || endMs <= startMs))) {
       setError('结束时间须晚于开始时间。跨天时请选择结束日期。');
       return;
     }
@@ -133,13 +121,12 @@ export function ScheduleForm({ day, item, busy, hidden = false, onPreview, onClo
       <fieldset disabled={busy || hidden}>
         <label>标题<input value={title} maxLength={200} onChange={(event) => setTitle(event.target.value)} required /></label>
         <div className="schedule-form-times">
-          <label>开始日期<input type="date" min={firstScheduleDay} max={lastScheduleDay} value={startDay} required onChange={(event) => {
-            const next = event.target.value;
+          <label>开始日期<DateField label="开始日期" value={startDay} required onChange={(next) => {
             if (endDay === startDay) setEndDay(next);
             setStartDay(next);
           }} /></label>
           <label>开始时间<TimeField value={startTime} required onChange={(value) => setStartTime(value)} /></label>
-          <label>结束日期<input type="date" min={firstScheduleDay} max={lastScheduleDay} value={endDay} onChange={(event) => setEndDay(event.target.value)} /></label>
+          <label>结束日期<DateField label="结束日期" value={endDay} required={!!endTime} onChange={setEndDay} /></label>
           <label>结束时间 <small>选填</small><TimeField value={endTime} onChange={(value) => setEndTime(value)} /></label>
         </div>
         <label>地点 <small>选填</small><input value={place} maxLength={200} onChange={(event) => setPlace(event.target.value)} /></label>
@@ -202,14 +189,14 @@ export function GoalDateForm({ item, busy, onSave, onClose }: {
 }) {
   const [date, setDate] = useState(item.goalDay ?? '');
   return (
-    <form className="schedule-form" onSubmit={(event) => { event.preventDefault(); onSave(date || null); }}>
+    <form className="schedule-form" onSubmit={(event) => { event.preventDefault(); if (!date || validDayInput(date)) onSave(date || null); }}>
       <p>{item.title}</p>
       <fieldset disabled={busy}>
-        <label>考试日期<input type="date" min={firstScheduleDay} max={lastScheduleDay} value={date} onChange={(event) => setDate(event.target.value)} /></label>
+        <label>考试日期<DateField label="考试日期" value={date} onChange={setDate} /></label>
       </fieldset>
       <div className="schedule-dialog-actions">
         <button type="button" className="button subtle" disabled={busy} onClick={onClose}>取消</button>
-        <button type="submit" className="button primary" disabled={busy}>保存考试日期</button>
+        <button type="submit" className="button primary" disabled={busy || (!!date && !validDayInput(date))}>保存考试日期</button>
       </div>
     </form>
   );

@@ -516,6 +516,23 @@ describe('G04 日程页 DOM 交互', () => {
     await click(button('今天'));
   });
 
+  it('表单选日不提交预览，拒绝无效闰日并支持连续输入八位日期', async () => {
+    await render();
+    await click(button('添加固定安排'));
+    const input = field('开始日期');
+    await setValue(input, '2025-02-29');
+    expect(input.validity.valid).toBe(false);
+    await setValue(input, '20280228');
+    expect(input.value).toBe('2028-02-28');
+    await click(button('选择开始日期'));
+    await click(button('2028-02-29'));
+    expect(input.value).toBe('2028-02-29');
+    expect(field('结束日期').value).toBe('2028-02-29');
+    expect(invoke).not.toHaveBeenCalledWith('schedule_preview', expect.anything());
+    expect(document.activeElement).toBe(button('选择开始日期'));
+    await click(button('取消', dialog()));
+  });
+
   it('快速切到另一日再返回时，过时同日结果不会覆盖最新数据', async () => {
     const pending: Array<{ day: string; resolve: (data: ScheduleData) => void }> = [];
     dayRequest = (day) => new Promise((resolve) => { pending.push({ day, resolve }); });
@@ -636,6 +653,22 @@ describe('G09 空档待办', () => {
     expect(container.querySelector('.agenda-gap')).toBeNull();
     expect(invoke).not.toHaveBeenCalledWith('schedule_reorder', expect.anything());
     expect(invoke).not.toHaveBeenCalledWith('plan_preview', expect.anything());
+  });
+
+  it('从课间拖回右侧指定顺序，写入失败后仍在原来的课间', async () => {
+    const source = memo('laundry');
+    placeInGap(source, today, meeting());
+    await render();
+    await click(button('今天'));
+    const gap = find('.agenda-gap');
+    const target = find('.agenda-right [data-memo-id="memo:rust"]');
+    vi.spyOn(target, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, -60, 200, 38));
+    await dragEvent(gap, 'dragstart');
+    vi.mocked(invoke).mockRejectedValueOnce('write_failed');
+    await dragEvent(target, 'drop');
+    expect(invoke).toHaveBeenCalledWith('schedule_reorder', expect.anything());
+    expect(at('09:10').before(meeting().id)[0].id).toBe(source.id);
+    expect(find('[role=alert]').textContent).toContain('顺序未保存');
   });
 
   it('归档失败保留空档与待办，成功归档后恢复不遗留完成状态', async () => {

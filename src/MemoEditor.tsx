@@ -356,13 +356,31 @@ export function MemoEditor({ id, quick = false, editorRef, onBack, backLabel = '
             </button>
           )}
           {memo && !recovery && (
-            <details className="action-menu">
+            <details className="action-menu" onBlur={(event) => {
+              if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget as Node)) event.currentTarget.open = false;
+            }} onKeyDown={(event) => {
+              if (event.key === 'Escape') {
+                event.stopPropagation();
+                event.preventDefault();
+                event.currentTarget.open = false;
+                event.currentTarget.querySelector('summary')?.focus();
+              } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                event.preventDefault();
+                event.currentTarget.open = true;
+                const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('button:enabled')];
+                const index = buttons.indexOf(event.target as HTMLButtonElement);
+                const next = event.key === 'ArrowDown' ? index + 1 : (index < 0 ? 0 : index) - 1;
+                buttons[(next + buttons.length) % buttons.length]?.focus();
+              }
+            }}>
               <summary className="icon-button" aria-label="更多备忘操作" title="更多备忘操作"><Ellipsis size={19} /></summary>
               <div className="action-options" aria-label="备忘操作">
                 {actions.map((action) => {
                   const { label, icon: Icon } = actionInfo[action];
                   return <button type="button" className="button subtle" key={action} disabled={busy} onClick={(event) => {
-                    event.currentTarget.closest('details')?.removeAttribute('open');
+                    const menu = event.currentTarget.closest('details');
+                    menu?.removeAttribute('open');
+                    menu?.querySelector('summary')?.focus({ preventScroll: true });
                     if (action === 'purge') setConfirm(true);
                     else void act(action);
                   }}><Icon size={16} />{label}</button>;

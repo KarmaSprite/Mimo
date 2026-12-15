@@ -1,3 +1,5 @@
+import { DateField } from './DayPicker';
+import { validDayInput } from './dates';
 import { TimeField } from './TimeField';
 import { Choice } from './Choice';
 import { saveTeachingTerm } from './teachingWeek';
@@ -83,6 +85,10 @@ export function CourseImportSettings() {
     setError('');
     try {
       if (!preview) {
+        if (!validDayInput(draft.startDate) || new Date(draft.startDate).getUTCDay() !== 1) {
+          setError('请先选择第一教学周的周一。');
+          return;
+        }
         setPreview(await previewCourseImport(draft));
       } else {
         await confirmCourseImport(preview.token);
@@ -99,7 +105,11 @@ export function CourseImportSettings() {
   const start = page * pageSize;
   return <section className="course-import" aria-labelledby="course-import-title">
     <h2 id="course-import-title">导入课表</h2>
-    <p>从浏览器粘贴正方课表，或选择 CSV、静态 HTML、WakeUp 备份。导入前建议先备份。</p>
+    {draft && <ol className="course-progress" aria-label="导入进度">
+      <li>读取课表</li><li aria-current={!preview ? 'step' : undefined}>核对课程</li>
+      <li aria-current={preview ? 'step' : undefined}>确认导入</li>
+    </ol>}
+    {!draft && <p>从常用浏览器复制正方课表，或选择 CSV、静态 HTML、WakeUp 备份。</p>}
     <details><summary>查看文件格式</summary>
       <p>CSV 首行按顺序填写「课程名称,星期,开始节数,结束节数,老师,地点,周数」。星期用 1 至 7 表示。周数可填 1-5、7-11单、12-16双。</p>
       <p>HTML 需要星期表头和节次行。WakeUp 文件扩展名为 .wakeup_schedule，第一周从文件所给日期所在周的周一算起。</p>
@@ -121,7 +131,7 @@ export function CourseImportSettings() {
       {draft && <>
         <p>请核对课程是否齐全。确认后会同步整个学期，旧课表中未包含的时段可能被移除。</p>
         <div className="term-fields">
-          <label>第一教学周开始日期（周一）<input type="date" value={draft.startDate} onChange={(e) => edit({ ...draft, startDate: e.target.value })} /></label>
+          <label>第一教学周开始日期（周一）<DateField label="第一教学周开始日期" value={draft.startDate} required monday onChange={(startDate) => edit({ ...draft, startDate })} /></label>
           <label>学期周数<input type="number" min={1} max={53} value={draft.maxWeek || ''} onChange={(e) => edit({ ...draft, maxWeek: Number(e.target.value) })} /></label>
         </div>
         <p>共 {draft.rows.length} 条课程。按北京时间填写每节课的起止时间，单独设置的课程时间优先。</p>

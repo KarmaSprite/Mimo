@@ -1,4 +1,4 @@
-import { FileImage, FileText, Pin, Search } from 'lucide-react';
+import { FileImage, FileText, Pin, Search, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { maskPreview, memoTitle } from './memoUi';
 import { listMemos, watchMemos, type Memo, type Scope } from './memos';
@@ -76,10 +76,29 @@ export function useMemoCollection(scope: Scope, query: string, enabled: boolean,
 
 export function SearchField({ query, onQuery }: { query: string; onQuery: (query: string) => void }) {
   return (
-    <label className="search-field">
+    <div className="search-field">
       <Search aria-hidden="true" size={16} />
-      <input type="search" aria-label="搜索备忘" placeholder="搜索备忘…" value={query} spellCheck={false} onChange={(event) => onQuery(event.currentTarget.value)} />
-    </label>
+      <input type="search" aria-label="搜索备忘" placeholder="搜索备忘…" value={query} spellCheck={false} onChange={(event) => onQuery(event.currentTarget.value)}
+        onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+          if (event.key === 'Escape' && query) {
+            event.preventDefault();
+            event.stopPropagation();
+            onQuery('');
+          }
+          if (event.key === 'ArrowDown' || event.key === 'Enter') {
+            event.preventDefault();
+            if (event.repeat) return;
+            const first = event.currentTarget.closest('aside')?.querySelector<HTMLButtonElement>('.memo-row');
+            first?.focus();
+            if (event.key === 'Enter') first?.click();
+          }
+        }} />
+      {query && <button type="button" className="icon-button" aria-label="清空搜索" onClick={(event) => {
+        event.currentTarget.parentElement?.querySelector('input')?.focus();
+        onQuery('');
+      }}><X size={15}/></button>}
+    </div>
   );
 }
 
@@ -90,10 +109,24 @@ export function MemoList({ memos, selectedId, onSelect, empty, compact = false }
   empty: ReactNode;
   compact?: boolean;
 }) {
-  if (memos.length === 0) return <div className="list-empty">{empty}</div>;
+  if (memos.length === 0) return <div className="list-empty" role="status">{empty}</div>;
 
   return (
-    <ul className={`memo-list${compact ? ' compact-list' : ''}`}>
+    <ul className={`memo-list${compact ? ' compact-list' : ''}`} aria-label="备忘结果" onKeyDown={(event) => {
+      if (event.nativeEvent.isComposing) return;
+      if (event.key === 'Escape') {
+        const field = event.currentTarget.closest('aside')?.querySelector<HTMLInputElement>('input[type=search]');
+        if (field) { event.preventDefault(); field.focus(); }
+        return;
+      }
+      if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+      event.preventDefault();
+      const rows = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('.memo-row')];
+      const n = rows.indexOf(event.target as HTMLButtonElement);
+      const index = event.key === 'Home' ? 0 : event.key === 'End' ? rows.length - 1 :
+        Math.min(rows.length - 1, Math.max(0, n + (event.key === 'ArrowDown' ? 1 : -1)));
+      rows[index]?.focus();
+    }}>
       {memos.map((memo) => {
         const title = memoTitle(memo);
         const snippet = memo.masked ? '' : memo.plain.trim().slice(0, 120);

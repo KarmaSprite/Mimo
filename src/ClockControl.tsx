@@ -1,6 +1,6 @@
 import { Choice } from './Choice';
 import { Bell, ChevronDown, Pause, Play, Plus, SlidersHorizontal, Square, Timer } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { clockDuration, useClock, useDayItems } from './clock';
 import { localDay, localTime, ScheduleDialog } from './ScheduleEditor';
 
@@ -44,6 +44,11 @@ export function ClockPanel({ clock, stamp, onClose }: { clock: Clock; stamp: num
   const selected = options.find((item) => item.id === task);
   const focus = state?.focus;
   const active = focus && !focus.finished;
+  const focusId = focus ? focus.taskId ?? 'free' : null;
+  useEffect(() => {
+    setExpanded(false);
+    setTask(focusId && focusId !== 'free' ? focusId : '');
+  }, [focusId]);
   const missed = state?.reminders.filter((item) => item.missed).length ?? 0;
   const validDuration = /^\d+$/.test(minutes) && Number.isInteger(+minutes) && +minutes >= 1 && +minutes <= 1440;
   const canStart = !busy && validDuration && (!task || selected) && (!active || (focus.taskId ?? '') !== task);
@@ -90,7 +95,10 @@ export function ClockPanel({ clock, stamp, onClose }: { clock: Clock; stamp: num
           <Play size={15} fill="currentColor" />{active ? '切换专注' : '开始专注'}
         </button>}
         <button type="button" aria-expanded={expanded} className="button subtle clock-config" disabled={busy}
-          onClick={() => setExpanded(!expanded)}>
+          onClick={() => {
+            if (expanded && !validDuration) setMinutes('25');
+            setExpanded(!expanded);
+          }}>
           <SlidersHorizontal size={15} />{expanded ? '收起选项' : active ? '切换事项' : '时长与事项'}<ChevronDown size={14} />
         </button>
       </form>

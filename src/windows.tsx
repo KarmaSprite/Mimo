@@ -130,6 +130,20 @@ export function MainWindow({ desktop, initialPage }: {
   const [startupWarning, setStartupWarning] = useState('');
   const [hotkeyAvailable, setHotkeyAvailable] = useState<boolean | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const settingsAnchor = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const home = document.querySelector<HTMLElement>('.desk-menu .menu-toggle');
+    if (settingsOpen) {
+      const current = document.activeElement;
+      settingsAnchor.current = current instanceof HTMLElement && current !== document.body && !current.closest('[hidden]')
+        ? current : home;
+      document.querySelector<HTMLElement>('.preferences-nav [aria-current="page"]')?.focus({ preventScroll: true });
+    } else if (settingsAnchor.current) {
+      const previous = settingsAnchor.current;
+      settingsAnchor.current = null;
+      (previous.isConnected && !previous.closest('[hidden]') ? previous : home)?.focus({ preventScroll: true });
+    }
+  }, [settingsOpen]);
   const input = useRef<HTMLTextAreaElement>(null);
   const editor = useRef<MemoEditorHandle>(null);
   const navigation = useRef(0);
@@ -139,6 +153,12 @@ export function MainWindow({ desktop, initialPage }: {
   useEffect(() => {
     if (startup !== 'ready' || !desktop) return;
     function settingsShortcut(event: KeyboardEvent) {
+      if (event.ctrlKey && !event.altKey && !event.shiftKey && !event.isComposing && !event.repeat
+          && event.key.toLowerCase() === 'f' && !document.querySelector('dialog[open]')) {
+        const search = document.querySelector<HTMLButtonElement>('.desk-search');
+        if (search) { event.preventDefault(); search.click(); }
+        return;
+      }
       if (!event.ctrlKey || event.altKey || event.shiftKey || event.isComposing || event.repeat
           || event.key !== ',' || document.querySelector('dialog[open]')) return;
       event.preventDefault();
@@ -320,7 +340,7 @@ export function MainWindow({ desktop, initialPage }: {
             <Settings size={14} />快捷键未启用，可能已被占用。
           </button>
         </span>}
-        {!settingsOpen && <button type="button" className="icon-button desk-search" aria-label="搜索" title="搜索备忘" onClick={() => {
+        {!settingsOpen && <button type="button" className="icon-button desk-search" aria-label="搜索" title="搜索备忘 (Ctrl+F)" aria-keyshortcuts="Control+F" onClick={() => {
           navigate({ kind: 'list' }, 'active');
           requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.sidebar input[type=search]')?.focus());
         }}><Search size={18} /></button>}
@@ -387,7 +407,7 @@ export function MainWindow({ desktop, initialPage }: {
             <section className="main-compose" aria-labelledby="compose-title">
               {panelOpen && <button type="button" className="button subtle back-button mobile-back" onClick={() => navigate({ kind: 'list' })}><ArrowLeft size={17} />返回列表</button>}
               <h2 id="compose-title">新建备忘</h2>
-              <p>写下文字或粘贴图片，内容保存在这台电脑上。</p>
+              <p>文字和图片都保存在这台电脑上。</p>
               <Composer controller={composer} inputRef={input} labelledBy="compose-title" disabled={!desktop} previewActive={!settingsOpen}
                 refreshStamp={refreshStamp} interpretation={interpretation} onSource={openSource} />
             </section>

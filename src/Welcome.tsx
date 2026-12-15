@@ -87,7 +87,12 @@ export function Welcome({ onFinish }: { onFinish: (home: Profile['home'], warnin
       <button type="button" className="button subtle" disabled={busy} onClick={() => finish({ ...defaultProfile, home: 'compose' })}>跳过</button>
     </header>
     <div className="welcome-scroll">
-      <section className="welcome-content" aria-labelledby="welcome-heading">
+      <section key={step} className="welcome-content" aria-labelledby="welcome-heading" onKeyDown={(event) => {
+        if (event.key === 'Escape' && step > 0 && !busy && !event.defaultPrevented && !event.nativeEvent.isComposing) {
+          event.preventDefault();
+          setStep(step - 1);
+        }
+      }}>
         <span className="sr-only">第 {step + 1} 步，共 3 步</span>
         <h1 id="welcome-heading" ref={heading} tabIndex={-1}>{headings[step]}</h1>
         <p className="welcome-preview" aria-live="polite">

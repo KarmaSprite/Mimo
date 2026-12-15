@@ -13,6 +13,7 @@ import './desktop.css';
 import './experience.css';
 import './desk.css';
 import './time-field.css';
+import './secondary.css';
 import { connectResident } from './resident';
 
 const desktop = isTauri();

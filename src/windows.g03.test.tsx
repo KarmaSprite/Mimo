@@ -187,7 +187,7 @@ describe('G03 输入和剪贴板', () => {
     await act(async () => root.render(<MainWindow desktop initialPage="list" />));
     const field = select<HTMLTextAreaElement>('textarea');
     await act(async () => input(field, notice));
-    await act(async () => input(select<HTMLInputElement>('input[type="date"]'), '2026-12-12'));
+    await act(async () => input(select<HTMLInputElement>('input[aria-label="参考日"]'), '2026-12-12'));
     await elapse(500);
     expect(commands('interpret_preview')).toHaveLength(1);
 
@@ -365,7 +365,7 @@ describe('G03 整理与确认', () => {
     await openEditor(before);
     await act(async () => button('整理').click());
     expect(select('[aria-label="整理建议"]').textContent).toContain('正在整理');
-    await act(async () => input(select<HTMLInputElement>('input[type="date"]'), '2026-12-16'));
+    await act(async () => input(select<HTMLInputElement>('input[aria-label="参考日"]'), '2026-12-16'));
     await act(async () => button('整理').click());
     expect(select('[aria-label="整理建议"]').textContent).toContain('显示新参考日的整理');
     await act(async () => old.resolve({ ...blankReview, question: '过期整理不得显示' }));
@@ -378,7 +378,7 @@ describe('G03 整理与确认', () => {
   });
 
   it('旧备忘显示当日，改参考日后在整理时先保存日期，重开读取已保存参考日', async () => {
-    const dateField = () => select<HTMLInputElement>('input[type="date"]');
+    const dateField = () => select<HTMLInputElement>('input[aria-label="参考日"]');
     const legacy = { ...memo, reference: null };
     const changed = '2024-02-29';
     replies.set('memo_save', (args) => {
@@ -417,7 +417,7 @@ describe('G03 整理与确认', () => {
     replies.set('memo_save', (args) => commands('memo_save').length === 1 ?
       first.promise : editedMemo(args, { ...before, rev: before.rev + 1 }));
     await openEditor(before);
-    const date = select<HTMLInputElement>('input[type="date"]');
+    const date = select<HTMLInputElement>('input[aria-label="参考日"]');
     const title = select<HTMLInputElement>('[aria-label="备忘标题"]');
     expect(date.value).toBe(before.reference);
     await act(async () => input(title, '第一次停顿'));

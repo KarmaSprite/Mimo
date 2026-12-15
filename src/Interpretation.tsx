@@ -1,3 +1,4 @@
+import { DateField } from './DayPicker';
 import { CalendarDays, Check, RotateCcw, Sparkles, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
@@ -27,8 +28,7 @@ export function ReferenceDate({ value, onChange, disabled }: { value: string; on
     <label className="reference-date">
       <CalendarDays size={15} aria-hidden="true" />
       <span>参考日</span>
-      <input type="date" aria-label="参考日" min="2000-01-01" max="2099-12-31" aria-invalid={!validReference(value)} value={value} disabled={disabled}
-        onChange={(event) => onChange(event.currentTarget.value)} />
+      <DateField label="参考日" required value={value} disabled={disabled} onChange={onChange} />
     </label>
   );
 }

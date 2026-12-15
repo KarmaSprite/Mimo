@@ -9,7 +9,7 @@ function positionList(button: HTMLButtonElement, panel: HTMLDivElement) {
   const under = window.innerHeight - box.bottom - 12;
   const above = under < Math.min(panel.childElementCount * 34 + 12, 286) && under < box.top - 12;
   const maxHeight = Math.max(38, Math.min(286, above ? box.top - 12 : under));
-  const width = Math.min(window.innerWidth - 16, Math.max(box.width, 172, Math.min(360, panel.scrollWidth + 16)));
+  const width = Math.min(window.innerWidth - 16, Math.max(box.width, 172, Math.min(360, Math.max(0, ...Array.from(panel.querySelectorAll<HTMLElement>('[role=option] span'), (el) => el.scrollWidth + 54)))));
   const left = Math.max(8, Math.min(box.right - width, window.innerWidth - width - 8));
   const height = Math.min(maxHeight, panel.childElementCount * 34 + 12);
   const top = Math.max(6, Math.min(window.innerHeight - height - 6, above ? box.top - 5 - height : box.bottom + 5));

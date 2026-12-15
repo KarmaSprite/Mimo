@@ -232,7 +232,16 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
       if (document.hidden) hide();
       else show();
     }
-    const tick = window.setInterval(() => setNow(Date.now()), 15_000);
+    let tick: number;
+    function scheduleTick() {
+      window.clearTimeout(tick);
+      if (document.hidden) return;
+      const time = Date.now();
+      setNow(time);
+      tick = window.setTimeout(scheduleTick, 60_000 - time % 60_000);
+    }
+    scheduleTick();
+    document.addEventListener('visibilitychange', scheduleTick);
     function cancelPlanningDrag(event: KeyboardEvent) {
       if (event.key === 'Escape') {
         endDrag();
@@ -249,7 +258,8 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
     window.addEventListener('keydown', cancelPlanningDrag);
     document.addEventListener('visibilitychange', visibilityChanged);
     return () => {
-      window.clearInterval(tick);
+      window.clearTimeout(tick);
+      document.removeEventListener('visibilitychange', scheduleTick);
       window.removeEventListener('focus', refocus);
       window.removeEventListener('keydown', cancelPlanningDrag);
       document.removeEventListener('visibilitychange', visibilityChanged);
@@ -501,9 +511,23 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
     return null;
   }
 
-  function applyOrder(ids: string[], focus = '') {
+  function applyOrder(ids: string[], focus = '', fromGap?: ScheduleItem) {
     void run(async () => {
-      await reorderSchedule(day, ids);
+      try {
+        await reorderSchedule(day, ids);
+      } catch (reason) {
+        moveFocus.current = null;
+        throw reason;
+      }
+      if (fromGap) {
+        try { returnToMemos(fromGap); }
+        catch {
+          moveFocus.current = null;
+          refresh();
+          setMessage({ text: '顺序已更新，待办仍在原来的课间。请重试放回。', error: true });
+          return;
+        }
+      }
       if (!present.current) return;
       restoreOrderFocus.current = focus;
       const due = tasks.find((item) => dueToday(item, today) && ids.indexOf(item.id) > ids.indexOf(focus)
@@ -521,13 +545,14 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
     reorder(item.id, target.id, offset > 0);
   }
 
-  function reorder(from: string, target: string, after: boolean) {
+  function reorder(from: string, target: string, after: boolean, fromGap?: ScheduleItem) {
     if (from === target || !orderedIds.includes(from) || !visibleIds.includes(target)) return;
     const next = orderedIds.filter((id) => id !== from);
     const index = next.indexOf(target);
     if (index < 0) return;
     next.splice(index + (after ? 1 : 0), 0, from);
-    if (next.some((id, i) => id !== orderedIds[i])) applyOrder(next, from);
+    if (next.some((id, i) => id !== orderedIds[i])) applyOrder(next, from, fromGap);
+    else if (fromGap) returnToMemos(fromGap);
   }
 
   function beginDrag(event: DragEvent, item: ScheduleItem, timeline: boolean) {
@@ -580,8 +605,8 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
           : target && after ? 0 : siblings.length;
         placeInGap(item, day, anchor, siblings[position]?.id);
       } else {
-        if (timeline) returnToMemos(item);
-        if (target && (target.bucket === 'note') === (item.bucket === 'note')) reorder(item.id, target.id, after);
+        if (target && (target.bucket === 'note') === (item.bucket === 'note')) reorder(item.id, target.id, after, timeline ? item : undefined);
+        else if (timeline) returnToMemos(item);
         else if (!target && !timeline) {
           const last = (item.bucket === 'note' ? notes : tasks).at(-1);
           if (last) reorder(item.id, last.id, true);

@@ -48,12 +48,15 @@ export function trackAgendaPointer(event: ReactPointerEvent<HTMLElement>, callba
       ghost.className = 'agenda-lift';
       ghost.setAttribute('aria-hidden', 'true');
       ghost.textContent = row.querySelector('.agenda-row-name span')?.textContent ?? '';
-      ghost.style.width = box.width + 'px';
+      const width = Math.min(246, box.width);
+      ghost.style.width = width + 'px';
+      ghost.style.left = ((clientX - box.left) * (1 - width / box.width)) + 'px';
       document.body.appendChild(ghost);
       row.dataset.lifting = 'true';
       row.setPointerCapture?.(pointerId);
     }
-    ghost.style.transform = 'translate3d(' + (box.left + x - clientX) + 'px,' + (box.top + y - clientY) + 'px,0)';
+    const top = y >= 58 ? y - 52 : y + 12;
+    ghost.style.transform = 'translate3d(' + (box.left + x - clientX) + 'px,' + top + 'px,0)';
     point();
   }
   function stop() {
