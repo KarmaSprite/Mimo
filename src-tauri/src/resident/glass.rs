@@ -6,7 +6,7 @@ use windows::{
         Foundation::HWND,
         Graphics::Dwm::{
             DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE,
-            DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND, DWMWCP_ROUND,
+            DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND,
         },
         System::LibraryLoader::{GetModuleHandleW, GetProcAddress},
     },
@@ -47,12 +47,8 @@ pub(super) fn sync(app: &AppHandle, glass: bool, clarity: u8) {
         if !set_frost(hwnd, frost) && frost != Frost::Off {
             set_frost(hwnd, Frost::Off);
         }
-        // The floating window already has its own DPI-aware clipping region.
-        let corners = if label == "main" {
-            DWMWCP_ROUND
-        } else {
-            DWMWCP_DONOTROUND
-        };
+        // Avoid a second outline at a different radius behind either WebView.
+        let corners = DWMWCP_DONOTROUND;
         let border = DWMWA_COLOR_NONE;
         // SAFETY: both attributes take one DWORD copied synchronously by DWM.
         unsafe {

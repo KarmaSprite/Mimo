@@ -144,13 +144,10 @@ pub(super) fn position(
     Ok(saved)
 }
 
-// One region clips the WebView and the native blur together, including fractional DPI.
-// SetWindowRgn takes ownership only after a successful call.
 #[cfg(windows)]
 fn round_outline(window: &WebviewWindow, rect: Rect, scale: f64, mode: Mode) {
     use tauri::Manager;
     use windows::Win32::Foundation::HWND;
-    use windows::Win32::Graphics::Gdi::{CreateRoundRectRgn, DeleteObject, SetWindowRgn};
     let app = window.app_handle();
     let radius = match mode {
         Mode::Capsule => 19.,
@@ -166,13 +163,7 @@ fn round_outline(window: &WebviewWindow, rect: Rect, scale: f64, mode: Mode) {
         return;
     }
     let Ok(hwnd) = window.hwnd() else { return };
-    let region = unsafe { CreateRoundRectRgn(0, 0, rect.w + 1, rect.h + 1, diameter, diameter) };
-    if region.is_invalid() {
-        return;
-    }
-    if unsafe { SetWindowRgn(HWND(hwnd.0), Some(region), true) } == 0 {
-        let _ = unsafe { DeleteObject(region.into()) };
-    } else {
+    if crate::platform::chrome::round(HWND(hwnd.0), rect.w, rect.h, diameter) {
         super::with(app, |s| s.outline = desired);
     }
 }

@@ -69,6 +69,10 @@ pub(super) fn sync(window: &WebviewWindow, show: bool) -> Result<(), String> {
         apply(window, top, show)?;
         with(app, |s| s.layer.applied = Some(top));
     }
+    #[cfg(windows)]
+    if !top {
+        keep_above_shell(window);
+    }
     if timer {
         // Re-evaluate the current mode when the pulse expires. A stale timer
         // must never demote a subsequently opened capture or clock dialog.
@@ -86,6 +90,64 @@ pub(super) fn sync(window: &WebviewWindow, show: bool) -> Result<(), String> {
         });
     }
     Ok(())
+}
+
+#[cfg(windows)]
+fn keep_above_shell(window: &WebviewWindow) {
+    use windows::Win32::{
+        Foundation::HWND,
+        UI::WindowsAndMessaging::{
+            GetClassNameW, GetForegroundWindow, GetShellWindow, GetWindow, GetWindowLongW,
+            SetWindowPos, GWL_EXSTYLE, GW_HWNDNEXT, GW_HWNDPREV, HWND_NOTOPMOST, SWP_NOACTIVATE,
+            SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, WS_EX_TOPMOST,
+        },
+    };
+    // Explorer can place its desktop above HWND_BOTTOM. Only correct this
+    // when the desktop itself is active, and keep all ordinary apps above us.
+    unsafe {
+        let desktop = GetForegroundWindow();
+        if desktop.0.is_null() {
+            return;
+        }
+        if desktop != GetShellWindow() {
+            let mut class = [0; 64];
+            let len = GetClassNameW(desktop, &mut class).max(0) as usize;
+            if !matches!(
+                String::from_utf16_lossy(&class[..len]).as_str(),
+                "Progman" | "WorkerW"
+            ) {
+                return;
+            }
+        }
+        let Ok(handle) = window.hwnd() else { return };
+        let hwnd = HWND(handle.0);
+        let mut cursor = desktop;
+        // Bound the walk even if Explorer recreates a window during the check.
+        for _ in 0..32 {
+            let Ok(below) = GetWindow(cursor, GW_HWNDNEXT) else {
+                return;
+            };
+            if below == hwnd {
+                let after = GetWindow(desktop, GW_HWNDPREV)
+                    .ok()
+                    .filter(|w| GetWindowLongW(*w, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 == 0)
+                    .unwrap_or(HWND_NOTOPMOST);
+                if GetForegroundWindow() == desktop {
+                    let _ = SetWindowPos(
+                        hwnd,
+                        Some(after),
+                        0,
+                        0,
+                        0,
+                        0,
+                        SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_NOOWNERZORDER,
+                    );
+                }
+                return;
+            }
+            cursor = below;
+        }
+    }
 }
 
 #[cfg(windows)]

@@ -87,6 +87,8 @@ fn hotkey_available(state: tauri::State<'_, Desktop>) -> bool {
 
 #[tauri::command]
 fn quick_ready(window: WebviewWindow, state: tauri::State<'_, Desktop>) -> tauri::Result<()> {
+    #[cfg(windows)]
+    platform::chrome::repaint(windows::Win32::Foundation::HWND(window.hwnd()?.0));
     if window.label() == "quick" {
         window
             .app_handle()
@@ -272,16 +274,33 @@ pub fn run() {
             app.manage(course_import::Pending::default());
             resident::init(app.handle(), Some(paths.root));
             for config in &app.config().app.windows {
-                let built = tauri::WebviewWindowBuilder::from_config(app, config)?
-                    .data_directory(paths.webview.clone())
-                    .build()?;
+                let builder = tauri::WebviewWindowBuilder::from_config(app, config)?;
+                // Prevent the first legacy frame from remaining underneath
+                // the transparent WebView after native decorations are removed.
+                #[cfg(windows)]
+                let builder = builder.visible(false);
+                let built = builder.data_directory(paths.webview.clone()).build()?;
                 #[cfg(windows)]
                 if !config.decorations {
-                    platform::chrome::attach(windows::Win32::Foundation::HWND(built.hwnd()?.0))?;
+                    platform::chrome::attach(
+                        windows::Win32::Foundation::HWND(built.hwnd()?.0),
+                        config.label == "quick",
+                    )?;
                 }
             }
             install_tray(app.handle())?;
             resident::activate(app.handle());
+            #[cfg(windows)]
+            for config in &app.config().app.windows {
+                if config.visible {
+                    if let Some(window) = app.get_webview_window(&config.label) {
+                        window.show()?;
+                        if config.focus {
+                            window.set_focus()?;
+                        }
+                    }
+                }
+            }
             backups::automatic(app.handle().clone());
             start_worker(app.handle().clone());
             Ok(())
@@ -308,7 +327,7 @@ pub fn run() {
                     .lock()
                     .unwrap()
                     .picking_image();
-                if !picking && !resident::pinned(window.app_handle()) {
+                if !picking && resident::dismiss_on_blur(window.app_handle()) {
                     let _ = dismiss(window.app_handle());
                 }
             }

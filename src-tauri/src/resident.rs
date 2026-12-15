@@ -8,7 +8,9 @@ mod preferences;
 
 use game::{Activity, Detector};
 use keys::Binding;
-use preferences::{Patch, Preferences, Saved, Theme};
+#[cfg(not(windows))]
+use preferences::Theme;
+use preferences::{Patch, Preferences, Saved};
 use serde::Serialize;
 use std::{
     path::PathBuf,
@@ -87,6 +89,12 @@ struct State {
 }
 
 impl State {
+    fn dismiss_on_blur(&self) -> bool {
+        // Only the transient capture editor is focus-bound. The daily widget
+        // and its clock remain where the user left them, including expansion.
+        self.mode == Mode::Quick && !self.saved.prefs.pinned
+    }
+
     fn paused(&self) -> bool {
         self.saved.prefs.manual || self.detector.active == Activity::Hide
     }
@@ -127,6 +135,14 @@ pub(crate) fn init(app: &AppHandle, root: Option<PathBuf>) {
 }
 
 pub(crate) fn activate(app: &AppHandle) {
+    #[cfg(windows)]
+    let visible = app
+        .config()
+        .app
+        .windows
+        .iter()
+        .any(|w| w.label == "main" && w.visible);
+    #[cfg(not(windows))]
     let visible = app
         .get_webview_window("main")
         .is_some_and(|w| w.is_visible().unwrap_or(true));
@@ -152,9 +168,9 @@ pub(crate) fn silent(app: &AppHandle) -> bool {
     with(app, |s| s.silent())
 }
 
-pub(crate) fn pinned(app: &AppHandle) -> bool {
+pub(crate) fn dismiss_on_blur(app: &AppHandle) -> bool {
     app.try_state::<Resident>()
-        .is_some_and(|s| s.lock().unwrap().saved.prefs.pinned)
+        .is_some_and(|s| s.lock().unwrap().dismiss_on_blur())
 }
 
 pub(crate) fn mode(app: &AppHandle) -> String {
@@ -208,6 +224,9 @@ fn refresh(app: &AppHandle, previous: Option<View>, retry: bool) -> View {
         .store(binding.active.is_some(), Ordering::Release);
     with(app, |s| s.binding = binding);
     let old = previous.as_ref();
+    // Tao's native theme refresh calls DefWindowProc directly to repaint
+    // captions. The Windows WebViews already apply the chosen theme.
+    #[cfg(not(windows))]
     if old.is_none_or(|view| view.prefs.theme != current.prefs.theme) {
         let theme = match current.prefs.theme {
             Theme::Dark => Some(tauri::Theme::Dark),
@@ -395,6 +414,20 @@ pub(crate) fn move_event(app: &AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn desktop_click_only_dismisses_unpinned_capture() {
+        let mut state = State::default();
+        for pinned in [true, false] {
+            state.saved.prefs.pinned = pinned;
+            for mode in [Mode::Capsule, Mode::Next, Mode::Wide] {
+                state.mode = mode;
+                assert!(!state.dismiss_on_blur());
+            }
+            state.mode = Mode::Quick;
+            assert_eq!(state.dismiss_on_blur(), !pinned);
+        }
+    }
 
     #[test]
     fn startup_and_unpausing_do_not_duplicate_the_main_window() {
