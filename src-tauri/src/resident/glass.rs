@@ -6,7 +6,7 @@ use windows::{
         Foundation::HWND,
         Graphics::Dwm::{
             DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE,
-            DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND,
+            DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
         },
         System::LibraryLoader::{GetModuleHandleW, GetProcAddress},
     },
@@ -47,8 +47,9 @@ pub(super) fn sync(app: &AppHandle, glass: bool, clarity: u8) {
         if !set_frost(hwnd, frost) && frost != Frost::Off {
             set_frost(hwnd, Frost::Off);
         }
-        // Avoid a second outline at a different radius behind either WebView.
-        let corners = DWMWCP_DONOTROUND;
+        // Both WebViews fill their rectangular clients. DWM owns the corners
+        // on Windows 11. Unsupported systems keep the rectangular window.
+        let corners = DWMWCP_ROUND;
         let border = DWMWA_COLOR_NONE;
         // SAFETY: both attributes take one DWORD copied synchronously by DWM.
         unsafe {

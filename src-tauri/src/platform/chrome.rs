@@ -1,19 +1,16 @@
 use windows::Win32::{
-    Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM},
+    Foundation::{HWND, LPARAM, LRESULT, WPARAM},
     Graphics::Gdi::{
-        CreateRoundRectRgn, DeleteObject, RedrawWindow, SetWindowRgn, RDW_ALLCHILDREN, RDW_ERASE,
-        RDW_FRAME, RDW_INVALIDATE, RDW_UPDATENOW,
+        RedrawWindow, RDW_ALLCHILDREN, RDW_ERASE, RDW_FRAME, RDW_INVALIDATE, RDW_UPDATENOW,
     },
     UI::{
-        HiDpi::GetDpiForWindow,
         Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass},
         WindowsAndMessaging::{
-            GetClientRect, GetWindowLongW, GetWindowThreadProcessId, IsIconic, IsWindowVisible,
-            IsZoomed, SetForegroundWindow, SetWindowLongW, SetWindowPos, GWL_EXSTYLE, GWL_STYLE,
-            STYLESTRUCT, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
-            WM_DPICHANGED, WM_EXITSIZEMOVE, WM_NCACTIVATE, WM_NCDESTROY, WM_NCPAINT, WM_SIZE,
-            WM_STYLECHANGING, WS_CAPTION, WS_EX_WINDOWEDGE, WS_MAXIMIZEBOX, WS_MINIMIZEBOX,
-            WS_POPUP, WS_SYSMENU, WS_THICKFRAME,
+            GetWindowLongW, GetWindowThreadProcessId, IsIconic, IsWindowVisible,
+            SetForegroundWindow, SetWindowLongW, SetWindowPos, GWL_EXSTYLE, GWL_STYLE, STYLESTRUCT,
+            SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WM_DPICHANGED,
+            WM_EXITSIZEMOVE, WM_NCACTIVATE, WM_NCDESTROY, WM_NCPAINT, WM_STYLECHANGING, WS_CAPTION,
+            WS_EX_WINDOWEDGE, WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU, WS_THICKFRAME,
         },
     },
 };
@@ -29,25 +26,6 @@ fn frameless(style: u32, index: i32, widget: bool) -> u32 {
     (style & !remove.0) | WS_POPUP.0
 }
 
-// A single native region clips the material, WebView and resize surface together.
-pub(crate) fn round(hwnd: HWND, width: i32, height: i32, diameter: i32) -> bool {
-    if width <= 0 || height <= 0 {
-        return false;
-    }
-    unsafe {
-        let region = CreateRoundRectRgn(0, 0, width + 1, height + 1, diameter, diameter);
-        if region.is_invalid() {
-            return false;
-        }
-        if SetWindowRgn(hwnd, Some(region), true) == 0 {
-            // Ownership passes to Windows only on success.
-            let _ = DeleteObject(region.into());
-            return false;
-        }
-    }
-    true
-}
-
 // Refresh the child surfaces too. Invalidating just the host can leave the
 // old scrollbar corner visible through a transparent WebView.
 pub(crate) fn repaint(hwnd: HWND) {
@@ -59,23 +37,6 @@ pub(crate) fn repaint(hwnd: HWND) {
                 None,
                 RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN | RDW_UPDATENOW,
             );
-        }
-    }
-}
-
-fn shape_main(hwnd: HWND) {
-    unsafe {
-        if IsIconic(hwnd).as_bool() {
-            return;
-        }
-        if IsZoomed(hwnd).as_bool() {
-            let _ = SetWindowRgn(hwnd, None, true);
-            return;
-        }
-        let mut rect = RECT::default();
-        if GetClientRect(hwnd, &mut rect).is_ok() {
-            let dpi = GetDpiForWindow(hwnd).max(96);
-            round(hwnd, rect.right, rect.bottom, ((32 * dpi + 48) / 96) as i32);
         }
     }
 }
@@ -102,9 +63,6 @@ pub(crate) fn attach(hwnd: HWND, widget: bool) -> windows::core::Result<()> {
             0,
             SWP_FRAMECHANGED | SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER,
         )?;
-        if !widget {
-            shape_main(hwnd);
-        }
         Ok(())
     }
 }
@@ -139,9 +97,6 @@ unsafe extern "system" fn chrome(
         l
     };
     let result = DefSubclassProc(hwnd, message, w, param);
-    if widget == 0 && matches!(message, WM_SIZE | WM_DPICHANGED) {
-        shape_main(hwnd);
-    }
     if matches!(message, WM_NCACTIVATE | WM_EXITSIZEMOVE | WM_DPICHANGED) {
         repaint(hwnd);
     }

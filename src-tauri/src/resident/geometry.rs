@@ -139,33 +139,7 @@ pub(super) fn position(
             .set_size(PhysicalSize::new(target.w as u32, target.h as u32))
             .map_err(|_| "resize_failed")?;
     }
-    #[cfg(windows)]
-    round_outline(window, target, display.scale_factor(), mode);
     Ok(saved)
-}
-
-#[cfg(windows)]
-fn round_outline(window: &WebviewWindow, rect: Rect, scale: f64, mode: Mode) {
-    use tauri::Manager;
-    use windows::Win32::Foundation::HWND;
-    let app = window.app_handle();
-    let radius = match mode {
-        Mode::Capsule => 19.,
-        Mode::Quick => 20.,
-        Mode::Next => 19.,
-        Mode::Wide => 18.,
-    };
-    let diameter = ((radius * 2. * scale).round() as i32)
-        .min(rect.w)
-        .min(rect.h);
-    let desired = Some((rect.w, rect.h, diameter));
-    if super::with(app, |s| s.outline == desired) {
-        return;
-    }
-    let Ok(hwnd) = window.hwnd() else { return };
-    if crate::platform::chrome::round(HWND(hwnd.0), rect.w, rect.h, diameter) {
-        super::with(app, |s| s.outline = desired);
-    }
 }
 
 #[cfg(test)]

@@ -84,8 +84,6 @@ struct State {
     dirty: bool,
     #[cfg(windows)]
     blur: Option<glass::Frost>,
-    #[cfg(windows)]
-    outline: Option<(i32, i32, i32)>,
 }
 
 impl State {
