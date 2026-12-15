@@ -34,7 +34,18 @@ export function WindowOptions({ children, icon, label = '更多窗口操作', cl
       if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false);
     }}
     onKeyDown={(event) => {
-      if (!open) return;
+      if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+      if (!open) {
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+          event.preventDefault();
+          setOpen(true);
+          requestAnimationFrame(() => {
+            const buttons = menu.current?.querySelectorAll<HTMLButtonElement>('button:enabled:not(.menu-toggle)');
+            if (buttons?.length) buttons[event.key === 'ArrowUp' ? buttons.length - 1 : 0].focus();
+          });
+        }
+        return;
+      }
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button:enabled'))
           .filter((item) => item !== trigger.current && item.getClientRects().length);
@@ -54,7 +65,10 @@ export function WindowOptions({ children, icon, label = '更多窗口操作', cl
     <button type="button" ref={trigger} title={label} aria-label={label} className="icon-button menu-toggle"
       aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>{icon ?? <Ellipsis size={19} />}</button>
     <div id={id} hidden={!open} onClick={(event) => {
-      if ((event.target as Element).closest('button')) setOpen(false);
+      if ((event.target as Element).closest('button')) {
+        setOpen(false);
+        trigger.current?.focus({ preventScroll: true });
+      }
     }}>{children}</div>
   </div>;
 }

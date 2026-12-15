@@ -757,6 +757,16 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
     };
     return (
       <li key={item.id} data-memo-id={item.id} tabIndex={-1} data-saving={saving || undefined}
+        onContextMenu={(event) => {
+          if ((event.target as Element).closest('details')) return;
+          event.preventDefault();
+          const menu = event.currentTarget.querySelector('details');
+          if (menu) {
+            menu.open = true;
+            menu.querySelector<HTMLElement>('summary')?.focus({ preventScroll: true });
+            menu.scrollIntoView?.({ block: 'nearest' });
+          }
+        }}
         onPointerDown={draggable ? (event) => pointer(event, item, timeline) : undefined}
         className={'agenda-row' + (timeline ? ' agenda-gap' : '') + (item.missed ? ' is-missed' : '')}
         {...dragProps} {...dropArea(timeline ? 'timeline' : 'memo', item, gap?.next)}>
@@ -781,7 +791,10 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
             <GripVertical size={16} />
           </button>}
           <details className="agenda-more" onKeyDown={(event) => {
-            if (event.key === 'Escape') event.currentTarget.open = false;
+            if (event.key === 'Escape') {
+              event.currentTarget.open = false;
+              event.currentTarget.querySelector('summary')?.focus();
+            }
           }}>
             <summary aria-label={item.title + ' 更多操作'} title="更多操作" className="icon-button"><Ellipsis size={17} /></summary>
             <div className="agenda-row-tools">

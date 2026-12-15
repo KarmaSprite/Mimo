@@ -524,6 +524,7 @@ describe('G06 番茄钟和提醒', () => {
     expect(invoke).toHaveBeenCalledWith('float_mode', { mode: 'wide' });
     await click('开始专注');
     expect(invoke).toHaveBeenCalledWith('clock_action', { input: { action: 'start', minutes: 25 } });
+    await click('时长与事项');
     const select = find<HTMLSelectElement>('.clock-setup select');
     await act(async () => {
       select.value = note.id;
@@ -546,6 +547,27 @@ describe('G06 番茄钟和提醒', () => {
     await emit('clock-changed');
     expect(host.textContent).toContain('本轮已结束');
     expect(invoke).not.toHaveBeenCalledWith('schedule_note_plan', expect.anything());
+  });
+
+  it('专注可直接开始，展开后校验时长，关闭回到原来的小窗', async () => {
+    await act(async () => root.render(<QuickWindow />));
+    await emit('float-mode', 'capsule');
+    await click('番茄钟和提醒');
+    expect(find('.clock-face').textContent).toContain('25:00');
+    expect(host.querySelector('.clock-fields')).toBeNull();
+    await click('时长与事项');
+    const field = find<HTMLInputElement>('[aria-label="专注分钟数"]');
+    for (const value of ['0', '1441', '15']) {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field, value);
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      expect(find<HTMLButtonElement>('.start-focus').disabled).toBe(value !== '15');
+    }
+    await click('开始专注');
+    expect(invoke).toHaveBeenCalledWith('clock_action', { input: { action: 'start', minutes: 15 } });
+    await click('关闭');
+    expect(find('.quick-window').getAttribute('data-mode')).toBe('capsule');
   });
 
   it('错过提醒仅在面板汇总，延后和关闭按 ID 操作，遮挡事件清掉标题与关联选项', async () => {

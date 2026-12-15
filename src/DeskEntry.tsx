@@ -106,13 +106,27 @@ export function ArchiveShelf({ onChange, onRead }: { onChange: () => void; onRea
       if (!root.current?.contains(e.target as Node)) setOpen(false);
     }
     function escape(e: KeyboardEvent) {
-      if (e.key !== 'Escape') return;
+      if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || e.keyCode === 229) return;
+      e.preventDefault();
       setOpen(false);
       trigger.current?.focus();
     }
+    function close() { setOpen(false); }
+    const panel = root.current?.querySelector<HTMLElement>('.shelf-panel');
+    function fit() {
+      if (panel && trigger.current) panel.style.maxHeight = Math.max(90, trigger.current.getBoundingClientRect().top - 16) + 'px';
+    }
+    fit();
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
+    if (root.current?.parentElement?.parentElement) observer?.observe(root.current.parentElement.parentElement);
+    window.addEventListener('resize', fit);
+    window.addEventListener('blur', close);
     document.addEventListener('pointerdown', outside);
     document.addEventListener('keydown', escape);
     return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', fit);
+      window.removeEventListener('blur', close);
       document.removeEventListener('pointerdown', outside);
       document.removeEventListener('keydown', escape);
     };
@@ -133,7 +147,9 @@ export function ArchiveShelf({ onChange, onRead }: { onChange: () => void; onRea
     } catch { setError('未能更新归档，请刷新后重试。'); }
     finally { collection.refresh(); setBusy(false); }
   }
-  return <div className="shelf" ref={root}>
+  return <div className="shelf" ref={root} onBlur={(e) => {
+    if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node)) setOpen(false);
+  }}>
     <button className="shelf-trigger" type="button" aria-label="归档" aria-expanded={open} ref={trigger}
       onClick={() => { setOpen(!open); setError(''); }}>
       <Archive size={15} />归档<ChevronUp size={14} />

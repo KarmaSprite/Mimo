@@ -9,9 +9,10 @@ function positionList(button: HTMLButtonElement, panel: HTMLDivElement) {
   const under = window.innerHeight - box.bottom - 12;
   const above = under < Math.min(panel.childElementCount * 34 + 12, 286) && under < box.top - 12;
   const maxHeight = Math.max(38, Math.min(286, above ? box.top - 12 : under));
-  const width = Math.min(window.innerWidth - 16, Math.max(box.width, 172));
+  const width = Math.min(window.innerWidth - 16, Math.max(box.width, 172, Math.min(360, panel.scrollWidth + 16)));
   const left = Math.max(8, Math.min(box.right - width, window.innerWidth - width - 8));
-  const top = above ? box.top - 5 - Math.min(maxHeight, panel.childElementCount * 34 + 12) : box.bottom + 5;
+  const height = Math.min(maxHeight, panel.childElementCount * 34 + 12);
+  const top = Math.max(6, Math.min(window.innerHeight - height - 6, above ? box.top - 5 - height : box.bottom + 5));
   Object.assign(panel.style, { width: width + 'px', maxHeight: maxHeight + 'px', left: left + 'px', top: top + 'px' });
 }
 
@@ -20,12 +21,15 @@ export function Choice({ children, ...props }: SelectHTMLAttributes<HTMLSelectEl
   const field = useRef<HTMLSelectElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  const [name, setName] = useState('');
   const [title, setTitle] = useState('');
   const [menu, setMenu] = useState<Menu | null>(null);
   const [cursor, setCursor] = useState(0);
   useLayoutEffect(() => {
     const select = field.current;
     setTitle(select?.selectedOptions[0]?.text ?? '请选择');
+    const label = select?.closest('label');
+    setName(label?.firstChild?.nodeType === Node.TEXT_NODE ? label.firstChild.textContent?.trim() ?? '' : '');
   }, [children, props.value]);
 
   function show() {
@@ -35,13 +39,15 @@ export function Choice({ children, ...props }: SelectHTMLAttributes<HTMLSelectEl
     const items = Array.from(select.options, (item) => ({ name: item.text, disabled: item.disabled }));
     if (!items.length) return;
     setMenu({ items, container: button.closest('dialog') ?? document.body });
-    setCursor(Math.max(0, select.selectedIndex));
+    setCursor(select.selectedIndex >= 0 && !items[select.selectedIndex].disabled ? select.selectedIndex :
+      Math.max(0, items.findIndex((item) => !item.disabled)));
   }
 
   const close = () => setMenu(null);
   function choose(index: number) {
     const select = field.current;
-    if (!select || select.matches(':disabled') || !menu || menu.items[index]?.disabled) return;
+    if (!select || select.matches(':disabled') || !menu || !menu.items[index] || menu.items[index].disabled) return;
+    if (select.options[index]?.text !== menu.items[index].name) { close(); return; }
     if (select.selectedIndex !== index) {
       select.selectedIndex = index;
       select.dispatchEvent(new Event('change', { bubbles: true }));
@@ -55,14 +61,20 @@ export function Choice({ children, ...props }: SelectHTMLAttributes<HTMLSelectEl
       if (!list.current?.contains(event.target as Node) && !trigger.current?.contains(event.target as Node)) close();
     }
     const dialog = trigger.current?.closest('dialog');
+    const fieldNode = field.current;
+    const observer = new MutationObserver(() => close());
+    if (fieldNode) observer.observe(fieldNode, { subtree: true, childList: true, characterData: true });
     document.addEventListener('pointerdown', outside, true);
+    document.addEventListener('focusin', outside, true);
     document.addEventListener('scroll', outside, true);
     window.addEventListener('blur', close);
     dialog?.addEventListener('close', close);
     return () => {
       document.removeEventListener('pointerdown', outside, true);
+      document.removeEventListener('focusin', outside, true);
       document.removeEventListener('scroll', outside, true);
       window.removeEventListener('blur', close);
+      observer.disconnect();
       dialog?.removeEventListener('close', close);
     };
   }, [menu]);
@@ -95,9 +107,12 @@ export function Choice({ children, ...props }: SelectHTMLAttributes<HTMLSelectEl
 
   return <span className="choice">
     <button type="button" ref={trigger} className="choice-button" role="combobox" aria-haspopup="listbox"
+      aria-label={props['aria-label'] ?? (name ? name + '，' + title : title)}
       aria-expanded={!!menu} aria-controls={menu ? id : undefined}
       aria-activedescendant={menu ? id + '-' + cursor : undefined} disabled={props.disabled}
       title={title} onClick={() => menu ? close() : show()} onKeyDown={(e) => {
+        if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+        if (e.repeat && ['Enter', ' '].includes(e.key)) { e.preventDefault(); return; }
         if (e.key === 'Tab') { close(); return; }
         if (e.key === 'Escape' && menu) { e.preventDefault(); e.stopPropagation(); close(); return; }
         if (!['ArrowUp', 'ArrowDown', 'Home', 'End', 'Enter', ' '].includes(e.key)) return;

@@ -263,7 +263,7 @@ function DailyWidget({ view, stamp, onMain, clock, openClock, error }: {
         </button>}
       </header>
       {focus && <div className="float-focus" aria-label="番茄专注">
-        <button type="button" onClick={openClock} title="专注详情">
+        <button type="button" onClick={openClock} title="专注详情" aria-haspopup="dialog">
           <span>{focus.finished ? '本轮已结束' : focus.running ? '专注中' : '已暂停'}</span>
           {focus.title && <strong>{focus.title}</strong>}
         </button>
@@ -323,6 +323,7 @@ export function FloatingWindow({ view, stamp, busy, error, selectedId, onMain, o
   function closeClock() {
     setClockOpen(false);
     if (mode === 'wide') resize(previous.current);
+    requestAnimationFrame(() => document.querySelector<HTMLElement>('.float-content .clock-button, .quick-header .clock-button')?.focus({ preventScroll: true }));
   }
   return <main className="quick-window" data-mode={mode}>
     {!quick && <DailyWidget view={view} stamp={stamp} onMain={onMain} clock={clock}

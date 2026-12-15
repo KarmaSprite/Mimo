@@ -34,7 +34,8 @@ export function timeRange(item: ScheduleItem, day: string) {
   return item.kind === 'unassigned' ? range + ' 待安排' : range;
 }
 
-export function ScheduleDialog({ title, busy, onClose, children }: {
+export function ScheduleDialog({ title, busy, onClose, children, dismissOutside = false }: {
+  dismissOutside?: boolean;
   title: string;
   busy: boolean;
   onClose: () => void;
@@ -53,12 +54,21 @@ export function ScheduleDialog({ title, busy, onClose, children }: {
   }, []);
   useLayoutEffect(() => {
     const node = dialog.current;
-    const target = node?.querySelector<HTMLElement>('form:not([hidden]) input:not(:disabled)')
+    const target = node?.querySelector<HTMLElement>('[data-initial-focus]:enabled')
+      ?? node?.querySelector<HTMLElement>('form:not([hidden]) input:not(:disabled)')
       ?? node?.querySelector<HTMLElement>('.schedule-dialog-heading h2');
     target?.focus({ preventScroll: true });
   }, [title]);
   return (
     <dialog ref={dialog} className="schedule-dialog" aria-labelledby="schedule-dialog-title"
+      onClick={(event) => {
+        if (!dismissOutside || busy || event.currentTarget !== event.target) return;
+        const { left, right, top, bottom } = event.currentTarget.getBoundingClientRect();
+        if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) onClose();
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' && event.repeat && !event.nativeEvent.isComposing) event.preventDefault();
+      }}
       onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}>
       <div className="schedule-dialog-heading">
         <h2 id="schedule-dialog-title" tabIndex={-1}>{title}</h2>

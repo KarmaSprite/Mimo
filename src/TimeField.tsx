@@ -24,9 +24,9 @@ function position(field: HTMLInputElement, panel: HTMLDivElement) {
   const flip = below < 140 && above > below;
   // Reserve the two headers and padding, then fit three to five whole rows.
   const rows = Math.floor(((flip ? above : below) - 44) / 32);
-  const height = 44 + Math.min(5, Math.max(2, rows)) * 32;
+  const height = Math.min(window.innerHeight - 16, 44 + Math.min(5, Math.max(2, rows)) * 32);
   const left = Math.max(8, Math.min(box.left, window.innerWidth - panel.offsetWidth - 8));
-  const top = flip ? box.top - height - 6 : box.bottom + 6;
+  const top = Math.max(8, Math.min(window.innerHeight - height - 8, flip ? box.top - height - 6 : box.bottom + 6));
   Object.assign(panel.style, { left: left + 'px', top: top + 'px', height: height + 'px' });
 }
 
@@ -63,7 +63,7 @@ export function TimeField({ value, onChange, ...props }: Props) {
   }
 
   function handleKey(event: KeyboardEvent<HTMLInputElement>) {
-    if (event.nativeEvent.isComposing) return;
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
     const key = event.key;
     if (!menu) {
       if (key === 'ArrowDown' || key === 'ArrowUp') {
@@ -77,7 +77,7 @@ export function TimeField({ value, onChange, ...props }: Props) {
     event.preventDefault();
     event.stopPropagation();
     if (key === 'Escape') { write(menu.original); close(); return; }
-    if (key === 'Enter') { write(clock); close(); return; }
+    if (key === 'Enter') { if (!event.repeat) { write(clock); close(); } return; }
     if (key === 'ArrowLeft' || key === 'ArrowRight') { setColumn(Number(key === 'ArrowRight')); return; }
     const count = column ? 60 : 24;
     const next = (parts[column] + (key === 'ArrowUp' ? -1 : 1) + count) % count;

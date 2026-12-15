@@ -251,3 +251,10 @@
   .choice-list, .choice-button, .shelf-panel, .desk-menu > div { background: Canvas; border: 1px solid CanvasText; }
   .choice-list [data-active=true] { outline: 1px solid Highlight; }
 }
+.shelf-panel { scrollbar-width: thin; overscroll-behavior: contain; overflow-wrap: anywhere; }
+.shelf-panel > header { position: sticky; top: -5px; background: var(--paper); z-index: 1; border-radius: 9px; }
+.shelf-panel .shelf-row { min-width: 0; gap: 2px; }
+.shelf-panel .shelf-row .icon-button { justify-content: center; gap: 0; padding: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion=reduced]) :is(.agenda-more,.action-menu)[open] > div { animation: desk-pop 155ms var(--ease-settle); }
+}
