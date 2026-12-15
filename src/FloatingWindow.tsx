@@ -1,6 +1,6 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { ArrowUpRight, ChevronDown, Pin, PinOff, X } from 'lucide-react';
+import { ArrowUpRight, Check, ChevronDown, Pin, PinOff, Timer, X } from 'lucide-react';
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { dueToday, eventStripe, useAgenda } from './agenda';
 import { clockDuration, useClock, useDayItems } from './clock';
@@ -8,7 +8,7 @@ import { ClockButton, ClockPanel } from './ClockControl';
 import type { Memo } from './memos';
 import { setResident, useResident } from './resident';
 import type { ScheduleItem } from './schedule';
-import { dayLabel, localDay, timeRange } from './ScheduleEditor';
+import { dayLabel, localDay, localTime, timeRange } from './ScheduleEditor';
 import { useTeachingWeek } from './teachingWeek';
 import { WindowOptions } from './WindowOptions';
 import './floating.css';
@@ -95,7 +95,9 @@ function CourseTime({ item, minutes }: { item: TimedItem; minutes: number }) {
   }, [item.startMs, item.endMs, minutes, details]);
 
   if (remaining <= 0 || (!active && !near)) return null;
-  if (!active) return <time className="course-time" aria-label="距开始">{clockDuration(remaining)}</time>;
+  if (!active) return <time className="course-time" aria-label="距开始" title="距开始">
+    <Timer size={17} aria-hidden="true" />{clockDuration(remaining)}
+  </time>;
   const label = details ? '收起时间详情' : '查看已过和剩余时间';
   const leave = () => {
     window.clearTimeout(reset.current);
@@ -112,13 +114,17 @@ function CourseTime({ item, minutes }: { item: TimedItem; minutes: number }) {
   </button>;
 }
 
-function TaskList({ items, complete, label, limit }: {
+function previewTasks(items: ScheduleItem[], today: string) {
+  const due = items.slice(2).find((item) => dueToday(item, today));
+  return [...items.slice(0, 2), ...(due ? [due] : [])];
+}
+
+function TaskList({ items, complete, label, expanded }: {
   items: ScheduleItem[];
   complete: (item: ScheduleItem) => Promise<void>;
   label: string;
-  limit: number;
+  expanded: boolean;
 }) {
-  const [expanded, setExpanded] = useState(false);
   const [pending, setPending] = useState('');
   const [error, setError] = useState('');
   async function archive(item: ScheduleItem) {
@@ -131,20 +137,16 @@ function TaskList({ items, complete, label, limit }: {
   }
   if (!items.length) return null;
   const today = localDay(Date.now());
-  const extra = items.slice(limit).find((item) => dueToday(item, today));
-  const visible = expanded ? items : [...items.slice(0, limit), ...(extra ? [extra] : [])];
-  const hiddenCount = items.length - Math.min(items.length, limit) - Number(!!extra);
+  const visible = expanded ? items : previewTasks(items, today);
   return <section className="float-tasks" aria-label={label}>
     {visible.map((item) =>
       <label key={item.id} className="float-note" data-missed={!!item.missed} title={item.title}>
         <input type="checkbox" aria-label={'完成并归档 ' + item.title} checked={pending === item.id}
           disabled={!!pending} onChange={() => void archive(item)} />
+        {pending === item.id && <Check className="float-check" size={12} aria-hidden="true" />}
         <span>{item.title}</span>
         {dueToday(item, today) && <small>{new Date(item.dueMs!).toTimeString().slice(0, 5)} 截止</small>}
       </label>)}
-    {hiddenCount > 0 && <button type="button" className="float-more" aria-expanded={expanded}
-      onClick={() => setExpanded(!expanded)}>{expanded ? '收起' : '另有 ' + hiddenCount + ' 项'}
-      <ChevronDown size={14} /></button>}
     {error && <p role="alert" className="error-text">{error}</p>}
   </section>;
 }
@@ -171,8 +173,18 @@ function DailyWidget({ view, stamp, onMain, clock, openClock, error }: {
     && item.startMs > now)?.startMs ?? null;
   const lead = Math.max(countdownMinutes, riseMinutes) * 60_000;
   const showNext = next && next.startMs - now <= lead;
-  const visible = expanded ? events : events.slice(0, showNext ? 2 : 1);
+  const previewCount = showNext ? 2 : 1;
+  const visible = expanded ? events : events.slice(0, previewCount);
+  const gapTasks = (id: string | null) => before(id).filter((item) => !item.missed && !item.done);
+  function hiddenTasks(tasks: ScheduleItem[], shown: boolean) {
+    return shown ? tasks.length - previewTasks(tasks, day).length : tasks.length;
+  }
+  const hiddenCount = expanded ? 0 : events.length - visible.length + hiddenTasks(loose, true)
+    + hiddenTasks(gapTasks(null), visible.length === events.length)
+    + events.reduce((count, item, index) =>
+      count + hiddenTasks(gapTasks(item.id), index < visible.length), 0);
   const content = useRef<HTMLDivElement>(null);
+  const layout = useRef<{ height: number; mode: Mode } | null>(null);
   const boundary = Math.min(...[current?.startMs, current?.endMs, next?.startMs,
     next && next.startMs - lead, courseStart].filter((time): time is number => time != null && time > now));
 
@@ -198,31 +210,62 @@ function DailyWidget({ view, stamp, onMain, clock, openClock, error }: {
 
   useLayoutEffect(() => {
     const node = content.current;
-    if (!node || !isTauri() || mode === 'wide' || loading) return;
+    if (!node || !isTauri() || mode === 'wide' || loading) {
+      layout.current = null;
+      return;
+    }
+    let frame = 0;
+    let target = 0;
     let last = 0;
-    const sync = () => {
-      const height = Math.ceil(node.getBoundingClientRect().height);
-      if (!height || last === height) return;
+    const report = (height: number) => {
+      if (height === last) return;
+      layout.current = { height, mode };
       last = height;
-      void invoke('float_layout', { height: Math.min(height, 500), courseStart })
+      void invoke('float_layout', { height, courseStart })
         .catch(() => setError('暂时无法调整悬浮窗。'));
     };
+    const sync = () => {
+      const height = Math.min(500, Math.ceil(node.getBoundingClientRect().height));
+      if (!height || height === target) return;
+      target = height;
+      if (frame) cancelAnimationFrame(frame);
+      const previous = layout.current;
+      const reduce = document.documentElement.dataset.motion === 'reduced'
+        || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      if (!previous || previous.mode === mode || height === previous.height || reduce
+        || typeof requestAnimationFrame !== 'function') {
+        report(height);
+        return;
+      }
+      // Measure natural content once. Only explicit folds animate the native edge.
+      const start = performance.now();
+      const duration = expanded ? 205 : 155;
+      const tick = (time: number) => {
+        const left = Math.min(1, Math.max(0, 1 - (time - start) / duration));
+        report(Math.round(height + (previous.height - height) * left ** 3));
+        if (left > 0) frame = requestAnimationFrame(tick);
+      };
+      frame = requestAnimationFrame(tick);
+    };
     sync();
-    if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(sync);
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [mode, courseStart, loading, setError]);
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(sync) : null;
+    observer?.observe(node);
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+      observer?.disconnect();
+    };
+  }, [mode, expanded, courseStart, loading, setError]);
 
   async function archive(item: ScheduleItem) {
     await complete(item);
     refresh();
   }
   function gap(id: string | null) {
-    return <TaskList key={'gap:' + (id ?? 'tail')} items={before(id).filter((item) => !item.missed && !item.done)}
-      label="间隔待办" complete={archive} limit={expanded ? Infinity : 2} />;
+    return <TaskList key={'gap:' + (id ?? 'tail')} items={gapTasks(id)}
+      label="间隔待办" complete={archive} expanded={expanded} />;
   }
   const fold = expanded ? '收起日程' : '展开日程';
+  const foldHint = expanded ? fold : '另有 ' + hiddenCount + ' 项';
   const focus = clock.state?.focus;
   const clockButton = <ClockButton compact={expanded} icon="tomato" clock={clock} onOpen={openClock} />;
   return <div className="float-scroll">
@@ -233,8 +276,12 @@ function DailyWidget({ view, stamp, onMain, clock, openClock, error }: {
         </button>
         <h1>{dayLabel(day).replace('星期', ' 周')}{week !== null && <span>第{week}周</span>}</h1>
         {!focus && clockButton}
-        <button type="button" className="icon-button float-fold" title={fold} aria-label={fold}
-          aria-expanded={expanded} onClick={() => resize(expanded ? 'capsule' : 'next')}><ChevronDown size={18} /></button>
+        {(expanded || hiddenCount > 0) && <button type="button" className="icon-button float-fold"
+          title={foldHint} aria-label={fold} aria-description={expanded ? undefined : foldHint}
+          aria-expanded={expanded} onClick={() => resize(expanded ? 'capsule' : 'next')}>
+          {!expanded && <span aria-hidden="true">{hiddenCount > 99 ? '99+' : hiddenCount}</span>}
+          <ChevronDown size={17} />
+        </button>}
       </header>
       {focus && <div className="float-focus" aria-label="番茄专注">
         <button type="button" onClick={openClock} title="专注详情">
@@ -256,13 +303,13 @@ function DailyWidget({ view, stamp, onMain, clock, openClock, error }: {
             title={[item.title, item.place, timeRange(item, day)].filter(Boolean).join(' · ')}>
             <strong>{item.title}</strong>
             {item.place && <span>{item.place}</span>}
-            <time>{timeRange(item, day)}</time>
+            <time>{index && !expanded ? localTime(item.startMs) : timeRange(item, day)}</time>
           </button>
           {!index && <CourseTime item={item} minutes={countdownMinutes} />}
         </div>
       </Fragment>)}
       {!loading && visible.length === events.length && gap(null)}
-      <TaskList items={loose} label="未安排待办" complete={archive} limit={expanded ? Infinity : 2} />
+      <TaskList items={loose} label="未安排待办" complete={archive} expanded={expanded} />
     </div>
   </div>;
 }

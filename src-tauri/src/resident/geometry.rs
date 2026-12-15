@@ -9,6 +9,8 @@ pub(super) struct Anchor {
     monitor: String,
     right: bool,
     bottom: bool,
+    #[serde(default)]
+    dragged: bool,
     x: f64,
     y: f64,
 }
@@ -50,6 +52,27 @@ fn name(monitor: &Monitor) -> String {
 }
 
 impl Anchor {
+    fn top_right(monitor: String) -> Self {
+        Self {
+            monitor,
+            right: true,
+            bottom: false,
+            dragged: false,
+            x: 16.,
+            y: 16.,
+        }
+    }
+
+    fn restore(self) -> Self {
+        // Older builds persisted the initial position as well as user moves.
+        // Recognize only that exact default. New drags can choose it again.
+        if !self.dragged && self.right && self.bottom && self.x == 16. && self.y == 16. {
+            Self::top_right(self.monitor)
+        } else {
+            self
+        }
+    }
+
     fn from_rect(monitor: String, work: Rect, rect: Rect, scale: f64) -> Self {
         let left = rect.x - work.x;
         let right = work.w - rect.w - left;
@@ -59,6 +82,7 @@ impl Anchor {
             monitor,
             right: right <= left,
             bottom: bottom <= top,
+            dragged: true,
             x: left.min(right).max(0) as f64 / scale,
             y: top.min(bottom).max(0) as f64 / scale,
         }
@@ -115,13 +139,9 @@ pub(super) fn position(
         .or_else(|| window.primary_monitor().ok().flatten())
         .or_else(|| window.current_monitor().ok().flatten())
         .ok_or("monitor_unavailable")?;
-    let saved = anchor.unwrap_or_else(|| Anchor {
-        monitor: name(&display),
-        right: true,
-        bottom: true,
-        x: 16.,
-        y: 16.,
-    });
+    let saved = anchor
+        .map(Anchor::restore)
+        .unwrap_or_else(|| Anchor::top_right(name(&display)));
     let target = saved.place(area(&display), display.scale_factor(), mode, height);
     if target.w <= 0 || target.h <= 0 {
         return Err("monitor_unavailable".into());
@@ -145,6 +165,55 @@ pub(super) fn position(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn top_right_stays_fixed_above_all_widget_heights_and_focus_panel() {
+        let work = Rect {
+            x: -1920,
+            y: 60,
+            w: 1920,
+            h: 1020,
+        };
+        let anchor = Anchor::top_right("left".into());
+        for (mode, height) in [
+            (Mode::Capsule, 78),
+            (Mode::Next, 500),
+            (Mode::Wide, 470),
+            (Mode::Capsule, 128),
+        ] {
+            let rect = anchor.place(work, 1.25, mode, Some(height));
+            assert_eq!((rect.x + rect.w, rect.y), (-20, 80));
+            assert_eq!(rect.h, (f64::from(height) * 1.25).round() as i32);
+        }
+    }
+
+    #[test]
+    fn only_legacy_default_moves_even_if_dragged_back_to_that_exact_spot() {
+        let legacy: Anchor =
+            serde_json::from_str(r#"{"monitor":"left","right":true,"bottom":true,"x":16,"y":16}"#)
+                .unwrap();
+        let custom = Anchor {
+            x: 17.,
+            ..legacy.clone()
+        };
+        assert_eq!(custom.clone().restore(), custom);
+        assert_eq!(legacy.restore(), Anchor::top_right("left".into()));
+        let work = Rect {
+            x: 0,
+            y: 0,
+            w: 1280,
+            h: 800,
+        };
+        let rect = Rect {
+            x: 944,
+            y: 656,
+            w: 320,
+            h: 128,
+        };
+        let dragged = Anchor::from_rect("left".into(), work, rect, 1.);
+        let saved: Anchor = serde_json::from_value(serde_json::to_value(dragged).unwrap()).unwrap();
+        assert_eq!(saved.restore().place(work, 1., Mode::Capsule, None), rect);
+    }
 
     #[test]
     fn expands_inward_and_collapses_to_the_same_pixel_on_either_edge() {

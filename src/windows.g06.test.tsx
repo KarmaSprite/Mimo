@@ -142,6 +142,7 @@ describe('G06 悬浮窗', () => {
     await act(async () => root.render(<QuickWindow />));
     await emit('float-mode', 'capsule');
     expect(invoke).toHaveBeenCalledWith('float_layout', { height: 150, courseStart: event.startMs });
+    expect(host.querySelector('[aria-label="展开日程"]')).toBeNull();
     await click('打开主窗');
     expect(invoke).toHaveBeenCalledWith('open_main');
   });
@@ -154,6 +155,7 @@ describe('G06 悬浮窗', () => {
 
   it('单列收展保持快记草稿，课程主体直接回主窗，跨窗变更刷新日程', async () => {
     saveTeachingTerm('2026-09-07', '2027-01-24');
+    entries.push({ ...event, id: 'later', title: '下一节实验', startMs: now + 7200000, endMs: now + 9000000 });
     await act(async () => root.render(<QuickWindow />));
     await emit('capture', { kind: 'selected', text: '临时选区' });
     const field = find<HTMLTextAreaElement>('textarea');
@@ -163,11 +165,14 @@ describe('G06 悬浮窗', () => {
     expect(find('.float-next').textContent).toContain('合成教室');
     expect(host.querySelector('.course-time')).toBeNull();
     expect(host.querySelector('[aria-label="打开快记"],[aria-label="展开日程和备忘"]')).toBeNull();
+    expect(host.querySelector('.float-follow')).toBeNull();
     await click('展开日程');
+    expect(find('.float-follow').textContent).toContain('下一节实验');
     expect(find('.float-note').textContent).toContain('交报告');
     expect(find('textarea')).toBe(field);
     expect(field.value).toBe('临时选区');
     await click('收起日程');
+    expect(host.querySelector('.float-follow')).toBeNull();
     await act(async () => find<HTMLButtonElement>('.float-next .float-summary').click());
     expect(invoke).toHaveBeenCalledWith('open_main');
     expect(invoke).not.toHaveBeenCalledWith('float_mode', { mode: 'wide' });
@@ -222,7 +227,9 @@ describe('G06 悬浮窗', () => {
     expect(find('.float-tasks + .float-follow').textContent).toContain('排练');
     expect(host.querySelectorAll('.float-note[data-missed=true]')).toHaveLength(1);
     expect(host.querySelectorAll('[aria-label="未安排待办"] .float-note')).toHaveLength(2);
-    await click('另有 1 项');
+    expect(find('.float-follow time').textContent).toBe('13:24');
+    expect(find('.float-fold').getAttribute('title')).toBe('另有 1 项');
+    await click('展开日程');
     expect(host.querySelectorAll('[aria-label="未安排待办"] .float-note')).toHaveLength(3);
   });
 
@@ -258,7 +265,8 @@ describe('G06 悬浮窗', () => {
     await act(async () => root.render(<QuickWindow />));
     await emit('float-mode', 'capsule');
     expect(Array.from(host.querySelectorAll('.float-note span'), (span) => span.textContent)).toEqual(['买洗衣液', '拿快递', '实验报告']);
-    await click('另有 2 项');
+    expect(find('.float-fold').getAttribute('title')).toBe('另有 2 项');
+    await click('展开日程');
     expect(host.querySelectorAll('.float-note')).toHaveLength(5);
   });
 

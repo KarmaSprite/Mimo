@@ -57,11 +57,23 @@
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  :root:not([data-motion=reduced]) :is(.desktop-shell,.quick-window) :is(.icon-button,.button,.scope-button,.memo-row) {
-    transition: background-color 95ms ease-out, border-color 100ms ease-out, opacity 95ms, scale 115ms cubic-bezier(.2,.75,.3,1);
+  :root:not([data-motion=reduced]) :is(.desktop-shell,.quick-window)
+    :is(.icon-button,.button,.scope-button,.memo-row,.float-summary,.course-time,.float-empty,.choice-button,.desk-menu button,.shelf button) {
+    transition: background-color 125ms ease-out, color 125ms ease-out, border-color 125ms ease-out,
+      opacity 100ms ease-out, scale 185ms var(--ease-settle);
   }
-  :root:not([data-motion=reduced]) :is(.desktop-shell,.quick-window) :is(.button,.scope-button,.memo-row):enabled:active { scale: .985; transition-duration: 45ms; }
-  :root:not([data-motion=reduced]) :is(.desktop-shell,.quick-window) .icon-button:enabled:active { scale: .93; transition-duration: 45ms; }
+  :root:not([data-motion=reduced]) :is(.desktop-shell,.quick-window)
+    :is(.button,.scope-button,.memo-row,.float-summary,.course-time,.float-empty,.choice-button,.desk-menu button,.shelf button):enabled:active {
+    scale: .975; transition-duration: 65ms;
+  }
+  :root:not([data-motion=reduced]) :is(.desktop-shell,.quick-window) .icon-button:enabled:active {
+    scale: .91; transition-duration: 65ms;
+  }
+  :is(.agenda-check,.float-note) input[type=checkbox] {
+    transition: scale 175ms var(--ease-settle), background-color 100ms, border-color 100ms;
+  }
+  :is(.agenda-check,.float-note):active input[type=checkbox] { scale: .86; }
+  :is(.agenda-row,.float-note) { transition: background-color 130ms ease-out; }
   .resident-settings input[type=checkbox]::before { transition: transform 125ms cubic-bezier(.2,.75,.3,1), scale 100ms ease; }
 }
 .desktop-shell .main-header .float-launch { color: var(--ink); }

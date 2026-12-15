@@ -33,18 +33,17 @@
     --rail-bg: rgb(12 26 55 / 14%);
     --rule: rgb(213 229 255 / 16%);
     --blue: #98bfff;
-    --veil: calc(1 - .74 * var(--clarity, .7));
-    --frost: linear-gradient(155deg, rgb(12 28 60 / var(--veil)), rgb(11 19 38 / calc(var(--veil) + .055)));
+    --frost: var(--night-glass);
   }
   :root[data-theme=light] .desktop-shell {
-    --veil: calc(1 - .62 * var(--clarity, .7));
+    --frost: var(--day-glass);
     --ink: #101b34;
     --secondary: #535f74;
     --rule: rgb(57 93 161 / 16%);
     --blue: #185eee;
     --accent: #1556ce;
     --rail-bg: rgb(188 215 255 / 27%);
-    --frost: linear-gradient(128deg, rgb(227 239 255 / var(--veil)), rgb(252 253 255 / calc(var(--veil) + .08)) 56%, rgb(241 247 255 / var(--veil)));
+    --brand-mark: #224731;
   }
   :root[data-theme] .desktop-shell .main-header { background: var(--rail-bg); }
 }
