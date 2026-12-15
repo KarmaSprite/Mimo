@@ -156,7 +156,10 @@ export function MainWindow({ desktop, initialPage }: {
   const [captureWarning, setCaptureWarning] = useState('');
   const [focusEntry, setFocusEntry] = useState(profile?.home === 'compose');
   const captureComposer = useComposer((memo) => {
-    const finish = () => void invoke('return_capture').catch(() => setCaptureWarning('已保存，暂时无法切回原窗口。'));
+    const finish = () => {
+      if (capture) void invoke('return_capture', { captureId: capture.captureId })
+        .catch(() => setCaptureWarning('已保存，暂时无法切回原窗口。'));
+    };
     const ask = timing.saved(memo, finish);
     reset();
     collection.refresh();
@@ -172,7 +175,7 @@ export function MainWindow({ desktop, initialPage }: {
     });
   }, interpretation.clear);
   const entry = capture ? captureComposer : composer;
-  useExitGuard(editor, capture && !composer.draft.text && !composer.draft.images.length ? captureComposer.draft : composer.draft);
+  useExitGuard(editor, composer.draft, captureComposer.draft);
   const handleCapture = useRef<(value: Capture) => void>(() => {});
   useLayoutEffect(() => {
     handleCapture.current = (value) => {
@@ -188,14 +191,17 @@ export function MainWindow({ desktop, initialPage }: {
         setScope('active');
         setFocusEntry(true);
         setQuery('');
-        if (capture && (captureComposer.draft.text || captureComposer.draft.images.length)) {
+        if (capture && (captureComposer.draft.text || captureComposer.draft.images.length
+          || captureComposer.draft.status === 'failed' || captureComposer.draft.status === 'saving')) {
           setCaptureWarning('已保留上次划词草稿，请先保存。');
           return;
         }
-        if (!captureComposer.loadPreview(value.text, value.kind === 'selected')) return;
+        const selected = value.kind === 'selected' && Boolean(value.text.trim());
+        if (!captureComposer.loadPreview(selected ? value.text : '', selected)) return;
         timing.close();
-        setCapture(value);
-        setCaptureWarning(value.kind === 'selected' ? '' : quickStatus[value.kind]);
+        const kind = !selected && value.kind === 'selected' ? 'empty' : value.kind;
+        setCapture({ ...value, kind, text: selected ? value.text : '' });
+        setCaptureWarning(selected ? '' : quickStatus[kind]);
       })();
     };
   });
@@ -326,13 +332,15 @@ export function MainWindow({ desktop, initialPage }: {
         <ScheduleView refreshStamp={refreshStamp}
           archive={<ArchiveShelf onChange={() => { collection.refresh(); reset(); }}
             onRead={(id) => navigate({ kind: 'memo', id, fromSchedule: true }, 'archived')} />}
-          quickNote={<>{timing.panel}
-            {capture && <div className="capture-label">划词记录{composer.draft.text || composer.draft.images.length ? ' · 原草稿已保留' : ''}
+          quickNote={<>
+            {timing.panel}
+            {capture && <div className="capture-label">
+              <span>{capture.kind === 'selected' ? '来自选区' : '随手记'}{composer.draft.text || composer.draft.images.length ? ' · 原草稿已保留' : ''}</span>
               <button className="button subtle" type="button" disabled={entry.draft.status === 'saving'} onClick={() => {
-                captureComposer.loadPreview('');
+                if (!captureComposer.discard()) return;
                 setCapture(null);
                 setCaptureWarning('');
-                void invoke('return_capture').catch(() => {});
+                void invoke('return_capture', { captureId: capture.captureId }).catch(() => {});
               }}>取消</button></div>}
             <DeskEntry controller={entry} input={input} status={captureWarning} /></>}
           suggestionEntry={page.suggestionEntry}

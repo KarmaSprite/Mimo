@@ -127,7 +127,12 @@ async function render(refreshStamp = 0, suggestionEntry = 0) {
   await act(async () => root.render(<ScheduleView refreshStamp={refreshStamp} suggestionEntry={suggestionEntry} onSource={onSource} onCompose={onCompose} />));
 }
 
-const pickDate = (day: string) => setValue(find<HTMLInputElement>('input[aria-label="选择日期"]'), day);
+const currentDay = () => find<HTMLButtonElement>('.day-picker').value;
+async function pickDate(day: string) {
+  if (!container.querySelector('.day-calendar')) await click(find('.day-picker'));
+  await setValue(find<HTMLInputElement>('input[aria-label="跳转日期"]'), day);
+  await click(button('跳转'));
+}
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -237,17 +242,17 @@ describe('G04 日程页 DOM 交互', () => {
     expect(onSource).toHaveBeenCalledWith('report');
 
     await click(button('后一天'));
-    expect(find<HTMLInputElement>('input[type=date]').value).toBe(tomorrow);
+    expect(currentDay()).toBe(tomorrow);
     await click(button('前一天'));
-    expect(find<HTMLInputElement>('input[type=date]').value).toBe(today);
+    expect(currentDay()).toBe(today);
     await pickDate('2026-12-24');
     await act(async () => root.render(null));
     await render();
-    expect(find<HTMLInputElement>('input[type=date]').value).toBe('2026-12-24');
+    expect(currentDay()).toBe('2026-12-24');
     await click(button('记备忘'));
     expect(onCompose).toHaveBeenCalledOnce();
     await click(button('今天'));
-    expect(find<HTMLInputElement>('input[type=date]').value).toBe(today);
+    expect(currentDay()).toBe(today);
   });
 
   it('确认的行动保留原文时刻，不当成固定事件占用时间', async () => {
@@ -310,14 +315,14 @@ describe('G04 日程页 DOM 交互', () => {
       startMs: time(tomorrow, '23:30'), endMs: time('2026-12-19', '01:00'),
     }) });
     await click(button('确认变更', dialog()));
-    expect(find<HTMLInputElement>('input[aria-label="选择日期"]').value).toBe(tomorrow);
+    expect(currentDay()).toBe(tomorrow);
     expect(find('.schedule-timeline').textContent).toContain('跨夜维护');
     await click(button('后一天'));
     expect(find('.schedule-timeline').textContent).toContain('跨夜维护');
     expect(invoke).toHaveBeenCalledWith('schedule_confirm', { token: 'preview-1' });
     expect(entries.filter((entry) => entry.title === '跨夜维护')).toHaveLength(1);
     await click(button('撤销'));
-    expect(find<HTMLInputElement>('input[aria-label="选择日期"]').value).toBe(today);
+    expect(currentDay()).toBe(today);
   });
 
   it('M36 只对未排备忘拖动、按钮排序和恢复，包括已锁顺序的条目', async () => {
@@ -447,11 +452,9 @@ describe('G04 日程页 DOM 交互', () => {
     await click(button('打开原文', confirmed));
     expect(onSource).toHaveBeenCalledWith('undated');
 
-    const date = find<HTMLInputElement>('input[aria-label="选择日期"]');
-    expect(date.min).toBe('2000-01-01');
-    expect(date.max).toBe('2099-12-31');
     await pickDate('1999-12-31');
-    expect(date.value).toBe(today);
+    expect(button('跳转').disabled).toBe(true);
+    expect(currentDay()).toBe(today);
     await pickDate('2000-01-01');
     expect(button('前一天').disabled).toBe(true);
     await pickDate('2099-12-31');
@@ -462,6 +465,54 @@ describe('G04 日程页 DOM 交互', () => {
     expect(field('开始日期').min).toBe('2000-01-01');
     expect(field('结束日期').max).toBe('2099-12-31');
     await click(button('取消', dialog()));
+    await click(button('今天'));
+  });
+
+  it('月历支持闰日、键盘跨月、Esc 返回和点外部关闭', async () => {
+    await render();
+    await pickDate('2024-02-29');
+    const trigger = find<HTMLButtonElement>('.day-picker');
+    const key = async (value: string) => act(async () => {
+      document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: value, bubbles: true }));
+    });
+    await click(trigger);
+    expect(document.activeElement).toBe(button('2024-02-29'));
+    await key('ArrowRight');
+    expect(document.activeElement).toBe(button('2024-03-01'));
+    await key('PageUp');
+    expect(document.activeElement).toBe(button('2024-02-01'));
+    await key('Escape');
+    expect(document.activeElement).toBe(trigger);
+    expect(currentDay()).toBe('2024-02-29');
+    await click(trigger);
+    await act(async () => { document.body.dispatchEvent(new Event('pointerdown', { bubbles: true })); });
+    expect(container.querySelector('.day-calendar')).toBeNull();
+    await click(trigger);
+    await click(button('2024-03-01'));
+    expect(currentDay()).toBe('2024-03-01');
+    await click(button('今天'));
+  });
+
+  it('换日中右栏保留内容，返回恢复当天滚动，刷新修订立即撤下旧备忘', async () => {
+    await render();
+    await click(button('今天'));
+    const left = find<HTMLElement>('.agenda-left .agenda-scroll');
+    const right = find<HTMLElement>('.agenda-right [data-memo-id="memo:rust"]');
+    left.scrollTop = 91;
+    let complete!: (data: ScheduleData) => void;
+    dayRequest = () => new Promise((resolve) => { complete = resolve; });
+    await click(button('后一天'));
+    expect(right.isConnected).toBe(true);
+    await act(async () => complete(readDay(tomorrow)));
+    expect(left.scrollTop).toBe(0);
+    await click(button('前一天'));
+    await act(async () => complete(readDay(today)));
+    expect(left.scrollTop).toBe(91);
+    await click(button('后一天'));
+    await render(7);
+    expect(right.isConnected).toBe(false);
+    expect(container.querySelector('.agenda-right [data-memo-id="memo:rust"]')).toBeNull();
+    dayRequest = null;
     await click(button('今天'));
   });
 

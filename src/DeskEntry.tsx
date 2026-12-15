@@ -15,41 +15,80 @@ export function DeskEntry({ controller, input, status }: {
   const [problem, setProblem] = useState('');
   const [dictating, setDictating] = useState(false);
   const saving = draft.status === 'saving';
+  const ready = Boolean(draft.text.trim() || draft.images.length);
+  const failed = draft.status === 'failed';
+  const composing = useRef(false);
   function attach(files: File[]) {
     const next = addImages(draft.images, files);
     setProblem(next.error);
-    if (!next.error) update({ images: next.images });
+    if (!next.error) {
+      update({ images: next.images });
+      input.current?.focus({ preventScroll: true });
+    }
   }
   useLayoutEffect(() => {
     const field = input.current;
     if (!field) return;
-    field.style.height = 'auto';
-    field.style.height = Math.min(field.scrollHeight, 108) + 'px';
+    const fit = () => {
+      field.style.height = 'auto';
+      field.style.height = Math.min(field.scrollHeight, 108) + 'px';
+    };
+    fit();
+    let width = field.clientWidth;
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => {
+      if (field.clientWidth === width) return;
+      width = field.clientWidth;
+      fit();
+    });
+    observer?.observe(field);
+    return () => observer?.disconnect();
   }, [draft.text, input]);
-  return <div className="entry-area">
+  const returnFocus = useRef(false);
+  useLayoutEffect(() => {
+    if (saving || !returnFocus.current) return;
+    returnFocus.current = false;
+    const focus = document.activeElement;
+    if (focus === document.body || focus?.closest('.entry')) input.current?.focus({ preventScroll: true });
+  }, [saving, input, draft.status]);
+  function submit() {
+    if (!composing.current && !saving && ready) {
+      setProblem('');
+      returnFocus.current = true;
+      void send(true);
+    }
+  }
+  return <div className="entry-area" data-ready={ready} data-saving={saving}>
     {dictating && <VoiceHelp id="desk-voice" onClose={() => setDictating(false)} />}
-    {(problem || draft.error || status) && <p role="status">{problem || draft.error || status}</p>}
+    {(problem || draft.error || status || saving) && <p className="entry-status" role="status">
+      {saving ? '正在保存…' : problem || draft.error || status}
+    </p>}
     <PendingImages images={draft.images} disabled={saving} onRemove={(index) => {
       setProblem('');
       update({ images: draft.images.filter((_, i) => i !== index) });
     }} />
-    <form className="entry" onSubmit={(e) => { e.preventDefault(); void send(true); }}>
+    <form className="entry" aria-busy={saving} onSubmit={(e) => { e.preventDefault(); submit(); }}>
       <FilePicker onFiles={attach} disabled={saving} onError={setProblem} />
       <textarea rows={1} ref={input} placeholder="随手记…" aria-label="随手记" autoComplete="off" spellCheck={false}
-        readOnly={saving} value={draft.text} onChange={(e) => update({ text: e.currentTarget.value })}
+        readOnly={saving} value={draft.text} onChange={(e) => { setProblem(''); update({ text: e.currentTarget.value }); }}
+        onCompositionStart={() => { composing.current = true; }}
+        onCompositionEnd={() => { composing.current = false; }}
+        onBlur={() => { composing.current = false; }}
         onPaste={(e) => {
           const files = Array.from(e.clipboardData.files);
           if (files.length) { e.preventDefault(); if (!saving) attach(files); }
         }}
         onKeyDown={(e) => {
-          if (dictating || e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
+          if (dictating || composing.current || e.key !== 'Enter' || e.shiftKey
+            || e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
           e.preventDefault();
-          if (!e.repeat) void send(true);
+          if (!e.repeat) submit();
         }} />
       <VoiceInput active={dictating} disabled={saving} helpId="desk-voice"
         onToggle={() => { setDictating(!dictating); input.current?.focus(); }} />
-      <button type="submit" className="icon-button" disabled={saving || (!draft.text.trim() && !draft.images.length)}
-        aria-label="保存" title="保存"><CornerDownLeft size={19} /></button>
+      <button type="submit" className="icon-button" disabled={saving || !ready}
+        aria-label={failed ? '重试保存' : '保存'} title={failed ? '重试保存' : '保存（Enter）'}>
+        <CornerDownLeft size={18} />
+      </button>
     </form>
   </div>;
 }

@@ -11,6 +11,7 @@ import {
 import {
   dayLabel, GoalDateForm, lastScheduleDay, firstScheduleDay, localDay, localTime, ScheduleDialog, ScheduleForm, SchedulePreview, shiftDay, timeRange,
 } from './ScheduleEditor';
+import { DayPicker } from './DayPicker';
 import { WindowOptions } from './WindowOptions';
 import { MainClock } from './ClockControl';
 import { canPlace, itemMinutes, PlannerEditor, PlannerPreview, type PlanIntent } from './PlannerEditor';
@@ -38,10 +39,16 @@ type Panel =
   | { kind: 'goal'; item: ScheduleItem }
   | { kind: 'preview'; data: PreviewData }
   | PlanPanel;
-type DayResult = { key: string; data: ScheduleData | null };
+type DayResult = { key: string; data: ScheduleData | null; revision: number };
 type Undo = { id: string; day: string };
 
 const position = { day: '', scrollTop: 0 };
+const scrollByDay = new Map<string, number>();
+function rememberOffset(day: string, offset: number) {
+  scrollByDay.delete(day);
+  scrollByDay.set(day, offset);
+  if (scrollByDay.size > 32) scrollByDay.delete(scrollByDay.keys().next().value!);
+}
 type FlyingTask = { id: string; revision: number; title: string; style: CSSProperties };
 
 function ItemDetails({ item, onSource }: { item: ScheduleItem; onSource: (id: string) => void }) {
@@ -113,6 +120,8 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
     return () => window.removeEventListener('mimo:reveal-entry', show);
   }, []);
   const [day, setDay] = useState(() => position.day || localDay());
+  const [turn, setTurn] = useState<'previous' | 'next' | null>(null);
+  const [changingDay, setChangingDay] = useState(false);
   const [now, setNow] = useState(Date.now);
   const [visible, setVisible] = useState(() => !document.hidden);
   const [generation, setGeneration] = useState(0);
@@ -143,6 +152,10 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
   const key = day + '/' + refreshStamp + '/' + generation;
   const loaded = visible && result?.key === key;
   const view = loaded ? result.data : null;
+  // Keep only unchanged memo data through a date request. A new revision
+  // (especially masking) or a hidden window must invalidate it immediately.
+  const keepMemos = visible && changingDay && !loaded && result?.revision === refreshStamp;
+  const memoSnapshot = keepMemos ? result.data : view;
   const freshPanel = visible && activePanel?.key === key ? activePanel.panel : null;
   const panel: Panel | null = freshPanel ?? (standalone ? { kind: 'form' } : null);
   const previewOpen = freshPanel?.kind === 'plan' && Boolean(freshPanel.data);
@@ -180,6 +193,8 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
       currentKey.current = '';
       drag.current = null;
       draggingPlan.current = false;
+      setChangingDay(false);
+      setTurn(null);
       setVisible(false);
       setActivePanel(null);
       setResult(null);
@@ -225,11 +240,15 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
 
   useEffect(() => {
     if (!visible) return;
+    let live = true;
     function commit(data: ScheduleData | null) {
-      if (currentKey.current === key) setResult({ key, data });
+      if (!live || currentKey.current !== key) return;
+      setResult({ key, data, revision: refreshStamp });
+      setChangingDay(false);
     }
     void listSchedule(day).then(commit, () => commit(null));
-  }, [day, key, visible]);
+    return () => { live = false; };
+  }, [day, key, visible, refreshStamp]);
 
   useEffect(() => {
     if (suggestionEntry <= previousEntry.current) return;
@@ -253,15 +272,20 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
 
   function pickDay(next: string) {
     if (next === day || next < firstScheduleDay || next > lastScheduleDay) return;
+    if (view && scroller.current) rememberOffset(day, scroller.current.scrollTop);
     refresh();
+    setChangingDay(true);
+    setTurn(next > day ? 'next' : 'previous');
     setActivePanel(null);
     position.day = next;
-    position.scrollTop = 0;
-    pendingScroll.current = 0;
+    position.scrollTop = scrollByDay.get(next) ?? 0;
+    pendingScroll.current = position.scrollTop;
     setDay(next);
   }
 
   function refresh() {
+    setChangingDay(false);
+    setTurn(null);
     currentKey.current = '';
     setGeneration((value) => value + 1);
   }
@@ -361,8 +385,8 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
     }, '暂时无法撤销这项安排。');
   }
 
-  const items = view?.items ?? [];
-  const { before, tasks, notes, complete, work } = useAgenda(items, day, now);
+  const items = memoSnapshot?.items ?? [];
+  const { before, tasks, notes, complete, work } = useAgenda(items, memoSnapshot?.day ?? day, now);
   const timed = items.filter((item) => item.kind === 'fixed' || item.kind === 'block' || item.kind === 'course')
     .sort((a, b) => (a.startMs ?? Infinity) - (b.startMs ?? Infinity));
   const dated = items.filter((item) => item.kind === 'deadline' || (item.kind === 'unassigned' && item.id.startsWith('entry:') && item.day !== ''));
@@ -674,10 +698,11 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
   );
   let content: ReactNode;
   if (!visible) content = null;
-  else if (!loaded) content = feedback('正在读取日程…');
+  else if (!loaded) content = <p className="day-loading" role="status">正在读取日程…</p>;
   else if (!view) content = feedback('暂时无法读取日程，请重试。', true);
   else content = (
-    <>
+    <div className="day-items" data-turn={turn ?? undefined} key={'day/' + day}
+      onAnimationEnd={(event) => { if (event.target === event.currentTarget) setTurn(null); }}>
       {dated.length > 0 && <section className="schedule-section agenda-dates" aria-labelledby="schedule-deadlines">
         <h2 id="schedule-deadlines"><Flag size={16} />截止和日期事项</h2>
         <ul className="schedule-deadlines">{dated.map((item) => (
@@ -712,7 +737,7 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
             <Fragment key={item.id}>
               {isToday && index === nextIndex && wrapNow()}
               {before(item.id).map((task) => memoCard(task, { next: item }))}
-              <li className={'schedule-timed-row' + (upcoming === item || ongoing === item ? ' is-current' : '')}
+              <li className={'schedule-timed-row' + ((ongoing ?? upcoming) === item ? ' is-current' : '')}
                 {...dropArea('timeline', item, timed[index + 1])}>
                 <div className="schedule-time" title={timeRange(item, day)}>{item.startMs !== null ? <><span>{localTime(item.startMs)}</span><span className="time-end">{item.endMs ? '–' + localTime(item.endMs) : ''}</span></> : timeRange(item,day)}</div>
                 <EventCard item={item} items={items} onSource={onSource}
@@ -729,7 +754,7 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
           <CalendarDays size={23} /><p>这一天还没有固定安排</p>
         </div>}
       </section>
-    </>
+    </div>
   );
 
   return (
@@ -741,19 +766,15 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
           {collapsed && <button type="button" className="icon-button day-restore" title="展开备忘" aria-label="展开备忘" onClick={() => setCollapsed(false)}><PanelRight size={18}/></button>}
         </header>
         <div className="agenda-date">
-            <label className="day-picker" title="选择日期">{dayLabel(day).split('星期')[0]}<small>{dayLabel(day).replace(/^.*星期/, '周')}</small>
-              <input type="date" aria-label="选择日期" value={day} min={firstScheduleDay} max={lastScheduleDay} disabled={busy} onChange={(event) => {
-                if (event.target.value) pickDay(event.target.value);
-              }} />
-            </label>
+          <DayPicker day={day} today={today} disabled={busy} onChange={pickDay} />
           {week !== null && <span className="agenda-week">第{week}周</span>}
           <div className="schedule-date-controls" role="group" aria-label="日程日期">
+            <button type="button" className="button subtle jump-today" hidden={isToday} disabled={busy} onClick={() => pickDay(localDay())}>今天</button>
             <button type="button" className="icon-button" aria-label="前一天" title="前一天" disabled={busy || day <= firstScheduleDay} onClick={() => pickDay(shiftDay(day, -1))}><ChevronLeft size={17} /></button>
-            <button type="button" className="button subtle" hidden={isToday} disabled={busy} onClick={() => pickDay(localDay())}>今天</button>
             <button type="button" className="icon-button" aria-label="后一天" title="后一天" disabled={busy || day >= lastScheduleDay} onClick={() => pickDay(shiftDay(day, 1))}><ChevronRight size={17} /></button>
           </div>
         </div>
-        <div className="agenda-scroll" ref={scroller} {...dropArea('timeline')} onScroll={(event) => {
+        <div className="agenda-scroll" aria-busy={!loaded} ref={scroller} {...dropArea('timeline')} onScroll={(event) => {
           if (!view) return;
           position.day = day;
           position.scrollTop = event.currentTarget.scrollTop;
@@ -794,8 +815,8 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
               <span className="sr-only">未排备忘</span>
               <div className="planner-heading-actions">
                 <button type="button" className="button subtle" onClick={() => setCollapsed(true)}><PanelRight size={16} />收起备忘</button>
-                {canPlan && <button type="button" className="button subtle" disabled={busy} onClick={() => openPlacement()}>选择事项</button>}
-                {orderedIds.length > 0 && <button type="button" className="button subtle" disabled={busy} onClick={() => applyOrder([])}>
+                {canPlan && <button type="button" className="button subtle" disabled={busy || !view} onClick={() => openPlacement()}>选择事项</button>}
+                {view && orderedIds.length > 0 && <button type="button" className="button subtle" disabled={busy} onClick={() => applyOrder([])}>
                   <RotateCcw size={14} />恢复自动排序
                 </button>}
               </div>
@@ -808,8 +829,8 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
             }} />进入日程时显示排程建议</label>}
           </WindowOptions>
         </header>
-        <div className="agenda-scroll" ref={rightList}>
-          {visible && view && <>
+        <div className="agenda-scroll" ref={rightList} inert={keepMemos} aria-busy={keepMemos}>
+          {visible && memoSnapshot && <>
             {manualOrder
               ? group('待办', tasks)
               : <>{group('近期', recent)}{group('有空再做', later)}</>}

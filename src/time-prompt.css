@@ -1,13 +1,17 @@
 .time-prompt {
   display: grid;
-  gap: 6px;
+  gap: 9px;
   min-width: 0;
-  max-height: min(280px, 44vh);
+  max-height: min(248px, 36vh);
   overflow: auto;
-  padding: 8px 10px;
-  border: 1px solid var(--selected-line);
-  border-radius: 8px;
-  background: var(--field);
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  margin: 0 0 8px;
+  padding: 10px 13px;
+  border: 0;
+  border-radius: 15px;
+  background: color-mix(in srgb, var(--selected) 82%, transparent);
+  box-shadow: inset 0 1px rgb(255 255 255 / 8%);
   color: var(--ink);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
@@ -40,6 +44,23 @@
   color: var(--ink);
 }
 
+.time-prompt-head strong { font-size: 15px; line-height: 1.45; }
+.time-prompt-controls > input { padding: 7px 9px; font-size: 15px; border-radius: 9px; }
+.time-prompt-actions .button { padding-inline: 12px; border-radius: 10px; }
+@media (forced-colors: none) {
+  :root .desktop-shell .time-prompt-controls > input:focus-visible {
+    outline: 0;
+    border-color: color-mix(in srgb, var(--accent) 75%, transparent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 10%, transparent);
+  }
+}
+.time-prompt[data-receipt=true] { padding-block: 4px; }
+.time-comparison p { margin: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion=reduced]) .time-prompt { animation: ask-time 200ms cubic-bezier(.2,.75,.28,1); }
+  :root:not([data-motion=reduced]) :is(.time-prompt[data-receipt=true],.time-comparison) { animation: desk-in 140ms ease-out; }
+}
+@keyframes ask-time { from { opacity: .18; transform: translateY(6px); } }
 .time-prompt-controls input::placeholder { color: var(--secondary); }
 .time-prompt-actions { flex-wrap: wrap; justify-content: end; }
 .time-prompt-actions > span { margin-right: auto; }

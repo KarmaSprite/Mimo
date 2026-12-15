@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 
 export interface Capture {
+  captureId: number;
   kind: 'selected' | 'empty' | 'unsupported' | 'protected' | 'timeout' | 'manual';
   text: string;
 }

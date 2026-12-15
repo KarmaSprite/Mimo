@@ -99,7 +99,7 @@ describe('G06 悬浮窗', () => {
       field.dispatchEvent(new Event('input', { bubbles: true }));
     });
     await click('收起备忘');
-    await emit('capture', { kind: 'selected', text: '买洗衣液' });
+    await emit('capture', { kind: 'selected', text: '买洗衣液', captureId: 14 });
     expect(find('.agenda').getAttribute('data-collapsed')).toBe('false');
     expect(field.value).toBe('买洗衣液');
     expect(document.activeElement).toBe(field);
@@ -107,7 +107,7 @@ describe('G06 悬浮窗', () => {
     expect(invoke).not.toHaveBeenCalledWith('memo_save', expect.anything());
     await act(async () => { field.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Enter' })); });
     expect(invoke).toHaveBeenCalledWith('memo_save', expect.objectContaining({ input: expect.objectContaining({ plain: '买洗衣液' }) }));
-    expect(invoke).toHaveBeenCalledWith('return_capture');
+    expect(invoke).toHaveBeenCalledWith('return_capture', { captureId: 14 });
     expect(field.value).toBe('原来的草稿');
   });
 
@@ -121,11 +121,11 @@ describe('G06 悬浮窗', () => {
       return original(cmd, args);
     });
     await act(async () => root.render(<MainWindow desktop initialPage="schedule" />));
-    await emit('capture', { kind: 'selected', text: plain });
+    await emit('capture', { kind: 'selected', text: plain, captureId: 25 });
     await act(async () => find<HTMLButtonElement>('.entry button[type=submit]').click());
     const field = find<HTMLInputElement>('[aria-label="补充时间"]');
     expect(document.activeElement).toBe(field);
-    expect(invoke).not.toHaveBeenCalledWith('return_capture');
+    expect(invoke).not.toHaveBeenCalledWith('return_capture', expect.anything());
     if (add) {
       await act(async () => {
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field, '六点到十点');
@@ -136,6 +136,54 @@ describe('G06 悬浮窗', () => {
       await click('关闭');
     } else await click('稍后补充');
     expect(vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === 'return_capture')).toHaveLength(1);
+  });
+
+  it('划词写入失败后保留正文与原窗口，重试沿用请求编号，取消后可以重新划词', async () => {
+    const original = vi.mocked(invoke).getMockImplementation()!;
+    const ids: string[] = [];
+    vi.mocked(invoke).mockImplementation(async (cmd, args) => {
+      if (cmd !== 'memo_save') return original(cmd, args);
+      const draft = (args as { input: { requestId: string; plain: string } }).input;
+      ids.push(draft.requestId);
+      if (ids.length !== 2) throw 'write_failed';
+      return { id: 'one', rev: 1, title: '', plain: draft.plain, masked: false, attachments: [] } as never;
+    });
+    await act(async () => root.render(<MainWindow desktop initialPage="schedule" />));
+    const field = find<HTMLTextAreaElement>('.entry textarea');
+    await emit('capture', { kind: 'selected', text: '拿快递', captureId: 31 });
+    await click('保存');
+    await emit('capture', { kind: 'selected', text: '第二次', captureId: 32 });
+    expect(field.value).toBe('拿快递');
+    expect(vi.mocked(invoke).mock.calls.some(([cmd]) => cmd === 'return_capture')).toBe(false);
+    await click('重试保存');
+    expect(ids[0]).toBeTruthy();
+    expect(ids[1]).toBe(ids[0]);
+    expect(invoke).toHaveBeenCalledWith('return_capture', { captureId: 31 });
+    await emit('capture', { kind: 'selected', text: '第三次', captureId: 33 });
+    await click('保存');
+    await act(async () => find<HTMLButtonElement>('.capture-label button').click());
+    await emit('capture', { kind: 'selected', text: '新草稿', captureId: 34 });
+    expect(field.value).toBe('新草稿');
+  });
+
+  it('空选区不带入内容，粘贴单张图片后可以独立保存并返回', async () => {
+    const original = vi.mocked(invoke).getMockImplementation()!;
+    vi.mocked(invoke).mockImplementation(async (cmd, args) => cmd === 'memo_save'
+      ? { id: 'photo', rev: 1, title: '', plain: '', masked: false, attachments: [] } as never : original(cmd, args));
+    await act(async () => root.render(<MainWindow desktop initialPage="schedule" />));
+    await emit('capture', { kind: 'empty', text: '不应显示', captureId: 36 });
+    const field = find<HTMLTextAreaElement>('.entry textarea');
+    expect(field.value).toBe('');
+    expect(find<HTMLButtonElement>('.entry button[type=submit]').disabled).toBe(true);
+    const file = new File(['abc'], 'sample.png', { type: 'image/png' });
+    Object.defineProperty(file, 'arrayBuffer', { value: async () => new Uint8Array([97, 98, 99]).buffer });
+    const paste = new Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(paste, 'clipboardData', { value: { files: [file] } });
+    await act(async () => { field.dispatchEvent(paste); });
+    expect(document.activeElement).toBe(field);
+    await click('保存');
+    expect(invoke).toHaveBeenCalledWith('memo_save', { input: expect.objectContaining({ plain: '', images: ['YWJj'], selected: false }) });
+    expect(invoke).toHaveBeenCalledWith('return_capture', { captureId: 36 });
   });
 
   it('固定班次也可触发浮现，小窗标志可一键进入主窗', async () => {

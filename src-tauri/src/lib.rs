@@ -33,12 +33,31 @@ struct Desktop {
 #[derive(Default)]
 struct QuickSession {
     main_ready: bool,
-    origin: Option<(isize, u32)>,
+    capture_id: u32,
+    origins: std::collections::VecDeque<(u32, (isize, u32))>,
     pending: Option<Preview>,
     picker_started: Option<std::time::Instant>,
 }
 
 impl QuickSession {
+    // A second shortcut may be declined by the editor. Associate the return
+    // window with the preview the editor actually saved, without exposing HWNDs.
+    fn register(&mut self, origin: Option<(isize, u32)>) -> u32 {
+        self.capture_id = self.capture_id.wrapping_add(1);
+        if let Some(origin) = origin {
+            if self.origins.len() == 16 {
+                self.origins.pop_front();
+            }
+            self.origins.push_back((self.capture_id, origin));
+        }
+        self.capture_id
+    }
+
+    fn take_origin(&mut self, id: u32) -> Option<(isize, u32)> {
+        let index = self.origins.iter().position(|(token, _)| *token == id)?;
+        self.origins.remove(index).map(|(_, origin)| origin)
+    }
+
     fn picking_image(&self) -> bool {
         self.picker_started
             .is_some_and(|time| time.elapsed() < std::time::Duration::from_secs(300))
@@ -54,6 +73,8 @@ fn picking_image(window: WebviewWindow, state: tauri::State<'_, Desktop>, active
 
 #[derive(Clone, Serialize)]
 struct Preview {
+    #[serde(rename = "captureId")]
+    capture_id: u32,
     kind: &'static str,
     text: String,
 }
@@ -64,6 +85,7 @@ impl From<Option<Capture>> for Preview {
             None => "manual",
             Some(Capture::Selected(text)) => {
                 return Self {
+                    capture_id: 0,
                     kind: "selected",
                     text,
                 }
@@ -74,6 +96,7 @@ impl From<Option<Capture>> for Preview {
             Some(Capture::Timeout) => "timeout",
         };
         Self {
+            capture_id: 0,
             kind,
             text: String::new(),
         }
@@ -125,7 +148,13 @@ fn hide_window(window: WebviewWindow) -> tauri::Result<()> {
     } else {
         window.hide()?;
         resident::main_visibility(window.app_handle(), false);
-        window.state::<Desktop>().quick.lock().unwrap().origin = None;
+        window
+            .state::<Desktop>()
+            .quick
+            .lock()
+            .unwrap()
+            .origins
+            .clear();
         Ok(())
     }
 }
@@ -157,14 +186,13 @@ fn present(app: &AppHandle, capture: Option<Capture>) -> tauri::Result<()> {
     }
     #[cfg(windows)]
     let origin = capture.as_ref().and_then(|_| platform::chrome::origin());
+    #[cfg(not(windows))]
+    let origin = None;
     open_main(app.clone(), None)?;
     let state = app.state::<Desktop>();
     let mut session = state.quick.lock().unwrap();
-    #[cfg(windows)]
-    {
-        session.origin = origin;
-    }
-    let preview = Preview::from(capture);
+    let mut preview = Preview::from(capture);
+    preview.capture_id = session.register(origin);
     if session.main_ready {
         app.emit_to("main", "capture", preview)?;
     } else {
@@ -174,7 +202,7 @@ fn present(app: &AppHandle, capture: Option<Capture>) -> tauri::Result<()> {
 }
 
 #[tauri::command]
-fn return_capture(window: WebviewWindow) -> tauri::Result<()> {
+fn return_capture(window: WebviewWindow, capture_id: u32) -> tauri::Result<()> {
     if window.label() != "main" {
         return Ok(());
     }
@@ -183,8 +211,7 @@ fn return_capture(window: WebviewWindow) -> tauri::Result<()> {
         .quick
         .lock()
         .unwrap()
-        .origin
-        .take();
+        .take_origin(capture_id);
     if origin.is_some() && window.is_focused()? {
         hide_window(window)?;
         #[cfg(windows)]
@@ -319,7 +346,13 @@ pub fn run() {
                 } else {
                     if window.hide().is_ok() {
                         resident::main_visibility(window.app_handle(), false);
-                        window.state::<Desktop>().quick.lock().unwrap().origin = None;
+                        window
+                            .state::<Desktop>()
+                            .quick
+                            .lock()
+                            .unwrap()
+                            .origins
+                            .clear();
                     }
                 }
             }
@@ -405,6 +438,23 @@ mod tests {
         session.picker_started =
             std::time::Instant::now().checked_sub(std::time::Duration::from_secs(301));
         assert!(!session.picking_image());
+    }
+
+    #[test]
+    fn captures_return_only_to_their_own_window_once() {
+        let mut session = QuickSession::default();
+        let first = session.register(Some((11, 1)));
+        let second = session.register(Some((22, 2)));
+        let manual = session.register(None);
+        assert_eq!(session.take_origin(manual), None);
+        assert_eq!(session.take_origin(first), Some((11, 1)));
+        assert_eq!(session.take_origin(first), None);
+        assert_eq!(session.take_origin(second), Some((22, 2)));
+        let stale = session.register(Some((1, 2)));
+        for id in 1..=16 {
+            session.register(Some((id, 3)));
+        }
+        assert_eq!(session.take_origin(stale), None);
     }
 
     #[test]

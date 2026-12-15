@@ -175,9 +175,6 @@
 .desktop-shell .schedule-header-actions button.button:enabled:hover { background: var(--hover); }
 .day-picker { display: inline-block; position: relative; border-radius: 6px; }
 .day-picker:hover { color: var(--accent); }
-.desktop-shell .day-picker input { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; opacity: 0; }
-.day-picker input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; }
-.day-picker:focus-within { outline: 2px solid var(--accent); }
 .desktop-shell .schedule-header-actions {
   position: absolute;
   inset: auto var(--right) 0 0;

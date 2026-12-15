@@ -4,9 +4,11 @@ import { useEffect, useRef, type RefObject } from 'react';
 import type { MemoEditorHandle } from './MemoEditor';
 
 // A tray exit can arrive during the editor's autosave delay, even for a hidden window.
-export function useExitGuard(editor: RefObject<MemoEditorHandle | null>, draft: { status: string; text: string; images: File[] }) {
-  const latest = useRef(draft);
-  useEffect(() => { latest.current = draft; }, [draft]);
+type Draft = { status: string; text: string; images: File[] };
+
+export function useExitGuard(editor: RefObject<MemoEditorHandle | null>, ...drafts: Draft[]) {
+  const latest = useRef(drafts);
+  useEffect(() => { latest.current = drafts; });
 
   useEffect(() => {
     if (!isTauri()) return;
@@ -17,9 +19,9 @@ export function useExitGuard(editor: RefObject<MemoEditorHandle | null>, draft: 
       try {
         editor.current?.revoke();
         const saved = await (editor.current?.flush() ?? true);
-        const { status, text, images } = latest.current;
-        if (status !== 'saving') {
-          ready = (saved && status !== 'failed' && !text && !images.length) ||
+        const current = latest.current;
+        if (!current.some((draft) => draft.status === 'saving')) {
+          ready = (saved && current.every(({ status, text, images }) => status !== 'failed' && !text && !images.length)) ||
             window.confirm('仍有未保存的内容。确定放弃未保存的文字和图片并退出吗？取消后可复制草稿或重试。');
         }
       } finally {

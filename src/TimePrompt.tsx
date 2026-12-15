@@ -108,8 +108,13 @@ function TimePrompt({ question, close, onChanged }: {
 
   const form = useRef<HTMLFormElement>(null);
   useLayoutEffect(() => {
-    if (!conflict && !result) form.current?.querySelector('input')?.focus({ preventScroll: true });
+    if (conflict) form.current?.querySelector<HTMLButtonElement>('.time-prompt-actions button')?.focus({ preventScroll: true });
+    else if (!result) form.current?.querySelector('input')?.focus({ preventScroll: true });
   }, [manual, conflict, result]);
+
+  useLayoutEffect(() => {
+    if (!busy && error && !result) form.current?.querySelector('input')?.focus({ preventScroll: true });
+  }, [busy, error, result]);
 
   function dismiss() {
     close();
@@ -124,7 +129,7 @@ function TimePrompt({ question, close, onChanged }: {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (pending.current || invalid || !range) return;
+    if (pending.current || invalid || !range || result && !result.undoId) return;
     pending.current = true;
     setBusy(true);
     setError('');
@@ -175,8 +180,10 @@ function TimePrompt({ question, close, onChanged }: {
     : /^(?:上班|上课|开会|值班|加班|面试|答辩|考试)$/.test(title) ? '几点' + title + '？' : title + '几点开始？';
   return (
     <form ref={form} className="time-prompt" aria-label="补充日程时间" onSubmit={submit}
+      data-receipt={!!result} aria-busy={busy}
       onKeyDown={(event) => {
-        if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+        if (event.defaultPrevented || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+        if (event.key === 'Enter' && (event.repeat || busy)) { event.preventDefault(); return; }
         if (event.key === 'Escape' && !busy) { event.preventDefault(); dismiss(); }
       }}>
       <div className="time-prompt-head">
@@ -212,7 +219,7 @@ function TimePrompt({ question, close, onChanged }: {
               onChange={(value) => { setError(''); setPicked({ ...picked, end: value }); }} />
           </> : (
             <input type="text" aria-label="补充时间" autoComplete="off" spellCheck={false} maxLength={50}
-              placeholder={period ? '六点到十点' : '18:00 到 22:00'} value={reply} disabled={busy}
+              placeholder={period ? '六点到十点' : '18:00 到 22:00'} value={reply} readOnly={busy}
               onChange={(event) => { setError(''); setReply(event.target.value); }} />
           )}
           <button type="button" className="icon-button" disabled={busy} onClick={toggleManual}

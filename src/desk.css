@@ -182,7 +182,8 @@
   caret-color: var(--accent);
 }
 .entry .icon-button { border-radius: 10px; }
-.entry .icon-button[type=submit]:enabled { color: var(--on-accent); background-color: var(--accent); }
+.entry .icon-button[type=submit]:enabled { color: var(--accent); background: var(--selected); }
+.entry .icon-button[type=submit]:enabled:hover { color: var(--on-accent); background: var(--accent); }
 .entry .icon-button[type=submit]:disabled { opacity: .58; }
 .entry:focus-within {
   background: color-mix(in srgb, var(--field), var(--paper) 16%);
@@ -197,7 +198,35 @@
 }
 .entry textarea::placeholder { color: var(--secondary); opacity: 1; }
 .desktop-shell .entry .voice-input { font-size: 0; gap: 0; color: var(--secondary); min-width: 28px; padding: 4px; }
-.entry-area .voice-help { max-height: 120px; overflow: auto; }
+.entry-area .voice-help { max-height: 110px; overflow: auto; }
+.entry-area { min-width: 0; }
+.entry-area .entry-status { margin: 3px 6px 7px; line-height: 1.45; }
+.entry-area .pending-images { flex-wrap: nowrap; overflow-x: auto; padding: 3px 2px 6px; }
+.entry-area .file-chip {
+  flex: 0 1 100px;
+  min-width: 0;
+  justify-content: space-between;
+  gap: 3px;
+  padding: 4px 6px 4px 8px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--selected);
+  white-space: nowrap;
+}
+.entry-area .file-chip button { flex: none; width: 29px; margin-right: -4px; border-radius: 8px; }
+@media (max-width: 960px) {
+  .entry-area .pending-images:has(> :nth-child(4)) .file-chip > svg { display: none; }
+}
+.entry-area .entry { align-items: flex-end; }
+.entry-area .entry textarea { padding-block: 4px; overflow-y: auto; scrollbar-width: thin; }
+.entry-area .entry :is(.image-picker,.voice-input,button[type=submit]) { height: 32px; }
+.capture-label { padding-inline-start: 7px; margin-bottom: 4px; }
+.capture-label .button { min-height: 28px; font-size: 13px; color: var(--secondary); }
+@media (max-height: 570px) {
+  .agenda-bottom:has(.time-prompt) .entry textarea { max-height: 56px; }
+  .agenda-bottom:has(.time-prompt) .voice-help { max-height: 40px; }
+  .agenda-bottom .entry-area .entry-status { max-height: 38px; overflow: auto; }
+}
 :root .image-picker.icon-button { display: inline-flex; width: auto; gap: 4px; padding-inline: 7px; font-size: 13px; color: var(--secondary); }
 :root .entry textarea:focus-visible { outline: none; }
 @media (prefers-reduced-motion: no-preference) {
@@ -210,8 +239,11 @@
     transition: background-color 160ms ease-out, border-color 160ms ease-out,
       box-shadow 160ms ease-out, transform 220ms var(--ease-settle);
   }
-  .agenda-right, .agenda-left, .main-workspace, .preferences-pane { animation: desk-in 195ms ease-out; }
+  :root:not([data-motion=reduced]) :is(.main-workspace,.preferences-pane) { animation: desk-in 175ms ease-out; }
+  :root:not([data-motion=reduced]) :is(.capture-label,.entry-area .file-chip) { animation: entry-appear 175ms var(--ease-settle); }
+  :root:not([data-motion=reduced]) .entry-area[data-ready=true] .entry button[type=submit] svg { animation: entry-appear 160ms ease-out; }
 }
+@keyframes entry-appear { from { opacity: .3; transform: translateY(3px); } }
 @keyframes desk-rise { from { opacity: 0; transform: translateY(14px) scale(.975); } }
 @keyframes desk-pop { from { opacity: 0; transform: translateY(-3px) scale(.968); } }
 @keyframes desk-in { from { opacity: 0; } }

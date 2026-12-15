@@ -144,7 +144,7 @@ describe('快记窗口', () => {
     vi.mocked(invoke).mockImplementation(async (command) => {
       if (command === 'quick_ready') {
         expect(handlers.has('dismiss')).toBe(true);
-        emitCapture({ kind: 'selected', text: fixture });
+        emitCapture({ captureId: 1, kind: 'selected', text: fixture });
       }
       return undefined as never;
     });
@@ -174,8 +174,8 @@ describe('快记窗口', () => {
     ['manual', '输入文字'],
   ] as const)('收到 %s 时清空输入并显示对应提示', async (kind, status) => {
     await act(async () => root.render(<QuickWindow />));
-    await act(async () => emitCapture({ kind: 'selected', text: fixture }));
-    await act(async () => emitCapture({ kind, text: '合成旧文本' }));
+    await act(async () => emitCapture({ captureId: 1, kind: 'selected', text: fixture }));
+    await act(async () => emitCapture({ captureId: 1, kind, text: '合成旧文本' }));
 
     expect(textarea().value).toBe('');
     expect(container.querySelector('[role="status"]')?.textContent).toContain(status);
@@ -218,7 +218,7 @@ describe('快记窗口', () => {
   it('输入法选词不提交，点击和回车只保存一次，写入失败的快记可原 ID 重试', async () => {
     vi.mocked(saveMemo).mockRejectedValueOnce('write_failed').mockResolvedValueOnce(memo);
     await act(async () => root.render(<QuickWindow />));
-    await act(async () => emitCapture({ kind: 'selected', text: fixture }));
+    await act(async () => emitCapture({ captureId: 1, kind: 'selected', text: fixture }));
 
     await act(async () => {
       textarea().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, isComposing: true }));
@@ -232,7 +232,7 @@ describe('快记窗口', () => {
     expect(saveMemo).toHaveBeenCalledTimes(1);
     expect(container.textContent).toContain('本地写入失败');
     await act(async () => handlers.get('dismiss')?.(null));
-    await act(async () => emitCapture({ kind: 'empty', text: '合成旧文本' }));
+    await act(async () => emitCapture({ captureId: 1, kind: 'empty', text: '合成旧文本' }));
     expect(textarea().value).toBe(fixture);
     expect(container.textContent).toContain('保留了上次待保存的草稿');
 

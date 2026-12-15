@@ -46,6 +46,14 @@ export function useComposer(onSaved: (memo: Memo, context: SavedDraft) => void, 
     return true;
   }, [replace]);
 
+  // Explicit cancellation can discard a failed selection. Incoming hotkeys
+  // must still go through loadPreview so they never discard an unsaved retry.
+  const discard = useCallback(() => {
+    if (current.current.status === 'saving') return false;
+    replace(blankDraft());
+    return true;
+  }, [replace]);
+
   function update(change: Partial<Pick<Draft, 'text' | 'images' | 'selected'>>, expected?: Draft) {
     const previous = current.current;
     if (previous.status === 'saving' || (expected && expected !== previous)) return false;
@@ -81,7 +89,7 @@ export function useComposer(onSaved: (memo: Memo, context: SavedDraft) => void, 
     onSaved(memo, { reference: previous.reference, selected: previous.selected, actionId: requestId, organize: !onlySave });
   }
 
-  return { draft, update, loadPreview, setReference, send };
+  return { draft, update, loadPreview, discard, setReference, send };
 }
 
 export function FilePicker({ onFiles, onError, disabled = false }: {
