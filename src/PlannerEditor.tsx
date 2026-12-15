@@ -1,3 +1,4 @@
+import { TimeField } from './TimeField';
 import { Choice } from './Choice';
 import { useEffect, useState, type FormEvent } from 'react';
 import { readProfile, routines } from './welcomeProfile';
@@ -70,7 +71,7 @@ function PlaceForm({ item, day, start, busy, hidden, onClose, onPreview }: FormC
     {item.dueMs !== null && <p className="schedule-field-hint">截止 {dayLabel(localDay(item.dueMs))} {localTime(item.dueMs)}</p>}
     <fieldset disabled={busy || hidden}>
       <div className="schedule-form-times">
-        <label>开始时间<input type="time" value={time} required onChange={(event) => setTime(event.target.value)} /></label>
+        <label>开始时间<TimeField value={time} required onChange={(value) => setTime(value)} /></label>
         <label>执行分钟数<input type="number" min={1} max={1440} step={1} value={minutes} required
           onChange={(event) => setMinutes(event.target.value)} /></label>
       </div>
@@ -102,8 +103,8 @@ function CourseForm({ day, item, busy, hidden, onClose, onPreview }: FormControl
     <fieldset disabled={busy || hidden}>
       <label>实际日期<input type="date" min={localDay()} max="2099-12-31" value={date} required onChange={(event) => setDate(event.target.value)} /></label>
       <div className="schedule-form-times">
-        <label>开始时间<input type="time" value={start} required onChange={(event) => setStart(event.target.value)} /></label>
-        <label>结束时间<input type="time" value={end} required onChange={(event) => setEnd(event.target.value)} /></label>
+        <label>开始时间<TimeField value={start} required onChange={(value) => setStart(value)} /></label>
+        <label>结束时间<TimeField value={end} required onChange={(value) => setEnd(value)} /></label>
       </div>
       <label>地点 <small>选填</small><input value={place} maxLength={200} onChange={(event) => setPlace(event.target.value)} /></label>
     </fieldset>
@@ -226,8 +227,8 @@ function AdjustForm({ day, now, busy, hidden, onClose, onPreview }: FormControls
   return <form className="schedule-form planner-adjust" hidden={hidden} onSubmit={submit}>
     <fieldset disabled={busy || hidden}>
       <div className="schedule-form-times">
-        <label>允许开始<input type="time" value={start} required onChange={(event) => setStart(event.target.value)} /></label>
-        <label>允许结束<input type="time" value={end} required onChange={(event) => setEnd(event.target.value)} /></label>
+        <label>允许开始<TimeField value={start} required onChange={(value) => setStart(value)} /></label>
+        <label>允许结束<TimeField value={end} required onChange={(value) => setEnd(value)} /></label>
       </div>
       <p className="schedule-field-hint">时间按当天计算。结束选 00:00 表示到当天结束。</p>
       <label>安排间隔（分钟） <small>选填</small><input type="number" min={0} max={1440} step={1} value={buffer}
@@ -238,10 +239,10 @@ function AdjustForm({ day, now, busy, hidden, onClose, onPreview }: FormControls
           setNextBreak(nextBreak + 1);
         }}>添加休息</button>
         {Object.entries(breaks).map(([id, rest], index) => <div className="planner-break" key={id}>
-          <label>休息 {index + 1} 开始<input type="time" required value={rest.start} onChange={(event) =>
-            setBreaks({ ...breaks, [id]: { ...rest, start: event.target.value } })} /></label>
-          <label>休息 {index + 1} 结束<input type="time" required value={rest.end} onChange={(event) =>
-            setBreaks({ ...breaks, [id]: { ...rest, end: event.target.value } })} /></label>
+          <label>休息 {index + 1} 开始<TimeField required value={rest.start} onChange={(value) =>
+            setBreaks({ ...breaks, [id]: { ...rest, start: value } })} /></label>
+          <label>休息 {index + 1} 结束<TimeField required value={rest.end} onChange={(value) =>
+            setBreaks({ ...breaks, [id]: { ...rest, end: value } })} /></label>
           <button type="button" className="button subtle" aria-label={'移除休息 ' + (index + 1)} onClick={() => {
             const next = { ...breaks };
             delete next[Number(id)];

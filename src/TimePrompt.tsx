@@ -1,3 +1,4 @@
+import { TimeField } from './TimeField';
 import { isTauri } from '@tauri-apps/api/core';
 import { Clock3, Keyboard, Undo2, X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
@@ -204,11 +205,11 @@ function TimePrompt({ question, close, onChanged }: {
       </> : <>
         <div className="time-prompt-controls">
           {manual ? <>
-            <input type="time" required aria-label="开始时间" value={picked.start} disabled={busy}
-              onChange={(event) => { setError(''); setPicked({ ...picked, start: event.target.value }); }} />
+            <TimeField required aria-label="开始时间" value={picked.start} disabled={busy}
+              onChange={(value) => { setError(''); setPicked({ ...picked, start: value }); }} />
             <span>至</span>
-            <input type="time" aria-label="结束时间（选填）" value={picked.end} disabled={busy}
-              onChange={(event) => { setError(''); setPicked({ ...picked, end: event.target.value }); }} />
+            <TimeField aria-label="结束时间（选填）" value={picked.end} disabled={busy}
+              onChange={(value) => { setError(''); setPicked({ ...picked, end: value }); }} />
           </> : (
             <input type="text" aria-label="补充时间" autoComplete="off" spellCheck={false} maxLength={50}
               placeholder={period ? '六点到十点' : '18:00 到 22:00'} value={reply} disabled={busy}

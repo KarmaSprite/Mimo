@@ -376,7 +376,7 @@ describe('G04 日程页 DOM 交互', () => {
     expect(dialog().textContent).toContain('等有空再学 Rust');
   });
 
-  it('刷新和失焦立即藏起旧原文，拒绝晚到的来源预览', async () => {
+  it('刷新拒绝晚到的来源预览，点击桌面和切回不清空日程或待办', async () => {
     let finishPreview: (value: SchedulePreview) => void = () => {};
     previewRequest = () => new Promise((resolve) => { finishPreview = resolve; });
     await render();
@@ -392,14 +392,20 @@ describe('G04 日程页 DOM 交互', () => {
     await act(async () => finishPreview(mockPreview({ action: 'add', title: '旧原文预览', startMs: time(today, '13:00') })));
     expect(container.textContent).not.toContain('旧原文预览');
 
+    const calls = vi.mocked(invoke).mock.calls.length;
+    const task = find('[data-memo-id="memo:laundry"]');
     await act(async () => window.dispatchEvent(new Event('blur')));
-    expect(container.textContent).not.toContain('实验报告');
+    expect(container.textContent).toContain('实验报告');
+    expect(container.textContent).toContain('工作交接');
+    expect(find('[data-memo-id="memo:laundry"]')).toBe(task);
     await act(async () => window.dispatchEvent(new Event('focus')));
+    expect(vi.mocked(invoke).mock.calls).toHaveLength(calls);
+    expect(find('[data-memo-id="memo:laundry"]')).toBe(task);
     expect(container.textContent).toContain('实验报告');
     expect(container.textContent).not.toContain('有空学 Rust');
   });
 
-  it('独立安排保留输入草稿，失焦时撤回含其他事件的预览', async () => {
+  it('切窗保留编辑现场，真正隐藏后撤回预览并保留独立草稿', async () => {
     await render();
     await click(button('今天'));
     await click(button('添加固定安排'));
@@ -409,11 +415,17 @@ describe('G04 日程页 DOM 交互', () => {
     await click(button('查看预览', dialog()));
     expect(find('.schedule-preview').textContent).toContain('工作交接');
     await act(async () => window.dispatchEvent(new Event('blur')));
+    expect(find('.schedule-preview').textContent).toContain('工作交接');
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    await act(async () => document.dispatchEvent(new Event('visibilitychange')));
+    await act(async () => window.dispatchEvent(new Event('focus')));
     expect(container.querySelector('.schedule-preview')).toBeNull();
     expect(container.textContent).not.toContain('工作交接');
     expect(field('标题').value).toBe('晚到草稿');
     await render(1);
-    await act(async () => window.dispatchEvent(new Event('focus')));
+    hidden.mockRestore();
+    await act(async () => document.dispatchEvent(new Event('visibilitychange')));
+    expect(container.textContent).toContain('工作交接');
     expect(field('开始时间').value).toBe('11:30');
     expect(field('地点').value).toBe('西厅');
     expect(container.querySelector('.schedule-preview')).toBeNull();
@@ -596,6 +608,42 @@ describe('G09 空档待办', () => {
 });
 
 describe('G05 本地排程', () => {
+  it('调整节奏使用同窗选时，支持分钟精度、午夜、键盘取消和直接输入', async () => {
+    await render();
+    await click(button('今天'));
+    await click(button('调整节奏'));
+    const start = field('允许开始');
+    const end = field('允许结束');
+    const press = async (key: string) => act(async () => {
+      end.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    });
+    expect(dialog().querySelector('input[type=time]')).toBeNull();
+    await click(start);
+    expect(find('.time-picker', dialog()).querySelectorAll('[role=option]')).toHaveLength(84);
+    await click(find<HTMLElement>('.time-picker [aria-label="13时"]'));
+    await click(find<HTMLElement>('.time-picker [aria-label="07分"]'));
+    expect(start.value).toBe('13:07');
+    expect(container.querySelector('.time-picker')).toBeNull();
+    await setValue(end, '0000');
+    expect(end.value).toBe('00:00');
+    await press('ArrowDown');
+    await press('ArrowUp');
+    await press('ArrowRight');
+    await press('End');
+    expect(end.value).toBe('23:59');
+    await press('Escape');
+    expect(end.value).toBe('00:00');
+    expect(dialog().querySelector('.time-picker')).toBeNull();
+    await setValue(end, '25:91');
+    expect(end.checkValidity()).toBe(false);
+    await setValue(end, '22:03');
+    expect(end.checkValidity()).toBe(true);
+    await click(end);
+    await act(async () => window.dispatchEvent(new Event('blur')));
+    expect(dialog().querySelector('.time-picker')).toBeNull();
+    expect(end.value).toBe('22:03');
+  });
+
   it('M37/M38 仅在主动进入时读取建议，忽略当天同组，关闭后仍可手动安排', async () => {
     extraCandidates = [item({ id: 'entry:later-report', kind: 'deadline', title: '次日报告', day: tomorrow, dueMs: time(tomorrow, '17:00') })];
     await render();

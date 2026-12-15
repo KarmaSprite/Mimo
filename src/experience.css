@@ -11,7 +11,7 @@
     box-shadow: none;
     background-image: linear-gradient(rgb(60 100 168 / 10%) 0 100%);
   }
-  :root.acrylic :is(.desktop-shell,.quick-window) :is(.schedule-dialog,.action-menu,.preferences-pane) :is(select,input:not([type=checkbox],[type=radio],[type=file],[type=range])) {
+  :root.acrylic :is(.desktop-shell,.quick-window) :is(.schedule-dialog,.action-menu,.preferences-pane) :is(select,input:not([type=checkbox],[type=radio],[type=file],[type=range],[role=combobox])) {
     font: inherit;
     color: var(--ink);
     border: 1px solid var(--line);
@@ -21,7 +21,7 @@
     min-height: 32px;
     padding-inline: 9px;
   }
-  :root.acrylic :is(.desktop-shell,.quick-window) :is(.preferences-pane,.schedule-dialog) :is(input:not([type=checkbox],[type=radio],[type=file],[type=range]),select):focus {
+  :root.acrylic :is(.desktop-shell,.quick-window) :is(.preferences-pane,.schedule-dialog) :is(input:not([type=checkbox],[type=radio],[type=file],[type=range],[role=combobox]),select):focus {
     background-color: var(--paper);
     outline: none;
     box-shadow: inset 0 -2px var(--accent);
@@ -157,20 +157,40 @@
 .desktop-shell .sidebar-heading { min-height: var(--headline); }
 .desktop-shell .sidebar-heading h1 { font-size: 24px; }
 .desktop-shell .main-compose .composer-surface {
-  background: transparent;
-  border: 0;
-  border-top: 1px solid var(--rule);
+  background: var(--field);
+  border: 1px solid var(--rule);
   box-shadow: none;
-  border-radius: 0;
+  border-radius: 15px;
+  overflow: hidden;
+}
+.desktop-shell .main-compose .composer-surface:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 58%, var(--line));
 }
 .desktop-shell .main-compose .composer-input {
   min-height: clamp(146px,39vh,480px);
   max-height: max(240px,49vh);
-  padding: 18px 2px;
+  padding: 15px 17px;
+  border-radius: 0;
+  caret-color: var(--accent);
   font-size: 17px;
   line-height: 1.8;
 }
-.desktop-shell .main-compose .composer-controls { padding-inline: 0; border-top: 1px solid var(--rule); }
+.desktop-shell .main-compose .composer-controls {
+  padding: 8px 10px;
+  border-top: 1px solid var(--rule);
+  column-gap: 7px;
+}
+.desktop-shell .main-compose .composer { container-type: inline-size; }
+@container (max-width: 428px) {
+  .desktop-shell .main-compose .composer-controls p {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .desktop-shell .main-compose .composer-controls .voice-input { margin-inline-start: auto; }
+}
 .desktop-shell .sidebar { border-color: var(--rule); background: transparent; }
 .desktop-shell .main-detail { scrollbar-gutter: auto; }
 .desktop-shell .understanding-settings {

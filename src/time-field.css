@@ -1,0 +1,92 @@
+.time-field {
+  position: relative;
+  display: block;
+  min-width: 0;
+  margin-top: 4px;
+}
+.course-import .period-row > .time-field { flex: 1 0 110px; }
+.course-import .time-field, .time-prompt-controls .time-field { margin-top: 0; }
+.time-prompt-controls .time-field { flex: 1 1 0; }
+:root .time-field > input {
+  width: 100%;
+  min-width: 0;
+  min-height: 34px;
+  margin: 0;
+  padding: 5px 32px 5px 11px;
+  font: 500 14px/1.45 "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  color: var(--ink);
+  background: var(--field);
+  caret-color: var(--accent);
+}
+.time-field > svg {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  transform: translateY(-50%);
+  color: var(--secondary);
+  pointer-events: none;
+}
+:root .time-field > input:enabled:hover { background: var(--hover); }
+:root .time-field > input:focus { outline: none; border-color: var(--accent); }
+:root .time-field > input:user-invalid { border-color: var(--danger); }
+:root .time-field > input:focus + svg { color: var(--accent); }
+.time-field > input::placeholder { color: var(--secondary); }
+.time-field > input:disabled + svg { opacity: .5; }
+.time-picker {
+  box-sizing: border-box;
+  position: fixed;
+  inset: auto;
+  z-index: 201;
+  margin: 0;
+  width: min(186px, calc(100vw - 16px));
+  padding: 9px 7px 7px;
+  border: 0;
+  border-radius: 14px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--paper) 96%, transparent);
+  backdrop-filter: blur(22px) saturate(130%);
+  box-shadow: 0 12px 32px #06102642, inset 0 0 0 1px var(--line);
+  color: var(--ink);
+  font: 500 15px/1.4 "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  user-select: none;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 5px;
+}
+.time-picker:popover-open { display: grid; }
+@supports not selector(:popover-open) { .time-picker { display: grid; } }
+.time-picker > [role=group] { display: grid; grid-template-rows: 28px minmax(0,1fr); min-height: 0; }
+.time-unit { font-size: 12px; line-height: 24px; color: var(--secondary); }
+.time-picker [data-active=true] .time-unit { color: var(--accent); font-weight: 600; }
+.time-values {
+  position: relative;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--secondary) 34%, transparent) transparent;
+  border-radius: 8px;
+  scroll-snap-type: y proximity;
+}
+.time-values [role=option] {
+  cursor: pointer;
+  height: 32px;
+  line-height: 32px;
+  border-radius: 8px;
+  scroll-snap-align: start;
+}
+.time-values [role=option]:hover { background: var(--hover); }
+.time-values [aria-selected=true] { background: var(--selected); color: var(--accent); font-weight: 650; }
+.time-picker [data-active=true] [aria-selected=true] { color: var(--paper); background: var(--accent); }
+@media (prefers-reduced-motion: no-preference) {
+  .time-picker:popover-open { animation: time-appear 150ms cubic-bezier(.16,1,.3,1); }
+  .time-field > input { transition: border-color 140ms, background-color 140ms; }
+}
+@keyframes time-appear { from { opacity: .6; transform: scale(.97); } }
+@media (forced-colors: active) {
+  .time-picker, :root .time-field > input { background: Canvas; border: 1px solid CanvasText; }
+  :root .time-field > input:focus, .time-picker [aria-selected=true] { outline: 2px solid Highlight; outline-offset: -2px; }
+}

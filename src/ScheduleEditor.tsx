@@ -1,3 +1,4 @@
+import { TimeField } from './TimeField';
 import { AlertTriangle, Bell, MapPin, X } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { ScheduleDraft, ScheduleItem, SchedulePreview as ChangePreview } from './schedule';
@@ -127,9 +128,9 @@ export function ScheduleForm({ day, item, busy, hidden = false, onPreview, onClo
             if (endDay === startDay) setEndDay(next);
             setStartDay(next);
           }} /></label>
-          <label>开始时间<input type="time" value={startTime} required onChange={(event) => setStartTime(event.target.value)} /></label>
+          <label>开始时间<TimeField value={startTime} required onChange={(value) => setStartTime(value)} /></label>
           <label>结束日期<input type="date" min={firstScheduleDay} max={lastScheduleDay} value={endDay} onChange={(event) => setEndDay(event.target.value)} /></label>
-          <label>结束时间 <small>选填</small><input type="time" value={endTime} onChange={(event) => setEndTime(event.target.value)} /></label>
+          <label>结束时间 <small>选填</small><TimeField value={endTime} onChange={(value) => setEndTime(value)} /></label>
         </div>
         <label>地点 <small>选填</small><input value={place} maxLength={200} onChange={(event) => setPlace(event.target.value)} /></label>
         <label>提前提醒（分钟） <small>选填</small><input type="number" min={0} max={1440} step={1} value={reminder}

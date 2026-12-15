@@ -1,3 +1,4 @@
+import { TimeField } from './TimeField';
 import { Choice } from './Choice';
 import { saveTeachingTerm } from './teachingWeek';
 import { useState, type ChangeEvent, type ClipboardEvent } from 'react';
@@ -126,8 +127,8 @@ export function CourseImportSettings() {
         <p>共 {draft.rows.length} 条课程。按北京时间填写每节课的起止时间，单独设置的课程时间优先。</p>
         {draft.times.map(({ node, startTime, endTime }, index) => <div className="period-row" key={node}>
           <span>第 {node} 节</span>
-          <input aria-label={'第' + node + '节开始'} type="time" value={startTime} onChange={(e) => changeTime(index, { startTime: e.target.value })} />
-          <input aria-label={'第' + node + '节结束'} type="time" value={endTime} onChange={(e) => changeTime(index, { endTime: e.target.value })} />
+          <TimeField aria-label={'第' + node + '节开始'} value={startTime} onChange={(value) => changeTime(index, { startTime: value })} />
+          <TimeField aria-label={'第' + node + '节结束'} value={endTime} onChange={(value) => changeTime(index, { endTime: value })} />
         </div>)}
         {draft.rows.slice(start, start + pageSize).map((row, offset) => {
           const index = start + offset;
@@ -144,8 +145,8 @@ export function CourseImportSettings() {
               <label>周数<input value={row.weeks} onChange={(e) => change({ weeks: e.target.value })} /></label>
               <label>老师<input value={row.teacher} onChange={(e) => change({ teacher: e.target.value })} /></label>
               <label>地点<input value={row.room} onChange={(e) => change({ room: e.target.value })} /></label>
-              <label>单课开始<input type="time" value={row.startTime} onChange={(e) => change({ startTime: e.target.value })} /></label>
-              <label>单课结束<input type="time" value={row.endTime} onChange={(e) => change({ endTime: e.target.value })} /></label>
+              <label>单课开始<TimeField value={row.startTime} onChange={(value) => change({ startTime: value })} /></label>
+              <label>单课结束<TimeField value={row.endTime} onChange={(value) => change({ endTime: value })} /></label>
             </div>
           </details>;
         })}

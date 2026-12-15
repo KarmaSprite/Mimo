@@ -207,14 +207,17 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
         setPlanningDrag(null);
       }
     }
-    window.addEventListener('blur', hide);
-    window.addEventListener('focus', show);
+    // A desktop companion stays readable beside another active window.
+    // Only an actually hidden document needs a fresh snapshot on return.
+    function refocus() {
+      if (!document.hidden) setNow(Date.now());
+    }
+    window.addEventListener('focus', refocus);
     window.addEventListener('keydown', cancelPlanningDrag);
     document.addEventListener('visibilitychange', visibilityChanged);
     return () => {
       window.clearInterval(tick);
-      window.removeEventListener('blur', hide);
-      window.removeEventListener('focus', show);
+      window.removeEventListener('focus', refocus);
       window.removeEventListener('keydown', cancelPlanningDrag);
       document.removeEventListener('visibilitychange', visibilityChanged);
     };
