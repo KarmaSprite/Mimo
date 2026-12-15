@@ -69,6 +69,20 @@ afterEach(async () => {
 });
 
 describe('G07 首次启动与本地偏好', () => {
+  it('Ctrl 加逗号直接切换外观设置，输入法组字时不拦截', async () => {
+    await launch();
+    await click('跳过');
+    const settings = (isComposing = false) => act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: ',', ctrlKey: true, isComposing }));
+    });
+    await settings(true);
+    expect(host.querySelector('.understanding-settings')).toBeNull();
+    await settings();
+    expect(find<HTMLElement>('#settings-appearance').hidden).toBe(false);
+    await settings();
+    expect(host.querySelector('.understanding-settings')).toBeNull();
+  });
+
   it('切换设置类别保留导入面板，切换本身不提交课表', async () => {
     await launch();
     await click('跳过');

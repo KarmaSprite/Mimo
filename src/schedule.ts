@@ -24,6 +24,8 @@ export interface ScheduleItem {
   bucket: 'action' | 'later' | 'goal' | 'note' | null;
   goalDay: string | null;
   done: boolean;
+  missed?: boolean;
+  taskDay?: string | null;
   reminderMin: number | null;
   parentId?: string | null;
   minutes?: number | null;

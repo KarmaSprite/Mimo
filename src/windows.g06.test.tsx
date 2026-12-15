@@ -5,6 +5,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setResident } from './resident';
+import { saveTeachingTerm } from './teachingWeek';
 import { textDocument } from './memoUi';
 import { MainWindow, QuickWindow } from './windows';
 
@@ -60,6 +61,10 @@ beforeEach(() => {
     if (name === 'float_mode') events.get('float-mode')?.((args as { mode: string }).mode);
     if (name === 'schedule_day') return { items: entries } as never;
     if (name === 'memo_list') return [] as never;
+    if (name === 'memo_change') {
+      entries = entries.filter((item) => item !== note);
+      return { id: note.sourceId, archived: true } as never;
+    }
     if (name === 'memo_get') return {
       id: 'm1', rev: 2, title: note.title, plain: '合成材料', body: textDocument('合成材料'),
       masked: false, deletedMs: null, attachments: [],
@@ -72,44 +77,103 @@ afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
   events.clear();
+  localStorage.clear();
+  vi.useRealTimers();
   vi.resetAllMocks();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
 describe('G06 悬浮窗', () => {
-  it('主窗一步打开下一项小窗，复用悬浮窗且不触发划词或打开快记', async () => {
+  it('主窗划词进入右侧，保留原草稿，输入法确认不发送，回车成功才切回', async () => {
+    const original = vi.mocked(invoke).getMockImplementation()!;
+    vi.mocked(invoke).mockImplementation(async (cmd, args) => {
+      if (cmd === 'memo_save') return { id: 'fresh', rev: 1, title: '', plain: '买洗衣液', masked: false, attachments: [] } as never;
+      return original(cmd, args);
+    });
     await act(async () => root.render(<MainWindow desktop initialPage="schedule" />));
-    await click('悬浮窗');
-    expect(invoke).toHaveBeenCalledWith('float_mode', { mode: 'next' });
-    expect(invoke).not.toHaveBeenCalledWith('float_mode', { mode: 'wide' });
+    const field = find<HTMLTextAreaElement>('.agenda-right textarea');
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(field, '原来的草稿');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await click('收起备忘');
+    await emit('capture', { kind: 'selected', text: '买洗衣液' });
+    expect(find('.agenda').getAttribute('data-collapsed')).toBe('false');
+    expect(field.value).toBe('买洗衣液');
+    expect(document.activeElement).toBe(field);
+    await act(async () => { field.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Enter', isComposing: true })); });
+    expect(invoke).not.toHaveBeenCalledWith('memo_save', expect.anything());
+    await act(async () => { field.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Enter' })); });
+    expect(invoke).toHaveBeenCalledWith('memo_save', expect.objectContaining({ input: expect.objectContaining({ plain: '买洗衣液' }) }));
+    expect(invoke).toHaveBeenCalledWith('return_capture');
+    expect(field.value).toBe('原来的草稿');
+  });
+
+  it.each([true, false])('划词追问先聚焦时间，加入日程或稍后补充时只返回一次，加入 %s', async (add) => {
+    const original = vi.mocked(invoke).getMockImplementation()!;
+    const plain = '周六晚上上班';
+    vi.mocked(invoke).mockImplementation(async (cmd, args) => {
+      if (cmd === 'memo_save') return { id: 'job', rev: 1, title: '', plain, reference: '2026-12-14', masked: false, attachments: [] } as never;
+      if (cmd === 'schedule_preview') return { token: 'work', conflicts: [] } as never;
+      if (cmd === 'schedule_confirm') return { undoId: 'undo', duplicate: false } as never;
+      return original(cmd, args);
+    });
+    await act(async () => root.render(<MainWindow desktop initialPage="schedule" />));
+    await emit('capture', { kind: 'selected', text: plain });
+    await act(async () => find<HTMLButtonElement>('.entry button[type=submit]').click());
+    const field = find<HTMLInputElement>('[aria-label="补充时间"]');
+    expect(document.activeElement).toBe(field);
+    expect(invoke).not.toHaveBeenCalledWith('return_capture');
+    if (add) {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field, '六点到十点');
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await click('加入日程');
+      expect(invoke).toHaveBeenCalledWith('schedule_confirm', { token: 'work' });
+      await click('关闭');
+    } else await click('稍后补充');
+    expect(vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === 'return_capture')).toHaveLength(1);
+  });
+
+  it('固定班次也可触发浮现，小窗标志可一键进入主窗', async () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 320, 150));
+    await act(async () => root.render(<QuickWindow />));
+    await emit('float-mode', 'capsule');
+    expect(invoke).toHaveBeenCalledWith('float_layout', { height: 150, courseStart: event.startMs });
+    await click('打开主窗');
+    expect(invoke).toHaveBeenCalledWith('open_main');
+  });
+
+  it('主窗不再重复提供旧的日程悬浮窗入口', async () => {
+    await act(async () => root.render(<MainWindow desktop initialPage="schedule" />));
+    expect(host.querySelector('.float-launch')).toBeNull();
     expect(invoke).not.toHaveBeenCalledWith('open_quick');
   });
 
-  it('胶囊、下一项、双栏、热键共用一个编辑状态，换日与跨窗变更刷新时间轴', async () => {
+  it('单列收展保持快记草稿，课程主体直接回主窗，跨窗变更刷新日程', async () => {
+    saveTeachingTerm('2026-09-07', '2027-01-24');
     await act(async () => root.render(<QuickWindow />));
     await emit('capture', { kind: 'selected', text: '临时选区' });
     const field = find<HTMLTextAreaElement>('textarea');
     await emit('float-mode', 'capsule');
-    await click('展开下一项');
+    expect(find('.float-bar').textContent).toContain('第15周');
     expect(find('.float-next').textContent).toContain('13:50');
     expect(find('.float-next').textContent).toContain('合成教室');
-    await click('展开日程和备忘');
-    expect(find('.float-now').textContent).toBe('13:20');
+    expect(host.querySelector('.course-time')).toBeNull();
+    expect(host.querySelector('[aria-label="打开快记"],[aria-label="展开日程和备忘"]')).toBeNull();
+    await click('展开日程');
     expect(find('.float-note').textContent).toContain('交报告');
     expect(find('textarea')).toBe(field);
     expect(field.value).toBe('临时选区');
-    await click('显示下一项');
-    expect(find('.quick-window').getAttribute('data-mode')).toBe('next');
+    await click('收起日程');
     await act(async () => find<HTMLButtonElement>('.float-next .float-summary').click());
-    expect(find('.quick-window').getAttribute('data-mode')).toBe('wide');
-    expect(field.value).toBe('临时选区');
-    await click('后一天');
-    expect(invoke).toHaveBeenCalledWith('schedule_day', { day: '2026-12-15' });
-    await click('今天');
+    expect(invoke).toHaveBeenCalledWith('open_main');
+    expect(invoke).not.toHaveBeenCalledWith('float_mode', { mode: 'wide' });
     entries = [{ ...event, title: '改期排练' }];
     await emit('schedule-changed');
-    expect(find('.float-timeline').textContent).toContain('改期排练');
+    expect(find('.float-next').textContent).toContain('改期排练');
     await emit('float-mode', 'quick');
     expect(host.querySelectorAll('.composer')).toHaveLength(1);
     expect(field.value).toBe('临时选区');
@@ -123,50 +187,138 @@ describe('G06 悬浮窗', () => {
     await emit('dismiss');
     expect(host.querySelector('dialog[open]')).toBeNull();
     await emit('float-mode', 'capsule');
-    await click('展开下一项');
-    await click('打开快记');
+    await emit('float-mode', 'quick');
+    await emit('capture', { kind: 'manual', text: '' });
     expect(document.activeElement).toBe(find('textarea'));
   });
 
-  it('勾选只改完成状态，单击打开带眼睛的本窗编辑器，打开原文传递 ID', async () => {
+  it('勾选待办先核对版本再归档，不会进入快记编辑器', async () => {
     await act(async () => root.render(<QuickWindow />));
-    await emit('float-mode', 'wide');
+    await emit('float-mode', 'capsule');
     await act(async () => find<HTMLInputElement>('.float-note input').click());
-    expect(invoke).toHaveBeenCalledWith('schedule_note_plan', { id: 'm1', rev: 2, goalDay: null, done: true });
-    expect(host.querySelector('.memo-editor')).toBeNull();
-    await click('交报告');
-    expect(find('.privacy-eye').getAttribute('aria-label')).toBe('开启遮挡');
-    await click('打开原文');
-    expect(invoke).toHaveBeenCalledWith('open_main', { memoId: 'm1' });
+    expect(invoke).toHaveBeenCalledWith('memo_get', { id: 'm1', reveal: false });
+    expect(invoke).toHaveBeenCalledWith('memo_change', {
+      input: { id: 'm1', expectedRevision: 2, action: 'archive', requestId: expect.any(String) },
+    });
+    expect(host.querySelector('.float-note,.memo-editor')).toBeNull();
   });
 
-  it('自选热键同步到主窗，主动停用没有冲突提示，免打扰暂停快记', async () => {
+  it('当前课优先，间隔待办位于两课之间，未安排默认两项，过时项不重复', async () => {
+    localStorage.setItem('mimo.agenda.v1', JSON.stringify([
+      { id: 'm1', slot: { day: event.day, before: event.id, until: now + 240_000 } },
+      { id: 'late', slot: { day: event.day, before: 'current', until: now - 240_000 } },
+    ]));
+    entries = [note, { ...event, kind: 'course', startMs: now + 240_000 },
+      { ...event, kind: 'course', title: '高等数学', id: 'current', startMs: now - 240_000, endMs: now + 180_000 },
+      ...['late', 'middle', 'last'].map((id) => ({ ...note, id: 'memo:' + id, sourceId: id, title: id })),
+    ];
+    state = { focus, reminders: [] };
+    await act(async () => root.render(<QuickWindow />));
+    await emit('float-mode', 'capsule');
+    expect(find('.float-focus').textContent).toContain('01:30');
+    expect(find('.float-next').textContent).toContain('高等数学');
+    expect(find('.course-time').textContent).toBe('03:00');
+    expect(find('.float-next + .float-tasks').textContent).toBe('交报告');
+    expect(find('.float-tasks + .float-follow').textContent).toContain('排练');
+    expect(host.querySelectorAll('.float-note[data-missed=true]')).toHaveLength(1);
+    expect(host.querySelectorAll('[aria-label="未安排待办"] .float-note')).toHaveLength(2);
+    await click('另有 1 项');
+    expect(host.querySelectorAll('[aria-label="未安排待办"] .float-note')).toHaveLength(3);
+  });
+
+  it('上课和下课按秒衔接，点击显示已过和剩余，再点或移出三秒复原', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(now);
+    entries = [{ ...event, kind: 'course', startMs: now + 1000, endMs: now + 720_000 }];
+    await act(async () => root.render(<QuickWindow />));
+    await emit('float-mode', 'capsule');
+    expect(find('.course-time').textContent).toBe('00:01');
+    await act(async () => vi.advanceTimersByTimeAsync(1000));
+    expect(find('.course-time').textContent).toBe('进行中');
+    await click('查看已过和剩余时间');
+    expect(find('.course-time').textContent).toContain('剩余 11:59');
+    await click('收起时间详情');
+    expect(find('.course-time').textContent).toBe('进行中');
+    await click('查看已过和剩余时间');
+    await act(async () => {
+      find('.course-time').dispatchEvent(new MouseEvent('pointerout', { bubbles: true }));
+      await vi.advanceTimersByTimeAsync(2999);
+    });
+    expect(find('.course-time').textContent).toContain('已过 00:02');
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    expect(find('.course-time').textContent).toBe('进行中');
+    await act(async () => vi.advanceTimersByTimeAsync(116_000));
+    expect(find('.course-time').textContent).toBe('10:00');
+  });
+
+  it('保留前两项手动顺序，额外露出被折叠的今日截止事项', async () => {
+    entries = ['买洗衣液', '拿快递', '学 Rust', '实验报告', '交作业'].map((title, i) => ({
+      ...note, title, id: 'memo:' + i, sourceId: String(i), dueMs: i > 2 ? now + 60_000 : null,
+    }));
+    await act(async () => root.render(<QuickWindow />));
+    await emit('float-mode', 'capsule');
+    expect(Array.from(host.querySelectorAll('.float-note span'), (span) => span.textContent)).toEqual(['买洗衣液', '拿快递', '实验报告']);
+    await click('另有 2 项');
+    expect(host.querySelectorAll('.float-note')).toHaveLength(5);
+  });
+
+  it('关闭倒计时仍显示进行中，不影响独立设置的智能浮现', async () => {
+    vi.mocked(invoke).mockResolvedValueOnce({ theme: 'dark', countdownMinutes: 0, riseMinutes: 7 });
+    await act(async () => { await setResident({ countdownMinutes: 0 }); });
+    entries = [{ ...event, kind: 'course', startMs: now + 60_000 }];
+    await act(async () => root.render(<QuickWindow />));
+    await emit('float-mode', 'capsule');
+    expect(host.querySelector('.course-time')).toBeNull();
+    entries = [{ ...event, kind: 'course', startMs: now - 60_000, endMs: now + 60_000 }];
+    await emit('schedule-changed');
+    expect(find('.course-time').textContent).toBe('进行中');
+  });
+
+  it('非整分钟下课准时切换下一课，只把内容高度与下次课时间交给原生层', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(now);
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 320, 175.5));
+    entries = [
+      { ...event, kind: 'course', title: '英语', startMs: now - 50_000, endMs: now + 2000 },
+      { ...event, kind: 'course', id: 'following', title: '数学', startMs: now + 180_000 },
+    ];
+    await act(async () => root.render(<QuickWindow />));
+    await emit('float-mode', 'capsule');
+    expect(invoke).toHaveBeenCalledWith('float_layout', { height: 176, courseStart: now + 180_000 });
+    expect(find('.float-next strong').textContent).toBe('英语');
+    expect(find('.float-follow strong').textContent).toBe('数学');
+    await act(async () => vi.advanceTimersByTimeAsync(2000));
+    expect(find('.float-next strong').textContent).toBe('数学');
+    expect(host.querySelector('.float-follow')).toBeNull();
+  });
+
+  it('主窗同步热键状态，只在启用且注册失败时显示冲突', async () => {
     await act(async () => root.render(<MainWindow desktop initialPage="list" />));
-    async function update(shortcut: string, paused = false) {
-      const patch = { shortcut, hotkey: Boolean(shortcut) && !paused, paused };
+    async function update(shortcut: string, paused = false, hotkey = false) {
+      const patch = { shortcut, hotkey, paused };
       vi.mocked(invoke).mockResolvedValueOnce({ ...patch, theme: 'dark' });
       await act(async () => { await setResident(patch); });
     }
     await update('Ctrl+Shift+M');
-    expect(find('.quick-launch kbd').textContent).toBe('Ctrl + Shift + M');
+    expect(host.textContent).toContain('快捷键未启用');
+    expect(host.querySelector('.quick-launch')).toBeNull();
     await update('');
-    expect(host.querySelector('.hotkey-warning')).toBeNull();
+    expect(host.textContent).not.toContain('快捷键未启用');
     await update('Alt+Q', true);
-    expect(find<HTMLButtonElement>('.quick-launch').disabled).toBe(true);
-    expect(find('.hotkey-warning').textContent).toContain('已暂停快记');
-    await update('Alt+Q');
-    expect(find<HTMLButtonElement>('.quick-launch').disabled).toBe(false);
+    expect(host.textContent).not.toContain('快捷键未启用');
+    await update('Alt+Q', false, true);
+    expect(host.textContent).not.toContain('快捷键未启用');
   });
 
   it('弹窗内按 Esc 不触发收起快记，拖动仅从非控件区域开始', async () => {
     await act(async () => root.render(<QuickWindow />));
-    await emit('float-mode', 'wide');
+    await emit('float-mode', 'capsule');
     await act(async () => {
       find('.float-bar').dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
       find('.float-bar button').dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
     });
     expect(vi.mocked(invoke).mock.calls.filter(([name]) => name === 'float_drag')).toHaveLength(1);
-    await click('添加日程');
+    await click('番茄钟和提醒');
     await act(async () => {
       find('dialog').dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Escape' }));
     });
@@ -236,7 +388,7 @@ describe('G06 番茄钟和提醒', () => {
 
   it('错过提醒仅在面板汇总，延后和关闭按 ID 操作，遮挡事件清掉标题与关联选项', async () => {
     state = { focus, reminders: [missed] };
-    await act(async () => root.render(<MainWindow desktop initialPage="list" />));
+    await act(async () => root.render(<MainWindow desktop initialPage="schedule" />));
     expect(host.textContent).not.toContain(missed.title);
     await click('番茄钟和提醒，1 条待处理');
     expect(host.textContent).toContain('错过 1 条');

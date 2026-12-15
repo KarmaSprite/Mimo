@@ -1,0 +1,222 @@
+// @vitest-environment jsdom
+import { invoke } from '@tauri-apps/api/core';
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { projectAgenda, requestMemoTime } from './agenda';
+import type { Memo } from './memos';
+import { stamp } from './ScheduleEditor';
+import type { ScheduleDraft, ScheduleItem } from './schedule';
+import { memoIntent, parseTimeReply } from './timeIntent';
+import { useTimePrompt } from './TimePrompt';
+import { defaultProfile, saveProfile } from './welcomeProfile';
+
+vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => false }));
+
+const reference = '2026-12-15';
+const day = '2026-12-19';
+const now = stamp(reference, '13:00');
+const memo: Memo = {
+  id: 'm1', rev: 3, reference, updatedMs: now, title: '', plain: '周六晚上上班',
+  masked: false, archived: false, deletedMs: null, pinned: false, attachments: [], body: null,
+};
+const item = { id: 'memo:m1', sourceId: memo.id, title: memo.plain, kind: 'unassigned', bucket: 'note' } as ScheduleItem;
+
+describe('本地识别', () => {
+  it('区分待办、随手记和固定义务，日期基于原始参考日', () => {
+    expect(memoIntent(memo)).toEqual({ kind: 'work', day, title: '上班', period: '晚上', range: null });
+    expect(memoIntent({ ...memo, plain: '买洗衣液' })).toEqual({ kind: 'task', day: null, dueMs: null });
+    expect(memoIntent({ ...memo, plain: '周六买洗衣液' })).toEqual({ kind: 'task', day, dueMs: null });
+    expect(memoIntent({ ...memo, plain: '星期六晚班' })).toEqual({ kind: 'work', day, title: '晚班', period: '晚上', range: null });
+    expect(memoIntent({ ...memo, plain: '本周六17:00前交作业' })).toEqual({ kind: 'task', day, dueMs: stamp(day, '17:00') });
+    expect(memoIntent({ ...memo, plain: '下周一上午九点开会' })).toMatchObject({
+      kind: 'work', day: '2026-12-21', title: '开会', range: { start: '09:00', end: '' },
+    });
+    expect(memoIntent({ ...memo, plain: '明晚面试', reference: '2026-12-31' })).toMatchObject({
+      kind: 'work', day: '2027-01-01', period: '晚上',
+    });
+    expect(memoIntent({ ...memo, plain: '2027-01-02 18:30～22:00 值班' })).toMatchObject({
+      kind: 'work', day: '2027-01-02', range: { start: '18:30', end: '22:00' },
+    });
+  });
+
+  it.each(['随手记灵感', '周六晚上不用上班', '周六取消开会', '周六上班吗？', '灵感：周六值班现场', '2月30日面试', '周六和周日上班'])(
+    '保留原文且不追问 %s', (plain) => { expect(memoIntent({ ...memo, plain })).toEqual({ kind: 'note' }); },
+  );
+
+  it('用原文时段补足中文钟点，并验证区间', () => {
+    expect(parseTimeReply('六点到十点', '晚上')).toEqual({ start: '18:00', end: '22:00' });
+    expect(parseTimeReply('晚上六点半到十点一刻')).toEqual({ start: '18:30', end: '22:15' });
+    expect(parseTimeReply('下午两点十五分至四点')).toEqual({ start: '14:15', end: '16:00' });
+    expect(parseTimeReply('１８：３０ – ２２：００')).toEqual({ start: '18:30', end: '22:00' });
+    expect(parseTimeReply('上午九点', '晚上')).toEqual({ start: '09:00', end: '' });
+    for (const invalid of ['25:00', '18:70', '晚上六点到', '十点到六点', '18:00到18:00', '明天晚上', '大约六点吧']) {
+      expect(parseTimeReply(invalid, '晚上')).toBeNull();
+    }
+    expect(parseTimeReply('六点到十点')).toBeNull();
+  });
+});
+
+describe('右侧补时间', () => {
+  let root: Root;
+  let container: HTMLElement;
+  let controller: ReturnType<typeof useTimePrompt>;
+  const changed = vi.fn();
+  let conflicts: Partial<ScheduleItem>[];
+  const meeting = { id: 'other', kind: 'fixed' as const, title: '讨论会', startMs: stamp(day, '19:00'), endMs: stamp(day, '20:00') };
+
+  function Harness() {
+    controller = useTimePrompt(changed);
+    return controller.panel;
+  }
+
+  beforeEach(async () => {
+    localStorage.clear();
+    vi.resetAllMocks();
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    conflicts = [];
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'schedule_preview') {
+        const { input } = args as { input: ScheduleDraft };
+        return { token: 'token-1', after: { ...input, id: 'new', kind: 'fixed', day }, conflicts } as never;
+      }
+      if (command === 'schedule_confirm') return { undoId: 'undo-1', duplicate: false } as never;
+      if (command === 'schedule_undo') return undefined as never;
+      throw Error('Unexpected command ' + command);
+    });
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    await act(async () => root.render(<Harness />));
+  });
+
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    localStorage.clear();
+    vi.unstubAllGlobals();
+  });
+
+  async function save(source = memo, opens = true) {
+    await act(async () => { expect(controller.saved(source)).toBe(opens); });
+  }
+  async function fill(value: string, label = '补充时间') {
+    const field = container.querySelector<HTMLInputElement>('input[aria-label="' + label + '"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, value);
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  }
+  function button(label: string) {
+    return [...container.querySelectorAll('button')].find((node) => (node.ariaLabel || node.textContent) === label)!;
+  }
+  async function click(label: string) { await act(async () => button(label).click()); }
+
+  it('关闭后只在周六显示时间待定，重开使用原备忘，确认一次可撤销', async () => {
+    await save();
+    expect(container.textContent).toContain('周六晚上');
+    expect(container.textContent).toContain('几点');
+    await click('稍后补充');
+    expect(container.textContent).toBe('');
+    expect(invoke).not.toHaveBeenCalled();
+    expect(projectAgenda([item], day, now).work).toHaveLength(1);
+    expect(projectAgenda([item], reference, now).work).toHaveLength(0);
+    expect(JSON.stringify(localStorage)).not.toContain(memo.plain);
+    await act(async () => requestMemoTime(memo, day));
+    await fill('六点到十点');
+    expect(container.textContent).toContain('18:00–22:00');
+    expect(invoke).not.toHaveBeenCalled();
+    await act(async () => { button('加入日程').click(); button('加入日程').click(); });
+    expect(invoke).toHaveBeenCalledTimes(2);
+    expect(invoke).toHaveBeenNthCalledWith(1, 'schedule_preview', { input: {
+      action: 'add', sourceId: memo.id, sourceRev: memo.rev, title: '上班',
+      startMs: stamp(day, '18:00'), endMs: stamp(day, '22:00'),
+    } });
+    expect(invoke).toHaveBeenNthCalledWith(2, 'schedule_confirm', { token: 'token-1' });
+    expect(changed).toHaveBeenCalledOnce();
+    await click('撤销');
+    expect(invoke).toHaveBeenLastCalledWith('schedule_undo', { undoId: 'undo-1' });
+    expect(changed).toHaveBeenCalledTimes(2);
+  });
+
+  it('手选时间，展示两件事后选择仍然加入，只确认新增', async () => {
+    conflicts = [meeting];
+    await save();
+    await click('手选时间');
+    await fill('18:00', '开始时间');
+    await fill('17:30', '结束时间（选填）');
+    expect(button('加入日程').disabled).toBe(true);
+    await fill('22:00', '结束时间（选填）');
+    await click('加入日程');
+    expect(invoke).toHaveBeenCalledOnce();
+    expect(container.textContent).toContain('新增18:00–22:00上班');
+    expect(container.textContent).toContain('已有19:00–20:00讨论会');
+    await click('仍然加入');
+    expect(invoke).toHaveBeenCalledTimes(2);
+    expect(invoke).toHaveBeenLastCalledWith('schedule_confirm', { token: 'token-1' });
+  });
+
+  it('冲突改时间后重新检查，不再确认旧预览', async () => {
+    conflicts = [meeting];
+    await save({ ...memo, plain: '周六晚上六点到十点上班' });
+    await click('加入日程');
+    await click('改时间');
+    conflicts = [];
+    await fill('20:00', '开始时间');
+    await click('加入日程');
+    expect(invoke).toHaveBeenNthCalledWith(2, 'schedule_preview', { input: expect.objectContaining({
+      startMs: stamp(day, '20:00'), endMs: stamp(day, '22:00'), action: 'add',
+    }) });
+    expect(invoke).toHaveBeenCalledTimes(3);
+  });
+
+  it('存储层识别出重复日程时保留原文，不再保留第二份待补时间', async () => {
+    await save();
+    await fill('六点到十点');
+    vi.mocked(invoke).mockResolvedValueOnce({ token: 'same', conflicts: [] })
+      .mockResolvedValueOnce({ duplicate: true, undoId: null });
+    await click('加入日程');
+    expect(container.textContent).toContain('已有这项安排');
+    expect(projectAgenda([item], day, now).work).toHaveLength(0);
+    expect(projectAgenda([item], day, now).notes).toHaveLength(1);
+    expect(invoke).toHaveBeenCalledTimes(2);
+  });
+
+  it('新的备忘替换旧追问后，不再写入晚到的预览', async () => {
+    await save();
+    await fill('六点到十点');
+    let resolve!: (value: unknown) => void;
+    vi.mocked(invoke).mockImplementationOnce(() => new Promise((done) => { resolve = done; }));
+    await click('加入日程');
+    await save({ ...memo, id: 'm2', plain: '明天开会' });
+    await act(async () => resolve({ token: 'old', conflicts: [] }));
+    expect(container.textContent).toContain('几点开会');
+    expect(invoke).toHaveBeenCalledOnce();
+  });
+
+  it('原文修订失效时不确认，保留补充输入', async () => {
+    await save();
+    await fill('六点到十点');
+    vi.mocked(invoke).mockRejectedValueOnce('stale_revision');
+    await click('加入日程');
+    expect(container.textContent).toContain('有变化');
+    expect(container.textContent).toContain('18:00–22:00');
+    expect(invoke).toHaveBeenCalledOnce();
+  });
+
+  it('安静模式下可以从待办主动补时间，普通任务、随手记和遮挡内容不会追问', async () => {
+    await save({ ...memo, plain: '买洗衣液' }, false);
+    expect(projectAgenda([item], reference, now).tasks).toHaveLength(1);
+    await save({ ...memo, plain: '周六买洗衣液' }, false);
+    expect(projectAgenda([item], reference, now).loose).toHaveLength(0);
+    expect(projectAgenda([item], day, now).loose).toHaveLength(1);
+    await save({ ...memo, plain: '随手记灵感' }, false);
+    expect(projectAgenda([item], reference, now).notes).toHaveLength(1);
+    await save({ ...memo, masked: true }, false);
+    saveProfile({ ...defaultProfile, questions: 'quiet' });
+    await save(memo, false);
+    expect(container.textContent).toBe('');
+    await act(async () => requestMemoTime(memo, day));
+    expect(container.textContent).toContain('几点上班');
+  });
+});

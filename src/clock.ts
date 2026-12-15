@@ -30,7 +30,7 @@ export function clockDuration(ms: number) {
 export function useDayItems(day: string, stamp: number) {
   const [version, setVersion] = useState(0);
   const [view, setView] = useState<{ key: string; items: ScheduleItem[] | null }>();
-  const key = [day, stamp, version].join('/');
+  const key = [day, stamp].join('/');
   const refresh = useCallback(() => setVersion((value) => value + 1), []);
   useEffect(() => {
     if (!day) return;
@@ -39,12 +39,15 @@ export function useDayItems(day: string, stamp: number) {
       (result) => { if (active) setView({ key, items: result.items }); },
       () => { if (active) setView({ key, items: null }); },
     );
+    const wake = () => { if (!document.hidden) refresh(); };
+    document.addEventListener('visibilitychange', wake);
     window.addEventListener('focus', refresh);
     return () => {
       active = false;
+      document.removeEventListener('visibilitychange', wake);
       window.removeEventListener('focus', refresh);
     };
-  }, [key, day, refresh]);
+  }, [key, day, version, refresh]);
   const current = view?.key === key ? view.items : undefined;
   return { items: current ?? [], loading: current === undefined, failed: current === null, refresh };
 }

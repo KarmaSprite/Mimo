@@ -10,6 +10,10 @@ export interface Resident {
   shortcut: string;
   hotkey: boolean;
   floating: boolean;
+  floatLayer: 'desktop' | 'smart' | 'always';
+  riseMinutes: number;
+  holdAfterRise: boolean;
+  countdownMinutes: number;
   pinned: boolean;
   paused: boolean;
   silent: boolean;
@@ -23,8 +27,9 @@ export interface Resident {
 }
 
 const initial: Resident = {
-  theme: 'dark', glass: true, clarity: 70, reduced: false, shortcut: 'Alt+Q', hotkey: true,
-  floating: false, pinned: false, paused: false, manual: false, silent: false,
+  theme: 'dark', glass: true, clarity: 80, reduced: false, shortcut: 'Alt+Q', hotkey: true,
+  floating: true, floatLayer: 'smart', riseMinutes: 10, holdAfterRise: false, countdownMinutes: 10,
+  pinned: false, paused: false, manual: false, silent: false,
   fullscreen: true, fullscreenPolicy: 'hide', games: [], exceptions: [], mode: 'quick',
 };
 let state = initial;
@@ -40,6 +45,7 @@ export function useResident() {
 export function applyTheme(prefs: Resident, target: HTMLElement, light: boolean) {
   target.dataset.theme = prefs.theme === 'system' ? (light ? 'light' : 'dark') : prefs.theme;
   target.dataset.glass = prefs.glass ? 'on' : 'off';
+  target.dataset.direct = prefs.glass && prefs.clarity === 100 ? 'on' : 'off';
   target.style.setProperty('--clarity', String((prefs.clarity ?? initial.clarity) / 100));
   target.dataset.motion = prefs.reduced ? 'reduced' : 'full';
 }

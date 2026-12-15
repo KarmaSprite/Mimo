@@ -1,8 +1,8 @@
 import {
-  AlertTriangle, ArrowDown, ArrowUp, Bell, CalendarDays, ChevronLeft, ChevronRight, Clock3,
-  FileText, PanelRight, Flag, GripVertical, Link2, Lock, MapPin, NotebookPen, Plus, RotateCcw, SlidersHorizontal, Undo2,
+  AlertTriangle, ArrowDown, ArrowUp, Bell, CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, Ellipsis,
+  FileText, PanelRight, Flag, GripVertical, Link2, Lock, MapPin, NotebookPen, Plus, RotateCcw, Shuffle, Undo2,
 } from 'lucide-react';
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type DragEvent, type ReactNode } from 'react';
 import {
   confirmPlan, confirmSchedule, listSchedule, notePlan, planCandidates, previewPlan, previewSchedule, reorderSchedule, undoSchedule,
   type PlanDraft, type PlanPreview,
@@ -16,12 +16,20 @@ import { MainClock } from './ClockControl';
 import { canPlace, itemMinutes, PlannerEditor, PlannerPreview, type PlanIntent } from './PlannerEditor';
 import { PlannerDragHandle, PlannerDrop, PlannerSuggestions, saveSuggestionPreference, suggestionsEnabled } from './PlannerSuggestions';
 
+import {
+  currentMemo, editableMemo, placeInGap, requestMemoTime, returnToMemos, setAgendaIntent, useAgenda,
+  dueToday, eventStripe,
+} from './agenda';
+import { useTeachingWeek } from './teachingWeek';
+import './agenda.css';
+
 interface ScheduleViewProps {
   onSource: (id: string) => void;
   onCompose: () => void;
   refreshStamp: number;
   suggestionEntry?: number;
   quickNote?: ReactNode;
+  archive?: ReactNode;
 }
 
 type PlanPanel = { kind: 'plan'; intent?: PlanIntent; data?: PlanPreview };
@@ -34,11 +42,7 @@ type DayResult = { key: string; data: ScheduleData | null };
 type Undo = { id: string; day: string };
 
 const position = { day: '', scrollTop: 0 };
-const bucketLabels = { action: '近期行动', later: '有空再做', goal: '持续目标', note: '普通备忘' };
-
-function editableMemo(item: ScheduleItem) {
-  return item.kind === 'unassigned' && item.id.startsWith('memo:') && !!item.sourceId;
-}
+type FlyingTask = { id: string; revision: number; title: string; style: CSSProperties };
 
 function ItemDetails({ item, onSource }: { item: ScheduleItem; onSource: (id: string) => void }) {
   const { sourceId } = item;
@@ -67,7 +71,8 @@ function EventCard({ item, items, onSource, past, children }: {
   children?: ReactNode;
 }) {
   return (
-    <article className={'schedule-event' + (item.conflict ? ' is-conflict' : '') + (past ? ' is-past' : '')} data-kind={item.kind}>
+    <article className={'schedule-event' + (item.conflict ? ' is-conflict' : '') + (past ? ' is-past' : '')}
+      data-kind={item.kind} data-stripe={eventStripe(item.title)}>
       <div className="schedule-item-heading">
         <h3>{item.title}</h3>
         {item.kind === 'block' && <span className="schedule-bucket">执行块</span>}
@@ -100,8 +105,13 @@ function errorText(reason: unknown, fallback: string) {
   return fallback;
 }
 
-export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, suggestionEntry = 0 }: ScheduleViewProps) {
+export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, archive, suggestionEntry = 0 }: ScheduleViewProps) {
   const [collapsed, setCollapsed] = useState(false);
+  useEffect(() => {
+    const show = () => setCollapsed(false);
+    window.addEventListener('mimo:reveal-entry', show);
+    return () => window.removeEventListener('mimo:reveal-entry', show);
+  }, []);
   const [day, setDay] = useState(() => position.day || localDay());
   const [now, setNow] = useState(Date.now);
   const [visible, setVisible] = useState(() => !document.hidden);
@@ -116,11 +126,14 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, sug
   const [planningDrag, setPlanningDrag] = useState<{ key: string; item: ScheduleItem } | null>(null);
   const [recommend, setRecommend] = useState(suggestionsEnabled);
   const [suggestions, setSuggestions] = useState<{ key: string; items: ScheduleItem[] } | null>(null);
-  const drag = useRef<string | null>(null);
+  const drag = useRef<{ item: ScheduleItem; timeline: boolean } | null>(null);
+  const [flying, setFlying] = useState<FlyingTask | null>(null);
+  const archiveAnchor = useRef<HTMLDivElement>(null);
   const draggingPlan = useRef(false);
   const planPreviewOpen = useRef(false);
   const previousEntry = useRef(0);
   const scroller = useRef<HTMLDivElement>(null);
+  const rightList = useRef<HTMLDivElement>(null);
   const nowMarker = useRef<HTMLLIElement>(null);
   const present = useRef(false);
   const operation = useRef(false);
@@ -136,7 +149,14 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, sug
   const invalidated = visible && loaded && activePanel?.key !== key && activePanel?.panel.kind === 'plan' && !!activePanel.panel.data;
   const today = localDay(now);
   const isToday = day === today;
+  const week = useTeachingWeek(day);
   const canPlan = day >= today;
+
+  useEffect(() => {
+    if (!flying) return;
+    const timeout = window.setTimeout(() => setFlying(null), 650);
+    return () => window.clearTimeout(timeout);
+  }, [flying]);
 
   useLayoutEffect(() => {
     present.current = true;
@@ -163,6 +183,7 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, sug
       setVisible(false);
       setActivePanel(null);
       setResult(null);
+      setFlying(null);
       setDragTarget(null);
       setPlanningDrag(null);
       setSuggestions(null);
@@ -180,6 +201,8 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, sug
     const tick = window.setInterval(() => setNow(Date.now()), 15_000);
     function cancelPlanningDrag(event: KeyboardEvent) {
       if (event.key === 'Escape') {
+        drag.current = null;
+        setDragTarget(null);
         draggingPlan.current = false;
         setPlanningDrag(null);
       }
@@ -218,7 +241,7 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, sug
     if (!view) return;
     if (scroller.current) scroller.current.scrollTop = pendingScroll.current;
     if (restoreOrderFocus.current) {
-      const row = [...(scroller.current?.querySelectorAll<HTMLElement>('[data-memo-id]') ?? [])]
+      const row = [...(rightList.current?.querySelectorAll<HTMLElement>('[data-memo-id]') ?? [])]
         .find((element) => element.dataset.memoId === restoreOrderFocus.current);
       row?.focus({ preventScroll: true });
       restoreOrderFocus.current = '';
@@ -267,7 +290,7 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, sug
       if (present.current) {
         if (reason === 'private' || reason === 'stale_revision') {
           setActivePanel(null);
-          if (reason === 'stale_revision') refresh();
+          refresh();
         }
         setMessage({ text: errorText(reason, fallback), error: true });
       }
@@ -336,16 +359,22 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, sug
   }
 
   const items = view?.items ?? [];
+  const { before, tasks, notes, complete, work } = useAgenda(items, day, now);
   const timed = items.filter((item) => item.kind === 'fixed' || item.kind === 'block' || item.kind === 'course')
     .sort((a, b) => (a.startMs ?? Infinity) - (b.startMs ?? Infinity));
   const dated = items.filter((item) => item.kind === 'deadline' || (item.kind === 'unassigned' && item.id.startsWith('entry:') && item.day !== ''));
   const memos = items.filter((item) => item.kind === 'unassigned' && (!item.id.startsWith('entry:') || item.day === ''));
   const orderedIds = memos.filter(editableMemo).map((item) => item.id);
+  const confirmed = memos.filter((item) => !editableMemo(item));
+  const visibleIds = [...tasks, ...notes].map((item) => item.id);
+  const recent = tasks.filter((item) => item.missed || item.bucket !== 'later');
+  const later = tasks.filter((item) => !item.missed && item.bucket === 'later');
+  const manualOrder = tasks.some((item) => item.locked);
   const nextIndex = timed.findIndex((item) => item.startMs !== null && item.startMs > now);
   const upcoming = isToday && nextIndex >= 0 ? timed[nextIndex] : null;
   const ongoing = isToday ? timed.find((item) => item.startMs !== null && item.endMs !== null && item.startMs <= now && item.endMs > now) : null;
   const assigned = new Set(timed.filter((item) => item.kind === 'block').map((item) => item.parentId));
-  const suggestedItems = (visible && recommend && suggestions?.key === key ? suggestions.items : [])
+  const suggestedItems = (visible && recommend && suggestions?.key === key ? suggestions.items ?? [] : [])
     .filter((item) => canPlace(item) && item.bucket !== 'note' && !assigned.has(item.id) && (item.dueMs === null || item.dueMs > now));
 
   function openPlacement(item?: ScheduleItem, start?: number) {
@@ -358,8 +387,9 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, sug
       return;
     }
     draggingPlan.current = true;
+    event.stopPropagation();
     event.dataTransfer.effectAllowed = 'move';
-    event.dataTransfer.setData('text/plain', '安排执行时间');
+    event.dataTransfer.setData('application/x-mimo-block', item.id);
     setPlanningDrag({ key, item });
   }
 
@@ -418,26 +448,36 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, sug
       await reorderSchedule(day, ids);
       if (!present.current) return;
       restoreOrderFocus.current = focus;
-      setMessage({ text: ids.length ? '已保存备忘顺序。' : '已恢复自动排序。' });
+      const due = tasks.find((item) => dueToday(item, today) && ids.indexOf(item.id) > ids.indexOf(focus)
+        && ids.indexOf(item.id) > orderedIds.indexOf(item.id));
+      setMessage({ text: due ? '顺序已调整，还有「' + due.title.slice(0, 26) + '」今天截止。'
+        : ids.length ? '已保存备忘顺序。' : '已恢复自动排序。' });
       refresh();
     }, '备忘顺序未保存。');
   }
 
-  function moveBy(id: string, offset: number) {
-    const index = orderedIds.indexOf(id);
-    const nextIndex = index + offset;
-    if (index < 0 || nextIndex < 0 || nextIndex >= orderedIds.length) return;
-    const next = [...orderedIds];
-    [next[index], next[nextIndex]] = [next[nextIndex], next[index]];
-    applyOrder(next, id);
+  function moveBy(item: ScheduleItem, offset: number) {
+    const list = item.bucket === 'note' ? notes : tasks;
+    const target = list[list.indexOf(item) + offset];
+    if (!target) return;
+    reorder(item.id, target.id, offset > 0);
   }
 
-  function hoverDrop(event: DragEvent<HTMLElement>, id: string) {
-    if (!drag.current || drag.current === id || busy) return;
-    event.preventDefault();
-    const rect = event.currentTarget.getBoundingClientRect();
-    const after = event.clientY >= rect.top + rect.height / 2;
-    setDragTarget((value) => value?.key === key && value.id === id && value.after === after ? value : { key, id, after });
+  function reorder(from: string, target: string, after: boolean) {
+    if (from === target || !orderedIds.includes(from) || !visibleIds.includes(target)) return;
+    const next = orderedIds.filter((id) => id !== from);
+    const index = next.indexOf(target);
+    if (index < 0) return;
+    next.splice(index + (after ? 1 : 0), 0, from);
+    if (next.some((id, i) => id !== orderedIds[i])) applyOrder(next, from);
+  }
+
+  function beginDrag(event: DragEvent, item: ScheduleItem, timeline: boolean) {
+    if (busy || currentKey.current !== key) return event.preventDefault();
+    event.stopPropagation();
+    drag.current = { item, timeline };
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('application/x-mimo-agenda', item.id);
   }
 
   function endDrag() {
@@ -445,18 +485,93 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, sug
     setDragTarget(null);
   }
 
-  function drop(event: DragEvent<HTMLElement>, target: string) {
-    event.preventDefault();
+  function dropAt(event: DragEvent, location: 'memo' | 'timeline', target?: ScheduleItem, next?: ScheduleItem | null) {
     const from = drag.current;
+    if (!from || busy || currentKey.current !== key) return;
+    event.stopPropagation();
+    const { item, timeline } = from;
+    const toTimeline = location === 'timeline';
     const rect = event.currentTarget.getBoundingClientRect();
-    const after = event.clientY >= rect.top + rect.height / 2;
+    const after = !!target && event.clientY >= rect.top + rect.height / 2;
+    const anchor = target?.startMs != null && !after ? target : next ?? null;
+    if (toTimeline && (!canPlan || item.bucket === 'goal'
+      || item.done || (anchor?.startMs != null && anchor.startMs <= now))) return;
+    if (target?.id === item.id && timeline === toTimeline) return;
+    if (target && !toTimeline && !timeline && (target.bucket === 'note') !== (item.bucket === 'note')) return;
+    event.preventDefault();
+    const id = target?.id ?? (toTimeline ? 'timeline-end' : 'memo-end');
+    if (event.type === 'dragover') {
+      setDragTarget((value) => value?.key === key && value.id === id && value.after === after ? value : { key, id, after });
+      return;
+    }
     endDrag();
-    if (!from || from === target || !orderedIds.includes(from)) return;
-    const next = orderedIds.filter((id) => id !== from);
-    const index = next.indexOf(target);
-    if (index < 0) return;
-    next.splice(index + (after ? 1 : 0), 0, from);
-    if (next.some((id, index) => id !== orderedIds[index])) applyOrder(next, from);
+    try {
+      if (toTimeline) {
+        const siblings = before(anchor?.id ?? null).filter((entry) => entry.id !== item.id);
+        const position = target?.kind === 'unassigned' ? siblings.findIndex((entry) => entry.id === target.id) + Number(after)
+          : target && after ? 0 : siblings.length;
+        placeInGap(item, day, anchor, siblings[position]?.id);
+      } else {
+        if (timeline) returnToMemos(item);
+        if (target && (target.bucket === 'note') === (item.bucket === 'note')) reorder(item.id, target.id, after);
+        else if (!target && !timeline) {
+          const last = (item.bucket === 'note' ? notes : tasks).at(-1);
+          if (last) reorder(item.id, last.id, true);
+        }
+      }
+      setMessage(null);
+    } catch {
+      setMessage({ text: '本机未能保存位置，请重试。', error: true });
+    }
+  }
+
+  function dropArea(location: 'memo' | 'timeline', target?: ScheduleItem, next?: ScheduleItem | null) {
+    const handler = (event: DragEvent) => dropAt(event, location, target, next);
+    const id = target?.id ?? (location === 'timeline' ? 'timeline-end' : 'memo-end');
+    return {
+      onDragOver: handler,
+      onDrop: handler,
+      'data-drop': dragTarget?.key === key && dragTarget.id === id ? dragTarget.after ? 'after' : 'before' : undefined,
+    };
+  }
+
+  function toggleType(item: ScheduleItem) {
+    if (!item.sourceId) return;
+    try {
+      setAgendaIntent(item.sourceId, { kind: item.bucket === 'note' ? 'task' : 'note', dueMs: item.dueMs }, true);
+    } catch {
+      setMessage({ text: '本机未能保存分类，请重试。', error: true });
+    }
+  }
+
+  function addTime(item: ScheduleItem) {
+    void run(async () => {
+      const memo = await currentMemo(item);
+      if (currentKey.current === key) requestMemoTime(memo, day);
+    }, '无法读取待补时间的备忘，请重试。');
+  }
+
+  function finish(item: ScheduleItem, control: HTMLElement) {
+    if (item.done) return savePlan(item, item.goalDay, false);
+    const row = control.closest('.agenda-row')?.getBoundingClientRect();
+    const destination = archiveAnchor.current?.querySelector('.shelf-trigger')?.getBoundingClientRect()
+      ?? archiveAnchor.current?.getBoundingClientRect();
+    if (row && destination) {
+      setFlying({ id: item.id, revision: item.sourceRev ?? item.rev, title: item.title, style: {
+        top: row.top, left: row.left, width: row.width,
+        '--fly-x': (destination.left - row.left) + 'px',
+        '--fly-y': (destination.top - row.top) + 'px',
+      } as CSSProperties });
+    }
+    void run(async () => {
+      try {
+        await complete(item);
+        if (currentKey.current === key) refresh();
+      } catch (error) {
+        setFlying(null);
+        throw error;
+      }
+    }, '归档失败，待办已保留。请重试。');
   }
 
   function savePlan(item: ScheduleItem, goalDay: string | null, done: boolean) {
@@ -479,62 +594,76 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, sug
     );
   }
 
-  function memoCard(item: ScheduleItem) {
+  function memoCard(item: ScheduleItem, gap?: { next: ScheduleItem | null }) {
     const editable = editableMemo(item);
-    const index = orderedIds.indexOf(item.id);
     const goalExpired = item.goalDay !== null && item.goalDay < today;
-    const reorderable = editable && orderedIds.length > 1;
-    const positionClass = dragTarget?.key === key && dragTarget.id === item.id ? (dragTarget.after ? ' has-drop-after' : ' has-drop-before') : '';
+    const note = item.bucket === 'note';
+    const task = editable && !note && item.bucket !== 'goal';
+    const list = note ? notes : tasks;
+    const index = list.indexOf(item);
+    const checked = item.done || (flying?.id === item.id && flying.revision === (item.sourceRev ?? item.rev));
+    const due = item.dueMs;
+    const timeline = !!gap;
+    const draggable = editable && !busy && !item.done;
+    const dragProps = {
+      draggable,
+      onDragStart: (event: DragEvent) => beginDrag(event, item, timeline),
+      onDragEnd: endDrag,
+    };
     return (
-      <li key={item.id} data-memo-id={item.id} tabIndex={-1} className={'schedule-memo' + positionClass}
-        onDragOver={reorderable ? (event) => hoverDrop(event, item.id) : undefined}
-        onDragLeave={(event) => {
-          if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) {
-            setDragTarget((value) => value?.id === item.id ? null : value);
-          }
-        }}
-        onDrop={reorderable ? (event) => drop(event, item.id) : undefined}>
-        <div className="schedule-memo-main">
-          {reorderable && <span className="schedule-drag" title="拖动调整顺序" draggable={!busy} aria-hidden="true"
-            onDragStart={(event) => {
-              drag.current = item.id;
-              event.dataTransfer.effectAllowed = 'move';
-              event.dataTransfer.setData('text/plain', '备忘排序');
-            }} onDragEnd={endDrag}><GripVertical size={17} /></span>}
-          {item.bucket !== 'action' && <FileText className="note-glyph" size={18} aria-hidden="true" />}
-          <div className="schedule-memo-copy">
-            <div className="schedule-item-heading">
-              {editable && item.bucket === 'action' ? (
-                <label className={'schedule-action-check' + (item.done ? ' is-done' : '')}>
-                  <input type="checkbox" checked={item.done} disabled={busy} onChange={(event) => savePlan(item, item.goalDay, event.target.checked)} />
-                  <span>{item.title}</span>
-                </label>
-              ) : <h3>{item.title}</h3>}
-              {item.bucket && <span className="schedule-bucket">{goalExpired ? '待回顾' : bucketLabels[item.bucket]}</span>}
+      <li key={item.id} data-memo-id={item.id} tabIndex={-1}
+        className={'agenda-row' + (timeline ? ' agenda-gap' : '') + (item.missed ? ' is-missed' : '')}
+        {...dragProps} {...dropArea(timeline ? 'timeline' : 'memo', item, gap?.next)}>
+        <div className="agenda-row-line">
+          {task ? <label className="agenda-check" title={checked ? '恢复待办' : '完成并归档'}>
+            <input type="checkbox" checked={checked} aria-label={(checked ? '恢复 ' : '完成 ') + item.title}
+              disabled={busy} onChange={(event) => finish(item, event.currentTarget)} />
+            {checked && <Check size={14} aria-hidden="true" />}
+          </label> : <FileText className="note-glyph" size={18} aria-hidden="true" />}
+          <button className="agenda-row-name" type="button" title={item.title} {...dragProps}
+            onClick={() => item.sourceId && onSource(item.sourceId)} disabled={!item.sourceId}>
+            <span className={checked ? 'is-checked' : undefined}>{item.title}</span>
+            {!timeline && item.taskDay && !due && <small>{dayLabel(item.taskDay).replace('星期', ' 周')}</small>}
+            {!timeline && due != null && <small className={due <= now ? 'is-late' : undefined}>
+              {localDay(due) !== today && dayLabel(localDay(due)).split('星期')[0] + ' '}{localTime(due)} 截止
+            </small>}
+            {item.goalDay && <small>{goalExpired ? '待回顾' : '考试日期'} · {dayLabel(item.goalDay)}</small>}
+          </button>
+          {draggable && <span {...dragProps} className="agenda-grip" title="拖动调整顺序"><GripVertical size={16} /></span>}
+          <details className="agenda-more" onKeyDown={(event) => {
+            if (event.key === 'Escape') event.currentTarget.open = false;
+          }}>
+            <summary aria-label={item.title + ' 更多操作'} title="更多操作" className="icon-button"><Ellipsis size={17} /></summary>
+            <div className="agenda-row-tools">
+              {!timeline && editable && list.length > 1 && <>
+                <button type="button" className="icon-button" title="上移备忘" aria-label={'上移 ' + item.title}
+                  disabled={busy || index === 0} onClick={() => moveBy(item, -1)}><ArrowUp size={15} /></button>
+                <button type="button" className="icon-button" title="下移备忘" aria-label={'下移 ' + item.title}
+                  disabled={busy || index === list.length - 1} onClick={() => moveBy(item, 1)}><ArrowDown size={15} /></button>
+              </>}
+              {timeline && <button type="button" className="button subtle" disabled={busy}
+                onClick={() => void run(async () => returnToMemos(item), '本机未能保存位置。')}>放回备忘</button>}
+              {editable && <button type="button" className="button subtle" disabled={busy}
+                onClick={() => toggleType(item)}>{note ? '转为待办' : '转为随手记'}</button>}
+              {placeActions(item)}
+              {editable && <button type="button" className="button subtle" disabled={busy} onClick={() => openPanel({ kind: 'form', item })}>
+                <Plus size={14} />设为固定安排
+              </button>}
+              {editable && item.bucket === 'goal' && <button type="button" className="button subtle" disabled={busy}
+                onClick={() => openPanel({ kind: 'goal', item })}><Flag size={14} />{item.goalDay ? '修改考试日期' : '补充考试日期'}</button>}
+              <ItemDetails item={item} onSource={onSource} />
             </div>
-            {item.reason && <p className="schedule-memo-reason">{item.reason}</p>}
-            {item.goalDay && <p className="schedule-memo-reason">考试日期 <time dateTime={item.goalDay}>{dayLabel(item.goalDay)}</time></p>}
-            <ItemDetails item={item} onSource={onSource} />
-          </div>
-          {reorderable && <div className="schedule-reorder">
-            <button type="button" className="icon-button" title="上移备忘" aria-label={'上移 ' + item.title}
-              disabled={busy || index === 0} onClick={() => moveBy(item.id, -1)}><ArrowUp size={15} /></button>
-            <button type="button" className="icon-button" title="下移备忘" aria-label={'下移 ' + item.title}
-              disabled={busy || index === orderedIds.length - 1} onClick={() => moveBy(item.id, 1)}><ArrowDown size={15} /></button>
-          </div>}
+          </details>
         </div>
-        {(editable || (canPlan && canPlace(item))) && <div className="schedule-memo-actions">
-          {placeActions(item)}
-          {editable && <button type="button" className="button subtle" disabled={busy} onClick={() => openPanel({ kind: 'form', item })}>
-            <Plus size={14} />设为固定安排
-          </button>}
-          {editable && item.bucket === 'goal' && <button type="button" className="button subtle" disabled={busy}
-            onClick={() => openPanel({ kind: 'goal', item })}>
-            <Flag size={14} />{item.goalDay ? '修改考试日期' : '补充考试日期'}
-          </button>}
-        </div>}
       </li>
     );
+  }
+
+  function group(title: string, entries: ScheduleItem[]) {
+    return entries.length ? <section className="agenda-group" aria-label={title}>
+      <h3>{title}</h3>
+      <ul>{entries.map((item) => memoCard(item))}</ul>
+    </section> : null;
   }
 
   const feedback = (text: string, error?: boolean) => (
@@ -546,7 +675,7 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, sug
   else if (!view) content = feedback('暂时无法读取日程，请重试。', true);
   else content = (
     <>
-      {dated.length > 0 && <section className="schedule-section" aria-labelledby="schedule-deadlines">
+      {dated.length > 0 && <section className="schedule-section agenda-dates" aria-labelledby="schedule-deadlines">
         <h2 id="schedule-deadlines"><Flag size={16} />截止和日期事项</h2>
         <ul className="schedule-deadlines">{dated.map((item) => (
           <li key={item.kind + item.id} className="schedule-timed-row">
@@ -571,11 +700,17 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, sug
           {upcoming?.startMs != null && <time dateTime={localTime(upcoming.startMs)}>{localTime(upcoming.startMs)}</time>}
           {(upcoming?.place ?? ongoing?.place) && <span className="schedule-up-next-place"><MapPin size={14} />{upcoming?.place ?? ongoing?.place}</span>}
         </div>}
-        <ul className="schedule-timeline">
+        {work.length > 0 && <ul className="agenda-work">{work.map((item) =>
+          <li key={item.id}><button type="button" disabled={busy} onClick={() => addTime(item)}>
+            <Clock3 size={15} /><span>{item.title}</span><small>待补时间</small>
+          </button></li>)}</ul>}
+        <ul className="schedule-timeline" {...dropArea('timeline')}>
           {timed.map((item, index) => (
             <Fragment key={item.id}>
               {isToday && index === nextIndex && wrapNow()}
-              <li className="schedule-timed-row">
+              {before(item.id).map((task) => memoCard(task, { next: item }))}
+              <li className={'schedule-timed-row' + (upcoming === item || ongoing === item ? ' is-current' : '')}
+                {...dropArea('timeline', item, timed[index + 1])}>
                 <div className="schedule-time" title={timeRange(item, day)}>{item.startMs !== null ? <><span>{localTime(item.startMs)}</span><span className="time-end">{item.endMs ? '–' + localTime(item.endMs) : ''}</span></> : timeRange(item,day)}</div>
                 <EventCard item={item} items={items} onSource={onSource}
                   past={item.startMs !== null && (day < today || (isToday && (item.endMs ?? item.startMs) <= now))}>
@@ -585,72 +720,42 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, sug
             </Fragment>
           ))}
           {isToday && nextIndex < 0 && wrapNow()}
+          {before(null).map((task) => memoCard(task, { next: null }))}
         </ul>
-        {timed.length === 0 && <div className="schedule-empty">
+        {!timed.length && !work.length && !before(null).length && <div className="schedule-empty">
           <CalendarDays size={23} /><p>这一天还没有固定安排</p>
         </div>}
-      </section>
-      <section className="schedule-section day-memos" aria-labelledby="schedule-memos">
-        <div className="day-side-title"><h2 id="schedule-memos">备忘</h2>
-          <WindowOptions className="day-tools" label="备忘与排程选项">
-            <div className="schedule-section-heading">
-              <span className="sr-only">未排备忘</span>
-              <div className="planner-heading-actions">
-                <button type="button" className="button subtle" onClick={() => setCollapsed(true)}><PanelRight size={16} />收起备忘</button>
-                {canPlan && <button type="button" className="button subtle" disabled={busy} onClick={() => openPlacement()}>选择事项</button>}
-                {orderedIds.length > 0 && <button type="button" className="button subtle" disabled={busy} onClick={() => applyOrder([])}>
-                  <RotateCcw size={14} />恢复自动排序
-                </button>}
-              </div>
-            </div>
-            {visible && view && <label className="planner-check planner-preference"><input type="checkbox" checked={recommend} onChange={(event) => {
-              const enabled = event.target.checked;
-              setRecommend(enabled);
-              saveSuggestionPreference(enabled);
-              if (!enabled) setSuggestions(null);
-            }} />进入日程时显示排程建议</label>}
-          </WindowOptions>
-        </div>
-        {quickNote}
-        {memos.length > 0 ? <ul className="schedule-memos">{memos.map(memoCard)}</ul> : <p className="schedule-empty-memos">没有未排备忘</p>}
       </section>
     </>
   );
 
   return (
-    <section className="schedule-view" aria-labelledby="schedule-title" data-collapsed={collapsed}>
-      <header className="schedule-header">
-        <div className="schedule-heading">
-          <h1 id="schedule-title">
+    <section className="schedule-view agenda" aria-labelledby="schedule-title" data-collapsed={collapsed}>
+      <section className="agenda-left">
+        <header className="agenda-title">
+          <h1 id="schedule-title">日程</h1>
+          <MainClock stamp={refreshStamp} />
+          {collapsed && <button type="button" className="icon-button day-restore" title="展开备忘" aria-label="展开备忘" onClick={() => setCollapsed(false)}><PanelRight size={18}/></button>}
+        </header>
+        <div className="agenda-date">
             <label className="day-picker" title="选择日期">{dayLabel(day).split('星期')[0]}<small>{dayLabel(day).replace(/^.*星期/, '周')}</small>
               <input type="date" aria-label="选择日期" value={day} min={firstScheduleDay} max={lastScheduleDay} disabled={busy} onChange={(event) => {
                 if (event.target.value) pickDay(event.target.value);
               }} />
             </label>
-          </h1>
+          {week !== null && <span className="agenda-week">第{week}周</span>}
           <div className="schedule-date-controls" role="group" aria-label="日程日期">
             <button type="button" className="icon-button" aria-label="前一天" title="前一天" disabled={busy || day <= firstScheduleDay} onClick={() => pickDay(shiftDay(day, -1))}><ChevronLeft size={17} /></button>
             <button type="button" className="button subtle" hidden={isToday} disabled={busy} onClick={() => pickDay(localDay())}>今天</button>
             <button type="button" className="icon-button" aria-label="后一天" title="后一天" disabled={busy || day >= lastScheduleDay} onClick={() => pickDay(shiftDay(day, 1))}><ChevronRight size={17} /></button>
           </div>
-          <MainClock stamp={refreshStamp} />
-          {collapsed && <button type="button" className="icon-button day-restore" title="展开备忘" aria-label="展开备忘" onClick={() => setCollapsed(false)}><PanelRight size={18}/></button>}
         </div>
-        <div className="schedule-header-actions">
-          {!quickNote && <button type="button" className="button subtle" onClick={onCompose}><NotebookPen size={15} />记备忘</button>}
-          {canPlan && <button type="button" className="button subtle" aria-label="调整节奏" disabled={busy || !view} onClick={() => openPanel({ kind: 'plan', intent: { kind: 'adjust' } })}>
-            <SlidersHorizontal size={15} />调整安排
-          </button>}
-          <button type="button" className="button subtle add-schedule" title="添加固定安排" aria-label="添加固定安排" disabled={busy} onClick={() => openPanel({ kind: 'form' })}><Plus size={18} />添加日程</button>
-        </div>
-      </header>
-      <div className="schedule-scroll" ref={scroller} onScroll={(event) => {
-        if (!view) return;
-        position.day = day;
-        position.scrollTop = event.currentTarget.scrollTop;
-        pendingScroll.current = position.scrollTop;
-      }}>
-        <div className="schedule-content">
+        <div className="agenda-scroll" ref={scroller} {...dropArea('timeline')} onScroll={(event) => {
+          if (!view) return;
+          position.day = day;
+          position.scrollTop = event.currentTarget.scrollTop;
+          pendingScroll.current = position.scrollTop;
+        }}>
           {visible && !panel && message && feedback(message.text, message.error)}
           {visible && view?.cancelledCourseReview && feedback('已停课的课程在来源中有变动。请核对当天课表，本地仍保留停课记录。')}
           {invalidated && !message && feedback(errorText('stale_revision', ''), true)}
@@ -669,7 +774,55 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, sug
           {content}
           {visible && loaded && !view && <button type="button" className="button subtle" onClick={refresh}>重新读取</button>}
         </div>
-      </div>
+        <footer className="agenda-actions">
+          {!quickNote && <button type="button" className="button subtle" onClick={onCompose}><NotebookPen size={15} />记备忘</button>}
+          {canPlan && <button type="button" className="button subtle" aria-label="调整节奏" disabled={busy || !view} onClick={() => openPanel({ kind: 'plan', intent: { kind: 'adjust' } })}>
+            <Shuffle size={15} />调整安排
+          </button>}
+          <button type="button" className="button subtle add-schedule" title="添加固定安排" aria-label="添加固定安排" disabled={busy} onClick={() => openPanel({ kind: 'form' })}><Plus size={18} />添加日程</button>
+        </footer>
+      </section>
+
+      <section className="agenda-right" aria-labelledby="schedule-memos" {...dropArea('memo')}>
+        <header className="agenda-title">
+          <h2 id="schedule-memos">备忘</h2>
+          <WindowOptions className="day-tools" label="备忘与排程选项">
+            <div className="schedule-section-heading">
+              <span className="sr-only">未排备忘</span>
+              <div className="planner-heading-actions">
+                <button type="button" className="button subtle" onClick={() => setCollapsed(true)}><PanelRight size={16} />收起备忘</button>
+                {canPlan && <button type="button" className="button subtle" disabled={busy} onClick={() => openPlacement()}>选择事项</button>}
+                {orderedIds.length > 0 && <button type="button" className="button subtle" disabled={busy} onClick={() => applyOrder([])}>
+                  <RotateCcw size={14} />恢复自动排序
+                </button>}
+              </div>
+            </div>
+            {visible && view && <label className="planner-check planner-preference"><input type="checkbox" checked={recommend} onChange={(event) => {
+              const enabled = event.target.checked;
+              setRecommend(enabled);
+              saveSuggestionPreference(enabled);
+              if (!enabled) setSuggestions(null);
+            }} />进入日程时显示排程建议</label>}
+          </WindowOptions>
+        </header>
+        <div className="agenda-scroll" ref={rightList}>
+          {visible && view && <>
+            {manualOrder
+              ? group('待办', tasks)
+              : <>{group('近期', recent)}{group('有空再做', later)}</>}
+            {group('待安排', confirmed)}
+            {group('随手记', notes)}
+            {!tasks.length && !confirmed.length && !notes.length && <p className="agenda-empty">没有未排备忘</p>}
+          </>}
+        </div>
+        <footer className="agenda-bottom">
+          <div ref={archiveAnchor} className="agenda-archive">{archive}</div>
+          {quickNote}
+        </footer>
+      </section>
+      {visible && flying && !items.some((item) => item.id === flying.id && (item.sourceRev ?? item.rev) !== flying.revision)
+        && <div aria-hidden="true" className="agenda-flight" style={flying.style}
+        onAnimationEnd={() => setFlying(null)}><Check size={16} /><s>{flying.title}</s></div>}
       {panel && <ScheduleDialog title={
         panel.kind === 'goal' ? '考试日期'
           : panel.kind === 'preview' ? '预览固定安排'

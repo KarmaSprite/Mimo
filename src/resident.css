@@ -51,3 +51,5 @@
 .resident-settings details { margin: 6px 0; }
 .resident-settings summary { color: var(--accent); width: fit-content; }
 .resident-settings details > * + * { margin-top: 8px; }
+.resident-settings .float-minutes { display: inline-flex; gap: 8px; align-items: center; }
+.resident-settings .float-minutes input[type=number] { width: 92px; min-width: 0; font-variant-numeric: tabular-nums; }

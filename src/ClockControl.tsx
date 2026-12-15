@@ -1,3 +1,4 @@
+import { Choice } from './Choice';
 import { Bell, Pause, Play, Plus, Square, Timer } from 'lucide-react';
 import { useState } from 'react';
 import { useClock, useDayItems } from './clock';
@@ -65,10 +66,10 @@ export function ClockPanel({ clock, stamp, onClose }: { clock: Clock; stamp: num
         if (canStart) void request({ action: 'start', minutes: +minutes, ...(selected ? { taskId: selected.id } : {}) });
       }}>
         <label>关联事项
-          <select value={selected?.id ?? ''} onChange={(event) => setTask(event.target.value)} disabled={busy || schedule.loading}>
+          <Choice value={selected?.id ?? ''} onChange={(event) => setTask(event.target.value)} disabled={busy || schedule.loading}>
             <option value="">自由专注</option>
             {options.map((item) => <option key={item.id} value={item.id}>{item.startMs !== null ? localTime(item.startMs) + ' ' : ''}{item.title}</option>)}
-          </select>
+          </Choice>
         </label>
         <label>时长（分钟）<input type="number" min={1} max={1440} step={1} value={minutes} required disabled={busy} onChange={(event) => setMinutes(event.target.value)} /></label>
         <button type="submit" className="button primary" disabled={!canStart}><Play size={14} />{active ? '切换专注' : '开始专注'}</button>

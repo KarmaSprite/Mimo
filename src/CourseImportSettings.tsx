@@ -1,3 +1,5 @@
+import { Choice } from './Choice';
+import { saveTeachingTerm } from './teachingWeek';
 import { useState, type ChangeEvent, type ClipboardEvent } from 'react';
 import { confirmCourseImport, parseBrowserTable, parseCourseFile, previewCourseImport, type CourseDraft, type CoursePreview, type CourseRow, type CourseTime } from './courseImport';
 import { ClipboardPaste, FileUp } from 'lucide-react';
@@ -83,8 +85,9 @@ export function CourseImportSettings() {
         setPreview(await previewCourseImport(draft));
       } else {
         await confirmCourseImport(preview.token);
+        const savedTerm = saveTeachingTerm(preview.startDate, preview.endDate);
         edit();
-        setNotice('课表已导入日程。本地调课和停课记录已保留。');
+        setNotice(savedTerm ? '课表已导入日程。本地调课和停课记录已保留。' : '课表已导入，未能保存教学周显示设置。');
       }
     } catch (reason) {
       setPreview(undefined);
@@ -117,7 +120,7 @@ export function CourseImportSettings() {
       {draft && <>
         <p>请核对课程是否齐全。确认后会同步整个学期，旧课表中未包含的时段可能被移除。</p>
         <div className="term-fields">
-          <label>第一周周一<input type="date" value={draft.startDate} onChange={(e) => edit({ ...draft, startDate: e.target.value })} /></label>
+          <label>第一教学周开始日期（周一）<input type="date" value={draft.startDate} onChange={(e) => edit({ ...draft, startDate: e.target.value })} /></label>
           <label>学期周数<input type="number" min={1} max={53} value={draft.maxWeek || ''} onChange={(e) => edit({ ...draft, maxWeek: Number(e.target.value) })} /></label>
         </div>
         <p>共 {draft.rows.length} 条课程。按北京时间填写每节课的起止时间，单独设置的课程时间优先。</p>
@@ -133,9 +136,9 @@ export function CourseImportSettings() {
             <summary>{row.title || '未命名课程'} · 周{'一二三四五六日'[row.day - 1]} · 第 {row.startNode}–{row.endNode} 节 · {row.weeks} 周 {row.room} {row.teacher} {row.startTime && row.startTime + '–' + row.endTime}</summary>
             <div className="term-fields">
               <label>课程名称<input value={row.title} onChange={(e) => change({ title: e.target.value })} /></label>
-              <label>星期<select value={row.day} onChange={(e) => change({ day: Number(e.target.value) })}>
+              <label>星期<Choice value={row.day} onChange={(e) => change({ day: Number(e.target.value) })}>
                 {[...'一二三四五六日'].map((day, i) => <option key={day} value={i + 1}>周{day}</option>)}
-              </select></label>
+              </Choice></label>
               <label>开始节数<input type="number" min={1} max={32} value={row.startNode || ''} onChange={(e) => change({ startNode: Number(e.target.value) })} /></label>
               <label>结束节数<input type="number" min={1} max={32} value={row.endNode || ''} onChange={(e) => change({ endNode: Number(e.target.value) })} /></label>
               <label>周数<input value={row.weeks} onChange={(e) => change({ weeks: e.target.value })} /></label>

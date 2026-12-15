@@ -1,9 +1,10 @@
+import { DeskEntry, ArchiveShelf } from './DeskEntry';
+import { useTimePrompt } from './TimePrompt';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { Archive, ArrowLeft, ArchiveRestore, CalendarDays, CornerDownLeft, FileText, Search, PanelsTopLeft, PanelBottomClose, Plus, Settings, SquarePen, Trash2 } from 'lucide-react';
+import { Archive, ArrowLeft, ArchiveRestore, CalendarDays, FileText, Search, PanelBottomClose, Plus, Settings, SquarePen, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { WindowOptions } from './WindowOptions';
-import { MainClock } from './ClockControl';
 import { FloatingWindow, useFloatMode } from './FloatingWindow';
 import { useResident } from './resident';
 import { Composer, useComposer } from './Composer';
@@ -121,7 +122,7 @@ export function MainWindow({ desktop, initialPage }: {
   const [scope, setScope] = useState<Scope>('active');
   const [query, setQuery] = useState('');
   const [profile] = useState(readProfile);
-  const [page, setPage] = useState<Page>({ kind: desktop ? initialPage ?? profile?.home ?? 'schedule' : 'list' });
+  const [page, setPage] = useState<Page>({ kind: desktop ? initialPage ?? 'schedule' : 'list' });
   const [startup, setStartup] = useState<'checking' | 'welcome' | 'ready'>(
     desktop && isTauri() && !profile && !initialPage ? 'checking' : 'ready');
   const [startupWarning, setStartupWarning] = useState('');
@@ -133,18 +134,83 @@ export function MainWindow({ desktop, initialPage }: {
   const scheduleEntries = useRef(0);
   const { busy, error, run } = useWindowAction();
   const { interpretation, refreshStamp, changed, reset } = useWindowInterpretation('main');
+  useEffect(() => {
+    if (startup !== 'ready' || !desktop) return;
+    function settingsShortcut(event: KeyboardEvent) {
+      if (!event.ctrlKey || event.altKey || event.shiftKey || event.isComposing || event.repeat
+          || event.key !== ',' || document.querySelector('dialog[open]')) return;
+      event.preventDefault();
+      reset();
+      setSettingsOpen((open) => !open);
+    }
+    window.addEventListener('keydown', settingsShortcut);
+    return () => window.removeEventListener('keydown', settingsShortcut);
+  }, [startup, desktop, reset]);
   const memoChanged = useCallback((change: MemoChange) => {
     changed(change);
     editor.current?.changed(change);
   }, [changed]);
   const collection = useMemoCollection(scope, query, desktop, memoChanged);
+  const timing = useTimePrompt(reset);
+  const [capture, setCapture] = useState<Capture | null>(null);
+  const [captureWarning, setCaptureWarning] = useState('');
+  const [focusEntry, setFocusEntry] = useState(profile?.home === 'compose');
+  const captureComposer = useComposer((memo) => {
+    const finish = () => void invoke('return_capture').catch(() => setCaptureWarning('已保存，暂时无法切回原窗口。'));
+    const ask = timing.saved(memo, finish);
+    reset();
+    collection.refresh();
+    setCapture(null);
+    setCaptureWarning('');
+    if (!ask) finish();
+  }, interpretation.clear);
   const composer = useComposer((memo, context) => {
+    if (!context.organize) { timing.saved(memo); reset(); }
     collection.refresh();
     if (context.organize && !memo.masked) interpretation.begin({
       id: memo.id, rev: memo.rev, actionId: context.actionId, selected: context.selected, reference: context.reference, trigger: 'save',
     });
   }, interpretation.clear);
-  useExitGuard(editor, composer.draft);
+  const entry = capture ? captureComposer : composer;
+  useExitGuard(editor, capture && !composer.draft.text && !composer.draft.images.length ? captureComposer.draft : composer.draft);
+  const handleCapture = useRef<(value: Capture) => void>(() => {});
+  useLayoutEffect(() => {
+    handleCapture.current = (value) => {
+      const previous = editor.current;
+      const attempt = ++navigation.current;
+      void (async () => {
+        if (previous && !(await previous.flush())) return;
+        if (attempt !== navigation.current) return;
+        setStartup('ready');
+        setSettingsOpen(false);
+        setPage({ kind: 'schedule' });
+        window.dispatchEvent(new Event('mimo:reveal-entry'));
+        setScope('active');
+        setFocusEntry(true);
+        setQuery('');
+        if (capture && (captureComposer.draft.text || captureComposer.draft.images.length)) {
+          setCaptureWarning('已保留上次划词草稿，请先保存。');
+          return;
+        }
+        if (!captureComposer.loadPreview(value.text, value.kind === 'selected')) return;
+        timing.close();
+        setCapture(value);
+        setCaptureWarning(value.kind === 'selected' ? '' : quickStatus[value.kind]);
+      })();
+    };
+  });
+  useEffect(() => {
+    if (!desktop || !isTauri()) return;
+    return listenForQuickInput((value) => handleCapture.current(value), () => {},
+      () => setCaptureWarning('暂时无法接收选区。'), 'main');
+  }, [desktop]);
+  useLayoutEffect(() => {
+    if (!focusEntry || startup !== 'ready' || !input.current) return;
+    input.current.focus({ preventScroll: true });
+    const end = input.current.value.length;
+    input.current.setSelectionRange(end, end);
+    setFocusEntry(false);
+  }, [focusEntry, startup, page]);
 
   useEffect(() => {
     if (!desktop || isTauri()) return;
@@ -216,7 +282,8 @@ export function MainWindow({ desktop, initialPage }: {
 
   if (startup === 'checking') return <main className="main-window"><p role="status" className="welcome-loading">正在打开 mimo…</p></main>;
   if (startup === 'welcome') return <Welcome onFinish={(home, warning) => {
-    setPage({ kind: home });
+    setPage({ kind: 'schedule' });
+    setFocusEntry(home === 'compose');
     setStartupWarning(warning);
     setStartup('ready');
   }} />;
@@ -225,47 +292,30 @@ export function MainWindow({ desktop, initialPage }: {
   const selectedId = page.kind === 'memo' ? page.id : null;
   const panelOpen = page.kind !== 'list';
   const inSchedule = page.kind === 'schedule';
-  const needsEditor = composer.draft.selected || composer.draft.images.length > 0 || /[\r\n]/.test(composer.draft.text);
   const fromSchedule = page.kind === 'memo' && page.fromSchedule;
   const openSource = (id: string) => navigate({ kind: 'memo', id });
 
   return (
     <main className="main-window desktop-shell" data-screen={settingsOpen ? 'settings' : inSchedule ? 'day' : 'notes'}>
-      <header className="main-header" data-tauri-drag-region>
-        <div className="brand" data-tauri-drag-region><Mark />Mimo</div>
-        {desktop && !settingsOpen && <nav className="page-nav" aria-label="主导航">
-          <button type="button" className="scope-button" title="日程" aria-current={inSchedule ? 'page' : undefined}
-            onClick={() => navigate({ kind: 'schedule', suggestionEntry: ++scheduleEntries.current })}><CalendarDays size={16} />日程</button>
-          <button type="button" className="scope-button" title="备忘" aria-current={!inSchedule ? 'page' : undefined}
-            onClick={() => navigate({ kind: 'list' }, 'active')}><FileText size={16} />备忘</button>
-          <button type="button" className="scope-button" title="搜索" onClick={() => {
-            navigate({ kind: 'list' }, 'active');
-            requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.sidebar input[type=search]')?.focus());
-          }}><Search size={17} />搜索</button>
-        </nav>}
-        {desktop && (
-          <div className="workspace-actions">
-            {!inSchedule && <MainClock stamp={refreshStamp} />}
-            <button type="button" className="button subtle float-launch" disabled={busy || resident.paused}
-              aria-label="悬浮窗" title={resident.paused ? '免打扰期间已暂停悬浮窗' : '显示下一项'}
-              onClick={() => run('float_mode')}><PanelsTopLeft size={18} />悬浮窗</button>
-            {resident.paused && <span className="hotkey-warning" role="status">免打扰期间已暂停快记</span>}
-            {hotkey === false && resident.shortcut && !resident.paused && <span className="hotkey-warning" role="status">快捷键未启用，可能已被占用。</span>}
-            <div className="rail-utilities">
-              <button type="button" className="icon-button" aria-label="设置" title="设置" onClick={() => {
-                reset();
-                if (inSchedule) setPage({ kind: 'schedule' });
-                setSettingsOpen(true);
-              }}><Settings size={18} />设置</button>
-              <WindowOptions>
-                <button type="button" className="button subtle quick-launch" aria-label="打开快记" disabled={busy || resident.paused} title={resident.paused ? '免打扰期间已暂停快记' : '打开快记'} onClick={() => run('open_quick')}>
-                  <SquarePen size={16} />打开快记 {hotkey === true && resident.shortcut && !resident.paused && <kbd className="sr-only">{resident.shortcut.replace(/\s*\+\s*/g, ' + ')}</kbd>}
-                </button>
-                <button type="button" className="button subtle" aria-label="收起到托盘" title="收起到托盘" disabled={busy} onClick={() => run('hide_window')}><PanelBottomClose size={16}/>收起到托盘</button>
-              </WindowOptions>
-            </div>
-          </div>
-        )}
+      <header className="desk-bar" data-tauri-drag-region>
+        <WindowOptions label="Mimo 菜单" icon={<Mark />} className="desk-menu">
+          <button type="button" aria-label="日程" aria-current={inSchedule ? 'page' : undefined} onClick={() => { setSettingsOpen(false); navigate({ kind: 'schedule', suggestionEntry: ++scheduleEntries.current }); }}><CalendarDays size={16} />日程</button>
+          <button type="button" aria-label="备忘" onClick={() => { setSettingsOpen(false); navigate({ kind: 'list' }, 'active'); }}><FileText size={16} />全部备忘</button>
+          <button type="button" disabled={busy} onClick={() => { setSettingsOpen(false); navigate({ kind: 'compose' }, 'active'); }}><SquarePen size={16} />新建长备忘</button>
+          <button type="button" aria-label="设置" aria-keyshortcuts="Control+," title="设置 (Ctrl+,)" onClick={() => { reset(); setSettingsOpen(true); }}><Settings size={16} />设置</button>
+          <button type="button" disabled={busy} onClick={() => run('hide_window')}><PanelBottomClose size={16} />收起主窗</button>
+        </WindowOptions>
+        {!inSchedule && !settingsOpen && <button type="button" className="desk-back" onClick={() => navigate({ kind: 'schedule' }, 'active')}><ArrowLeft size={16} />日程</button>}
+        {resident.paused && <span role="status">免打扰</span>}
+        {hotkey === false && resident.shortcut && !resident.paused && !settingsOpen && <span role="status">
+          <button className="desk-back" type="button" onClick={() => setSettingsOpen(true)} title="更改划词快捷键">
+            <Settings size={14} />快捷键未启用，可能已被占用。
+          </button>
+        </span>}
+        {!settingsOpen && <button type="button" className="icon-button desk-search" aria-label="搜索" title="搜索备忘" onClick={() => {
+          navigate({ kind: 'list' }, 'active');
+          requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.sidebar input[type=search]')?.focus());
+        }}><Search size={18} /></button>}
       </header>
       {startupWarning && <p className="workspace-error" role="status">{startupWarning}
         <button type="button" className="button subtle" onClick={() => setStartupWarning('')}>知道了</button></p>}
@@ -274,20 +324,18 @@ export function MainWindow({ desktop, initialPage }: {
       {settingsOpen && <UnderstandingSettings onBack={() => setSettingsOpen(false)} onChanged={reset} />}
       {inSchedule && !settingsOpen && (
         <ScheduleView refreshStamp={refreshStamp}
-          quickNote={needsEditor ? <button type="button" className="day-note" onClick={() => navigate({ kind: 'compose' }, 'active')}>
-            <SquarePen size={16} />继续编辑草稿
-          </button> : <form className="day-note" onSubmit={(e) => {
-            e.preventDefault();
-            if (composer.draft.text.trim()) void composer.send(true);
-            else navigate({ kind: 'compose' }, 'active');
-          }}>
-            <button type="button" className="icon-button" aria-label="记备忘" title="完整编辑" onClick={() => navigate({ kind: 'compose' }, 'active')}><Plus size={16} /></button>
-            <input aria-label="随手记" placeholder="随手记…" value={composer.draft.text} disabled={composer.draft.status === 'saving'}
-              onChange={(e) => composer.update({ text: e.currentTarget.value })}
-              onKeyDown={(e) => { if (e.key === 'Enter' && e.nativeEvent.isComposing) e.preventDefault(); }} />
-            {composer.draft.text && <button type="submit" className="icon-button" title="仅保存" aria-label="仅保存" disabled={composer.draft.status === 'saving'}><CornerDownLeft size={17} /></button>}
-            {composer.draft.error && <span role="alert">{composer.draft.error}</span>}
-          </form>} suggestionEntry={page.suggestionEntry}
+          archive={<ArchiveShelf onChange={() => { collection.refresh(); reset(); }}
+            onRead={(id) => navigate({ kind: 'memo', id, fromSchedule: true }, 'archived')} />}
+          quickNote={<>{timing.panel}
+            {capture && <div className="capture-label">划词记录{composer.draft.text || composer.draft.images.length ? ' · 原草稿已保留' : ''}
+              <button className="button subtle" type="button" disabled={entry.draft.status === 'saving'} onClick={() => {
+                captureComposer.loadPreview('');
+                setCapture(null);
+                setCaptureWarning('');
+                void invoke('return_capture').catch(() => {});
+              }}>取消</button></div>}
+            <DeskEntry controller={entry} input={input} status={captureWarning} /></>}
+          suggestionEntry={page.suggestionEntry}
           onSource={(id) => navigate({ kind: 'memo', id, fromSchedule: true }, 'active')}
           onCompose={() => navigate({ kind: 'compose' }, 'active')} />
       )}

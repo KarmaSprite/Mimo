@@ -10,8 +10,9 @@ export function listenForQuickInput(
   onCapture: (capture: Capture) => void,
   onDismiss: () => void,
   onFailure: () => void,
+  label: 'main' | 'quick' = 'quick',
 ) {
-  const target = { target: 'quick' };
+  const target = { target: label };
   const subscriptions: UnlistenFn[] = [];
   let stopped = false;
 

@@ -98,8 +98,14 @@ describe('主窗日程和备忘导航', () => {
       return false as never;
     });
     await act(async () => root.render(<MainWindow desktop />));
-    expect(container.querySelector('.main-header .brand')?.textContent).toBe('Mimo');
-    expect(container.querySelector('.main-header .brand-mark')?.getAttribute('aria-hidden')).toBe('true');
+    const menuButton = container.querySelector<HTMLButtonElement>('.desk-menu .menu-toggle')!;
+    expect(menuButton.getAttribute('aria-label')).toBe('Mimo 菜单');
+    await act(async () => menuButton.click());
+    expect(menuButton.getAttribute('aria-expanded')).toBe('true');
+    await act(async () => { menuButton.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    expect(menuButton.getAttribute('aria-expanded')).toBe('false');
+    expect(container.querySelector('.desk-menu .brand-mark')?.getAttribute('aria-hidden')).toBe('true');
+    expect(container.querySelector('.page-nav')).toBeNull();
     expect(container.querySelector('.main-workspace')).toBeNull();
     await act(async () => button('打开原文').click());
     expect(vi.mocked(getMemo).mock.calls.at(-1)?.[0]).toBe(memo.id);
@@ -285,9 +291,9 @@ describe('主窗口', () => {
     expect(container.textContent).toContain('快捷键未启用');
 
     await act(async () => inputText(textarea(), fixture));
-    await act(async () => button('打开快记').click());
-    await act(async () => button('收起到托盘').click());
-    expect(invoke).toHaveBeenCalledWith('open_quick');
+    await act(async () => button('日程').click());
+    await act(async () => button('收起主窗').click());
+    expect(invoke).not.toHaveBeenCalledWith('open_quick');
     expect(invoke).toHaveBeenCalledWith('hide_window');
     expect(textarea().value).toBe(fixture);
   });

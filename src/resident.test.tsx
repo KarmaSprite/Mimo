@@ -8,6 +8,34 @@ import { applyTheme, setResident, type Resident } from './resident';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }));
 
+it('悬浮窗默认智能浮现，选择保留置顶和关闭倒计时仅提交对应偏好', async () => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  const prefs = { theme: 'dark', floating: true, floatLayer: 'smart' };
+  vi.mocked(invoke).mockResolvedValue(prefs);
+  await act(async () => { await setResident({ floating: true }); root.render(<ResidentSettings />); });
+  const input = (name: string) => [...host.querySelectorAll('label')].find((node) =>
+    node.textContent?.startsWith(name))?.querySelector('input,select') as HTMLInputElement;
+  expect(input('悬浮窗显示方式').value).toBe('smart');
+  expect(input('提前浮现').value).toBe('10');
+  expect(input('浮现后').value).toBe('return');
+  const hold = input('浮现后');
+  vi.mocked(invoke).mockResolvedValue({ ...prefs, holdAfterRise: true });
+  await act(async () => { hold.value = 'keep'; hold.dispatchEvent(new Event('change', { bubbles: true })); });
+  expect(invoke).toHaveBeenLastCalledWith('resident_write', { patch: { holdAfterRise: true } });
+  vi.mocked(invoke).mockResolvedValue({ ...prefs, countdownMinutes: 0 });
+  await act(async () => { input('上课和下课倒计时').click(); });
+  expect(invoke).toHaveBeenLastCalledWith('resident_write', { patch: { countdownMinutes: 0 } });
+  expect(input('提前显示倒计时')).toBeUndefined();
+  const layer = input('悬浮窗显示方式');
+  vi.mocked(invoke).mockResolvedValue({ ...prefs, floatLayer: 'desktop' });
+  await act(async () => { layer.value = 'desktop'; layer.dispatchEvent(new Event('change', { bubbles: true })); });
+  expect(invoke).toHaveBeenLastCalledWith('resident_write', { patch: { floatLayer: 'desktop' } });
+  expect(input('浮现后')).toBeUndefined();
+  await act(async () => root.unmount());
+});
+
 it('跟随系统切换浅深色，关闭玻璃和减少动态互相独立', () => {
   const element = document.createElement('div');
   const prefs = { theme: 'system', glass: false, reduced: true } as Resident;
@@ -15,6 +43,10 @@ it('跟随系统切换浅深色，关闭玻璃和减少动态互相独立', () =
   expect(element.dataset.theme).toBe('dark');
   applyTheme(prefs, element, true);
   expect(element.dataset.theme).toBe('light');
+  applyTheme({ ...prefs, glass: true, clarity: 100 }, element, true);
+  expect(element.dataset.direct).toBe('on');
+  applyTheme(prefs, element, true);
+  expect(element.dataset.direct).toBe('off');
   expect(element.dataset.glass).toBe('off');
   expect(element.dataset.motion).toBe('reduced');
   applyTheme({ ...prefs, theme: 'dark' }, element, true);

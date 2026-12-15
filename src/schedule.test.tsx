@@ -4,6 +4,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ScheduleView } from './ScheduleView';
+import { placeInGap, projectAgenda, setAgendaIntent } from './agenda';
 import type { PlanDraft, PlanPreview, ScheduleDraft, ScheduleItem, SchedulePreview, ScheduleView as ScheduleData } from './schedule';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => false }));
@@ -148,6 +149,19 @@ beforeEach(() => {
     if (command === 'schedule_day') {
       const { day } = args as { day: string };
       return (dayRequest ? await dayRequest(day) : readDay(day)) as never;
+    }
+    if (command === 'memo_get') {
+      const { id } = args as { id: string };
+      const record = entries.find((entry) => entry.id === 'memo:' + id);
+      if (!record) throw 'not_found';
+      return { id, rev: record.sourceRev, archived: false, masked: false, deletedMs: null } as never;
+    }
+    if (command === 'memo_change') {
+      const { input } = args as { input: { id: string; action: string; expectedRevision: number } };
+      const record = entries.find((entry) => entry.id === 'memo:' + input.id);
+      if (input.action !== 'archive' || !record || input.expectedRevision !== record.sourceRev) throw 'stale_revision';
+      entries = entries.filter((entry) => entry !== record);
+      return { id: input.id, rev: input.expectedRevision + 1, archived: true } as never;
     }
     if (command === 'schedule_preview') {
       const { input } = args as { input: ScheduleDraft };
@@ -334,8 +348,10 @@ describe('G04 日程页 DOM 交互', () => {
     expect(find('[data-memo-id="memo:room"]').querySelector('input[type=checkbox]')).toBeNull();
     const action = find<HTMLInputElement>('[data-memo-id="memo:laundry"] input[type=checkbox]');
     await click(action);
-    expect(invoke).toHaveBeenCalledWith('schedule_note_plan', { id: 'laundry', rev: 7, goalDay: null, done: true });
-    expect(find<HTMLInputElement>('[data-memo-id="memo:laundry"] input[type=checkbox]').checked).toBe(true);
+    expect(invoke).toHaveBeenCalledWith('memo_change', { input: {
+      id: 'laundry', expectedRevision: 7, action: 'archive', requestId: expect.any(String),
+    } });
+    expect(container.querySelector('[data-memo-id="memo:laundry"]')).toBeNull();
 
     await click(button('补充考试日期'));
     await setValue(field('考试日期'), '2026-12-16');
@@ -466,6 +482,118 @@ async function dragEvent(target: Element, type: string, clientX = 0) {
   Object.defineProperty(event, 'dataTransfer', { value: { effectAllowed: '', dropEffect: '', setData: vi.fn() } });
   await act(async () => target.dispatchEvent(event));
 }
+
+describe('G09 空档待办', () => {
+  const memo = (name: string) => entries.find((e) => e.id === 'memo:' + name)!;
+  const meeting = () => entries.find((e) => e.id === 'entry:review')!;
+  const at = (clock: string) => projectAgenda(entries, today, time(today, clock));
+
+  it('拖入随手记后成为空档待办，保留原文且不指定时长', () => {
+    const note = { ...memo('laundry'), bucket: 'note' as const, title: '灵感' };
+    placeInGap(note, today, meeting());
+    const entry = projectAgenda([note, meeting()], today, time(today, '10:59'));
+    expect(entry.notes).toHaveLength(0);
+    expect(entry.before(meeting().id)[0]).toMatchObject({ title: '灵感', bucket: 'action', startMs: null });
+  });
+
+  it('同一空档可重排，下一节开始才变灰，跨日保留待办并可重拖', () => {
+    const a = memo('laundry');
+    const b = memo('rust');
+    placeInGap(a, today, meeting());
+    placeInGap(b, today, meeting(), a.id);
+    expect(at('10:59').before(meeting().id).map((e) => e.id)).toEqual([b.id, a.id]);
+    expect(at('10:59').loose).toEqual([]);
+    const expired = at('11:00');
+    expect(expired.before(meeting().id).every((e) => e.missed && !e.done)).toBe(true);
+    expect(expired.loose.map((e) => e.missed)).toEqual([true, true]);
+    const nextDay = projectAgenda(entries, tomorrow, time(tomorrow, '00:00'));
+    expect(nextDay.loose).toEqual([]);
+    expect(nextDay.tasks.map((e) => e.id)).toEqual(expect.arrayContaining([a.id, b.id]));
+    placeInGap(b, today, null);
+    expect(at('11:01').before(meeting().id).map((e) => e.id)).toEqual([a.id]);
+    expect(at('11:01').before(null)[0]).toMatchObject({ id: b.id, missed: false });
+    expect(localStorage.getItem('mimo.agenda.v1')).not.toContain(a.title);
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it('直接拖入两项之间再拖回，不隐式分配时长，不改手动排序', async () => {
+    await render();
+    await click(button('今天'));
+    const source = find('.agenda-right [data-memo-id="memo:laundry"]');
+    const target = find('.schedule-timeline .schedule-timed-row.is-current');
+    vi.spyOn(target, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 5, 200, 38));
+    await dragEvent(source, 'dragstart');
+    await dragEvent(target, 'dragover');
+    await dragEvent(target, 'drop');
+    const gap = find('.schedule-timeline [data-memo-id="memo:laundry"]');
+    expect(gap.nextElementSibling).toBe(target);
+    expect(container.querySelector('.agenda-right [data-memo-id="memo:laundry"]')).toBeNull();
+    await dragEvent(gap, 'dragstart');
+    await dragEvent(find('.agenda-right'), 'drop');
+    expect(container.querySelector('.agenda-right [data-memo-id="memo:laundry"]')).not.toBeNull();
+    expect(container.querySelector('.agenda-gap')).toBeNull();
+    expect(invoke).not.toHaveBeenCalledWith('schedule_reorder', expect.anything());
+    expect(invoke).not.toHaveBeenCalledWith('plan_preview', expect.anything());
+  });
+
+  it('归档失败保留空档与待办，成功归档后恢复不遗留完成状态', async () => {
+    const a = memo('laundry');
+    placeInGap(a, today, meeting());
+    await render();
+    await click(button('今天'));
+    vi.mocked(invoke).mockResolvedValueOnce({ id: 'laundry', rev: 7 }).mockRejectedValueOnce('write_failed');
+    await click(find('.agenda-gap input'));
+    expect(find('[role=alert]').textContent).toContain('归档失败');
+    expect(find<HTMLInputElement>('.agenda-gap input').checked).toBe(false);
+    await click(find('.agenda-gap input'));
+    expect(container.querySelector('.agenda-gap')).toBeNull();
+    entries.push({ ...a, sourceRev: 9 });
+    await render(1);
+    expect(find<HTMLInputElement>('.agenda-right [data-memo-id="memo:laundry"] input').checked).toBe(false);
+    expect(container.querySelector('.agenda-gap')).toBeNull();
+  });
+
+  it('本地日期损坏时保留原备忘，遮挡或版本过期不提交归档', async () => {
+    localStorage.setItem('mimo.agenda.v1', JSON.stringify([
+      { id: 'laundry', intent: { kind: 'work', day: 'bad_date' } },
+    ]));
+    await render();
+    await click(button('今天'));
+    const a = memo('laundry');
+    vi.mocked(invoke).mockResolvedValueOnce({ id: 'laundry', rev: 8, masked: false });
+    await click(find('[data-memo-id="memo:laundry"] input'));
+    expect(find('[role=alert]').textContent).toContain('已有更新');
+    entries = entries.filter((entry) => entry !== a);
+    vi.mocked(invoke).mockResolvedValueOnce({ id: 'laundry', rev: 9, masked: true });
+    await click(find('[data-memo-id="memo:laundry"] input'));
+    expect(container.textContent).not.toContain(a.title);
+    expect(invoke).not.toHaveBeenCalledWith('memo_change', expect.anything());
+  });
+
+  it('手动分类优先，日期提示可见，按日工作能请求补时，跨窗变更重新投影', async () => {
+    setAgendaIntent('rust', { kind: 'work', day: today });
+    setAgendaIntent('laundry', { kind: 'task', day: tomorrow });
+    await render();
+    await click(button('今天'));
+    expect(find('[data-memo-id="memo:laundry"]').textContent).toContain('12月18日');
+    const receive = vi.fn();
+    window.addEventListener('mimo:request-time', receive, { once: true });
+    await click(find('.agenda-work button'));
+    expect(receive).toHaveBeenCalledWith(expect.objectContaining({
+      detail: { day: today, memo: expect.objectContaining({ id: 'rust' }) },
+    }));
+    const row = '[data-memo-id="memo:room"]';
+    await click(button('转为待办', find(row)));
+    await act(async () => setAgendaIntent('room', { kind: 'note' }));
+    expect(find(row).querySelector('input')).not.toBeNull();
+    await act(async () => {
+      localStorage.removeItem('mimo.agenda.v1');
+      window.dispatchEvent(new StorageEvent('storage', { key: 'mimo.agenda.v1' }));
+    });
+    expect(find(row).querySelector('input')).toBeNull();
+    expect(container.querySelector('.agenda-work')).toBeNull();
+  });
+});
 
 describe('G05 本地排程', () => {
   it('M37/M38 仅在主动进入时读取建议，忽略当天同组，关闭后仍可手动安排', async () => {

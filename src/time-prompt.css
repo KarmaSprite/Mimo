@@ -1,0 +1,50 @@
+.time-prompt {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  max-height: min(280px, 44vh);
+  overflow: auto;
+  padding: 8px 10px;
+  border: 1px solid var(--selected-line);
+  border-radius: 8px;
+  background: var(--field);
+  color: var(--ink);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.time-prompt-head, .time-prompt-controls, .time-prompt-actions {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  align-items: center;
+}
+
+.time-prompt-head strong, .time-comparison strong {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+.time-prompt .button, .time-prompt .icon-button { min-height: 29px; }
+.time-prompt .icon-button { width: 29px; }
+.time-prompt-controls input {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+  padding: 4px 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--field);
+  color: var(--ink);
+}
+
+.time-prompt-controls input::placeholder { color: var(--secondary); }
+.time-prompt-actions { flex-wrap: wrap; justify-content: end; }
+.time-prompt-actions > span { margin-right: auto; }
+.time-prompt-actions > span, .time-comparison span { color: var(--secondary); font-size: 12px; }
+.time-comparison { display: grid; min-height: 0; gap: 4px; overflow: auto; }
+.time-comparison p { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+.time-comparison p:first-child span { color: var(--accent); }
+.time-prompt:has(.time-comparison) .time-prompt-head strong { color: var(--danger); }

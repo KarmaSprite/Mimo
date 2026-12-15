@@ -1,19 +1,23 @@
 import { Ellipsis } from 'lucide-react';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 
 interface WindowOptionsProps {
   children: ReactNode;
   label?: string;
+  icon?: ReactNode;
   className?: string;
 }
 
-export function WindowOptions({ children, label = '更多窗口操作', className = 'window-options' }: WindowOptionsProps) {
-  const menu = useRef<HTMLDetailsElement>(null);
+export function WindowOptions({ children, icon, label = '更多窗口操作', className = 'window-options' }: WindowOptionsProps) {
+  const menu = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const id = useId();
   useEffect(() => {
     const root = menu.current;
     if (!root) return;
     function close() {
-      if (root) root.open = false;
+      setOpen(false);
     }
     function outside(event: PointerEvent) {
       if (!root?.contains(event.target as Node)) close();
@@ -25,20 +29,32 @@ export function WindowOptions({ children, label = '更多窗口操作', classNam
       window.removeEventListener('blur', close);
     };
   }, []);
-  return <details ref={menu} className={className}
+  return <div ref={menu} className={className} data-open={open}
     onBlur={(event) => {
-      if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+      if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false);
     }}
     onKeyDown={(event) => {
-      if (event.key !== 'Escape' || !event.currentTarget.open) return;
+      if (!open) return;
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button:enabled'))
+          .filter((item) => item !== trigger.current && item.getClientRects().length);
+        if (!buttons.length) return;
+        const current = buttons.indexOf(event.target as HTMLButtonElement);
+        const index = event.key === 'ArrowDown' ? current + 1 : (current < 0 ? 0 : current) - 1;
+        buttons[(index + buttons.length) % buttons.length].focus();
+        event.preventDefault();
+        return;
+      }
+      if (event.key !== 'Escape') return;
       event.stopPropagation();
       event.preventDefault();
-      event.currentTarget.open = false;
-      event.currentTarget.querySelector('summary')?.focus();
+      setOpen(false);
+      trigger.current?.focus();
     }}>
-    <summary title={label} aria-label={label} className="icon-button"><Ellipsis size={19} /></summary>
-    <div onClick={(event) => {
-      if ((event.target as Element).closest('button') && menu.current) menu.current.open = false;
+    <button type="button" ref={trigger} title={label} aria-label={label} className="icon-button menu-toggle"
+      aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>{icon ?? <Ellipsis size={19} />}</button>
+    <div id={id} hidden={!open} onClick={(event) => {
+      if ((event.target as Element).closest('button')) setOpen(false);
     }}>{children}</div>
-  </details>;
+  </div>;
 }

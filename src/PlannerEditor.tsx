@@ -1,3 +1,4 @@
+import { Choice } from './Choice';
 import { useEffect, useState, type FormEvent } from 'react';
 import { readProfile, routines } from './welcomeProfile';
 import { dayLabel, localDay, localTime, shiftDay, stamp, timeRange } from './ScheduleEditor';
@@ -131,11 +132,11 @@ function ChooseTaskForm({ day, ...controls }: FormControls & { day: string }) {
   const selected = items.find((item) => item.id === selectedId);
   return <>
     {!controls.hidden && <div className="planner-choose">
-      <label>事项<select value={selectedId} disabled={controls.busy || items.length === 0}
+      <label>事项<Choice value={selectedId} disabled={controls.busy || items.length === 0}
         onChange={(event) => setSelectedId(event.target.value)}>
         <option value="">选择事项</option>
         {items.map((item) => <option value={item.id} key={item.id}>{item.title}</option>)}
-      </select></label>
+      </Choice></label>
       {!candidates && <p role="status">正在读取事项…</p>}
       {candidates?.error && <p className="error-text" role="alert">暂时无法读取事项。</p>}
       {candidates && !candidates.error && items.length === 0 && <p>没有可以安排的事项。</p>}

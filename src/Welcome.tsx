@@ -1,3 +1,4 @@
+import { Choice } from './Choice';
 import { ArrowRight, BookOpen, CalendarDays, Check, FileText } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { setResident, useResident } from './resident';
@@ -13,18 +14,18 @@ const choices = [
 
 function Preferences({ value, onChange }: { value: Profile; onChange: (profile: Profile) => void }) {
   return <>
-    <label>首页<select value={value.home} onChange={(event) => onChange({ ...value, home: event.target.value as Profile['home'] })}>
+    <label>首页<Choice value={value.home} onChange={(event) => onChange({ ...value, home: event.target.value as Profile['home'] })}>
       {Object.entries(homeNames).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-    </select></label>
-    <label>身份（选填）<select value={value.role} onChange={(event) => onChange({ ...value, role: event.target.value as Profile['role'] })}>
+    </Choice></label>
+    <label>身份（选填）<Choice value={value.role} onChange={(event) => onChange({ ...value, role: event.target.value as Profile['role'] })}>
       {Object.entries(roles).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-    </select></label>
-    <label>调整安排的默认时段<select value={value.routine} onChange={(event) => onChange({ ...value, routine: event.target.value as Profile['routine'] })}>
+    </Choice></label>
+    <label>调整安排的默认时段<Choice value={value.routine} onChange={(event) => onChange({ ...value, routine: event.target.value as Profile['routine'] })}>
       {Object.entries(routines).map(([id, routine]) => <option key={id} value={id}>{routine.name}</option>)}
-    </select></label>
-    <label>追问方式<select value={value.questions} onChange={(event) => onChange({ ...value, questions: event.target.value as Profile['questions'] })}>
+    </Choice></label>
+    <label>追问方式<Choice value={value.questions} onChange={(event) => onChange({ ...value, questions: event.target.value as Profile['questions'] })}>
       {Object.entries(questions).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-    </select></label>
+    </Choice></label>
   </>;
 }
 
@@ -37,7 +38,6 @@ export function HomeSettings() {
       if (saveProfile(next)) { setProfile(next); setError(false); }
       else setError(true);
     }} />
-    <p>下次启动会打开所选首页。身份仅保存在本机，所有功能都可使用。</p>
     {error && <p role="alert" className="error-text">偏好保存失败，请重试。</p>}
   </fieldset>;
 }
@@ -76,7 +76,7 @@ export function Welcome({ onFinish }: { onFinish: (home: Profile['home'], warnin
     }
     if (floating !== undefined && floating !== resident.floating) {
       try { await setResident({ floating }); }
-      catch { finish(profile, '桌面胶囊设置失败，可在设置中重试。'); return; }
+      catch { finish(profile, '悬浮窗设置失败，可在设置中重试。'); return; }
     }
     finish(profile);
   }
@@ -104,7 +104,7 @@ export function Welcome({ onFinish }: { onFinish: (home: Profile['home'], warnin
         </fieldset>}
         {step === 1 && <fieldset className="resident-settings welcome-options" aria-label="使用偏好">
           <Preferences value={profile} onChange={setProfile} />
-          <label>常驻桌面胶囊<input type="checkbox" checked={floating ?? resident.floating} onChange={(event) => setFloating(event.target.checked)} /></label>
+          <label>关闭主窗后显示悬浮窗<input type="checkbox" checked={floating ?? resident.floating} onChange={(event) => setFloating(event.target.checked)} /></label>
         </fieldset>}
         {step === 2 && <fieldset className="welcome-consent" disabled={busy} aria-label="使用说明和可选授权">
           <label><input type="checkbox" checked={profile.readGuide} onChange={(event) => setProfile({ ...profile, readGuide: event.target.checked })} />

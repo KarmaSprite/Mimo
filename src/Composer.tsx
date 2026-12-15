@@ -1,6 +1,6 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { ArrowUp, ClipboardCopy, ClipboardPaste, FileImage, Plus, X } from 'lucide-react';
+import { ArrowUp, ClipboardCopy, ClipboardPaste, FileImage, Paperclip, X } from 'lucide-react';
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { PreviewPanel, ReferenceDate, ReviewPanel, todayReference, useLocalPreview, validReference, type ReviewController } from './Interpretation';
 import { VoiceHelp, VoiceInput } from './VoiceInput';
@@ -145,8 +145,8 @@ export function FilePicker({ onFiles, onError, disabled = false }: {
           if (files.length) onFiles(files);
         }}
       />
-      <button type="button" className="icon-button" aria-label="添加图片" title="添加图片" disabled={disabled} onClick={() => void choose()}>
-        <Plus size={17} />
+      <button type="button" className="icon-button image-picker" aria-label="添加图片" title="添加图片附件" disabled={disabled} onClick={() => void choose()}>
+        <Paperclip size={17} /><span>图片</span>
       </button>
     </>
   );
