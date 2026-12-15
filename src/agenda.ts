@@ -118,13 +118,16 @@ export function returnToMemos(item: ScheduleItem) {
   save(records);
 }
 
-async function complete(item: ScheduleItem) {
+export async function complete(item: ScheduleItem) {
   const memo = await currentMemo(item);
   const result = await changeMemo(memo, 'archive');
   if (!result.archived || result.id !== memo.id) throw 'stale_revision';
-  // Only retire the gap after SQLite accepts the archive. Restoration must never inherit a done flag.
-  try { returnToMemos(item); }
-  catch { /* The durable archive already succeeded. */ }
+}
+
+export function retireSlot(item: ScheduleItem) {
+  // The database already accepted this archive. A failed preference write
+  // cannot turn it back into a failed save.
+  try { returnToMemos(item); } catch { /* Keep the durable result. */ }
 }
 
 export function placeInGap(item: ScheduleItem, day: string, next: ScheduleItem | null, insertBefore?: string) {

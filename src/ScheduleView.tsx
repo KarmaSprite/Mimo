@@ -2,7 +2,7 @@ import {
   AlertTriangle, ArrowDown, ArrowUp, Bell, CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, Ellipsis,
   FileText, PanelRight, Flag, GripVertical, Link2, Lock, MapPin, NotebookPen, Plus, RotateCcw, Shuffle, Undo2,
 } from 'lucide-react';
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type DragEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type KeyboardEvent as ReactKeyboardEvent, type DragEvent, type ReactNode } from 'react';
 import {
   confirmPlan, confirmSchedule, listSchedule, notePlan, planCandidates, previewPlan, previewSchedule, reorderSchedule, undoSchedule,
   type PlanDraft, type PlanPreview,
@@ -19,9 +19,11 @@ import { PlannerDragHandle, PlannerDrop, PlannerSuggestions, saveSuggestionPrefe
 
 import {
   currentMemo, editableMemo, placeInGap, requestMemoTime, returnToMemos, setAgendaIntent, useAgenda,
-  dueToday, eventStripe,
+  dueToday, eventStripe, retireSlot,
 } from './agenda';
 import { useTeachingWeek } from './teachingWeek';
+import { trackAgendaPointer } from './agendaGesture';
+import { useCompletion } from './useCompletion';
 import './agenda.css';
 
 interface ScheduleViewProps {
@@ -49,7 +51,8 @@ function rememberOffset(day: string, offset: number) {
   scrollByDay.set(day, offset);
   if (scrollByDay.size > 32) scrollByDay.delete(scrollByDay.keys().next().value!);
 }
-type FlyingTask = { id: string; revision: number; title: string; style: CSSProperties };
+type Region = 'timeline' | 'memo';
+type Destination = { id: string; location: Region; target?: ScheduleItem; next?: ScheduleItem | null; after: boolean };
 
 function ItemDetails({ item, onSource }: { item: ScheduleItem; onSource: (id: string) => void }) {
   const { sourceId } = item;
@@ -136,7 +139,10 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
   const [recommend, setRecommend] = useState(suggestionsEnabled);
   const [suggestions, setSuggestions] = useState<{ key: string; items: ScheduleItem[] } | null>(null);
   const drag = useRef<{ item: ScheduleItem; timeline: boolean } | null>(null);
-  const [flying, setFlying] = useState<FlyingTask | null>(null);
+  const pointerStop = useRef<(() => void) | undefined>(undefined);
+  const keyboardMove = useRef<Destination | null>(null);
+  const [announcement, setAnnouncement] = useState('');
+  const moveFocus = useRef<{ id: string; timeline: boolean } | null>(null);
   const archiveAnchor = useRef<HTMLDivElement>(null);
   const draggingPlan = useRef(false);
   const planPreviewOpen = useRef(false);
@@ -166,10 +172,21 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
   const canPlan = day >= today;
 
   useEffect(() => {
-    if (!flying) return;
-    const timeout = window.setTimeout(() => setFlying(null), 650);
-    return () => window.clearTimeout(timeout);
-  }, [flying]);
+    function restored(e: Event) {
+      restoreOrderFocus.current = 'memo:' + (e as CustomEvent<string>).detail;
+      setCollapsed(false);
+    }
+    function stop() {
+      pointerStop.current?.();
+      endDrag();
+    }
+    window.addEventListener('mimo:restored', restored);
+    window.addEventListener('blur', stop);
+    return () => {
+      window.removeEventListener('mimo:restored', restored);
+      window.removeEventListener('blur', stop);
+    };
+  }, []);
 
   useLayoutEffect(() => {
     present.current = true;
@@ -180,6 +197,8 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
     currentKey.current = visible ? key : '';
     return () => {
       currentKey.current = '';
+      pointerStop.current?.();
+      keyboardMove.current = null;
       drag.current = null;
       draggingPlan.current = false;
     };
@@ -198,7 +217,7 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
       setVisible(false);
       setActivePanel(null);
       setResult(null);
-      setFlying(null);
+      setAnnouncement('');
       setDragTarget(null);
       setPlanningDrag(null);
       setSuggestions(null);
@@ -216,8 +235,7 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
     const tick = window.setInterval(() => setNow(Date.now()), 15_000);
     function cancelPlanningDrag(event: KeyboardEvent) {
       if (event.key === 'Escape') {
-        drag.current = null;
-        setDragTarget(null);
+        endDrag();
         draggingPlan.current = false;
         setPlanningDrag(null);
       }
@@ -265,6 +283,7 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
     if (restoreOrderFocus.current) {
       const row = [...(rightList.current?.querySelectorAll<HTMLElement>('[data-memo-id]') ?? [])]
         .find((element) => element.dataset.memoId === restoreOrderFocus.current);
+      row?.scrollIntoView?.({ block: 'nearest' });
       row?.focus({ preventScroll: true });
       restoreOrderFocus.current = '';
     }
@@ -387,6 +406,18 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
 
   const items = memoSnapshot?.items ?? [];
   const { before, tasks, notes, complete, work } = useAgenda(items, memoSnapshot?.day ?? day, now);
+  const completion = useCompletion(complete);
+  useLayoutEffect(() => {
+    const target = moveFocus.current;
+    if (!target || !view) return;
+    const host = target.timeline ? scroller.current : rightList.current;
+    const row = [...(host?.querySelectorAll<HTMLElement>('[data-memo-id]') ?? [])]
+      .find((element) => element.dataset.memoId === target.id);
+    if (!row) return;
+    moveFocus.current = null;
+    row.scrollIntoView?.({ block: 'nearest' });
+    row.querySelector<HTMLElement>('.agenda-grip')?.focus({ preventScroll: true });
+  }, [view, tasks, notes, before]);
   const timed = items.filter((item) => item.kind === 'fixed' || item.kind === 'block' || item.kind === 'course')
     .sort((a, b) => (a.startMs ?? Infinity) - (b.startMs ?? Infinity));
   const dated = items.filter((item) => item.kind === 'deadline' || (item.kind === 'unassigned' && item.id.startsWith('entry:') && item.day !== ''));
@@ -500,7 +531,7 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
   }
 
   function beginDrag(event: DragEvent, item: ScheduleItem, timeline: boolean) {
-    if (busy || currentKey.current !== key) return event.preventDefault();
+    if (event.defaultPrevented || busy || currentKey.current !== key) return event.preventDefault();
     event.stopPropagation();
     drag.current = { item, timeline };
     event.dataTransfer.effectAllowed = 'move';
@@ -509,28 +540,38 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
 
   function endDrag() {
     drag.current = null;
+    keyboardMove.current = null;
+    setAnnouncement('');
     setDragTarget(null);
   }
 
-  function dropAt(event: DragEvent, location: 'memo' | 'timeline', target?: ScheduleItem, next?: ScheduleItem | null) {
+  function allowed(point: Destination) {
     const from = drag.current;
-    if (!from || busy || currentKey.current !== key) return;
-    event.stopPropagation();
+    if (!from || busy || currentKey.current !== key || completion.pending(from.item)) return false;
     const { item, timeline } = from;
+    const { location, target, after, next } = point;
     const toTimeline = location === 'timeline';
-    const rect = event.currentTarget.getBoundingClientRect();
-    const after = !!target && event.clientY >= rect.top + rect.height / 2;
+    if (target && completion.pending(target)) return false;
+    if (target?.id === item.id && timeline === toTimeline) return false;
+    if (!toTimeline) return !target || (target.bucket === 'note') === (item.bucket === 'note');
+    const anchor = target?.startMs != null && !after ? target : next;
+    return canPlan && item.bucket !== 'goal' && !item.done && !(anchor?.startMs != null && anchor.startMs <= Date.now());
+  }
+
+  function previewMove(point: Destination | null) {
+    if (!point || !allowed(point)) { setDragTarget(null); return; }
+    const { id, after } = point;
+    setDragTarget((value) => value?.key === key && value.id === id && value.after === after ? value : { key, id, after });
+  }
+
+  function commitMove(point: Destination) {
+    const from = drag.current;
+    if (!from || !allowed(point)) { endDrag(); return; }
+    const { item, timeline } = from;
+    const { location, target, after, next } = point;
+    const toTimeline = location === 'timeline';
     const anchor = target?.startMs != null && !after ? target : next ?? null;
-    if (toTimeline && (!canPlan || item.bucket === 'goal'
-      || item.done || (anchor?.startMs != null && anchor.startMs <= now))) return;
-    if (target?.id === item.id && timeline === toTimeline) return;
-    if (target && !toTimeline && !timeline && (target.bucket === 'note') !== (item.bucket === 'note')) return;
-    event.preventDefault();
-    const id = target?.id ?? (toTimeline ? 'timeline-end' : 'memo-end');
-    if (event.type === 'dragover') {
-      setDragTarget((value) => value?.key === key && value.id === id && value.after === after ? value : { key, id, after });
-      return;
-    }
+    if (keyboardMove.current && (timeline !== toTimeline || toTimeline)) moveFocus.current = { id: item.id, timeline: toTimeline };
     endDrag();
     try {
       if (toTimeline) {
@@ -548,17 +589,94 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
       }
       setMessage(null);
     } catch {
+      moveFocus.current = null;
       setMessage({ text: '本机未能保存位置，请重试。', error: true });
     }
   }
 
-  function dropArea(location: 'memo' | 'timeline', target?: ScheduleItem, next?: ScheduleItem | null) {
-    const handler = (event: DragEvent) => dropAt(event, location, target, next);
-    const id = target?.id ?? (location === 'timeline' ? 'timeline-end' : 'memo-end');
+  function destination(location: Region, target?: ScheduleItem, next?: ScheduleItem | null): Destination {
+    return { location, target, next, after: false, id: location + '/' + (target?.id ?? '') };
+  }
+
+  // Only build a list of possible positions when a gesture starts.
+  function destinations() {
+    return [
+      ...timed.flatMap((item, index) => [
+        ...before(item.id).map((task) => destination('timeline', task, item)),
+        destination('timeline', item, timed[index + 1]),
+      ]),
+      ...before(null).map((task) => destination('timeline', task, null)),
+      destination('timeline'),
+      ...[...tasks, ...notes].map((item) => destination('memo', item)),
+      destination('memo'),
+    ];
+  }
+
+  function pointer(event: PointerEvent<HTMLElement>, item: ScheduleItem, timeline: boolean) {
+    pointerStop.current?.();
+    if (keyboardMove.current) endDrag();
+    const positions = new Map(destinations().map((point) => [point.id, point]));
+    pointerStop.current = trackAgendaPointer(event, {
+      start: () => { drag.current = { item, timeline }; },
+      hover: (node, y, commit) => {
+        const point = positions.get(node?.dataset.agendaTarget ?? '');
+        if (!point || !node) { previewMove(null); return; }
+        const rect = node.getBoundingClientRect();
+        const hit = { ...point, after: !!point.target && y >= rect.top + rect.height / 2 };
+        if (commit) commitMove(hit);
+        else previewMove(hit);
+      },
+      cancel: endDrag,
+    });
+  }
+
+  function keyMove(event: ReactKeyboardEvent<HTMLButtonElement>, item: ScheduleItem, timeline: boolean) {
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+    const action = event.key;
+    if (action === 'Tab' || action === 'Escape') { endDrag(); return; }
+    if (!['Enter', ' ', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(action)) return;
+    event.preventDefault();
+    if (event.repeat && (action === 'Enter' || action === ' ')) return;
+    if (keyboardMove.current && (action === 'Enter' || action === ' ')) {
+      commitMove(keyboardMove.current);
+      return;
+    }
+    drag.current = { item, timeline };
+    const location = action === 'ArrowLeft' ? 'timeline' : action === 'ArrowRight' ? 'memo'
+      : keyboardMove.current?.location ?? (timeline ? 'memo' : 'timeline');
+    const options = destinations().filter((p) => p.location === location && allowed(p));
+    const index = options.findIndex((p) => p.id === keyboardMove.current?.id);
+    const change = action === 'ArrowUp' ? -1 : action === 'ArrowDown' ? 1 : 0;
+    const cursor = action === 'Home' || index < 0 && action !== 'End' ? 0 :
+      action === 'End' ? options.length - 1 : Math.max(0, Math.min(options.length - 1, index + change));
+    const point = options[cursor];
+    if (!point) { endDrag(); return; }
+    keyboardMove.current = point;
+    previewMove(point);
+    const text = location === 'timeline' ? '日程' : '备忘';
+    setAnnouncement(text + (point.target ? ' · ' + point.target.title.slice(0, 24) + '之前' : '末尾') + '，方向键移动，回车放下，Esc 取消');
+    const host = location === 'timeline' ? scroller.current : rightList.current;
+    if (!point.target && host) host.scrollTop = host.scrollHeight;
+    else [...(host?.querySelectorAll<HTMLElement>('[data-agenda-target]') ?? [])]
+      .find((el) => el.dataset.agendaTarget === point.id)?.scrollIntoView?.({ block: 'nearest' });
+  }
+
+  function dropArea(location: Region, target?: ScheduleItem, next?: ScheduleItem | null) {
+    const point: Destination = destination(location, target, next);
+    function handler(event: DragEvent) {
+      if (!drag.current) return;
+      event.stopPropagation();
+      const rect = event.currentTarget.getBoundingClientRect();
+      const hit = { ...point, after: !!target && event.clientY >= rect.top + rect.height / 2 };
+      if (allowed(hit)) event.preventDefault();
+      if (event.type === 'drop') commitMove(hit);
+      else previewMove(hit);
+    }
     return {
       onDragOver: handler,
       onDrop: handler,
-      'data-drop': dragTarget?.key === key && dragTarget.id === id ? dragTarget.after ? 'after' : 'before' : undefined,
+      'data-agenda-target': point.id,
+      'data-drop': dragTarget?.key === key && dragTarget.id === point.id ? dragTarget.after ? 'after' : 'before' : undefined,
     };
   }
 
@@ -580,25 +698,24 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
 
   function finish(item: ScheduleItem, control: HTMLElement) {
     if (item.done) return savePlan(item, item.goalDay, false);
-    const row = control.closest('.agenda-row')?.getBoundingClientRect();
-    const destination = archiveAnchor.current?.querySelector('.shelf-trigger')?.getBoundingClientRect()
-      ?? archiveAnchor.current?.getBoundingClientRect();
-    if (row && destination) {
-      setFlying({ id: item.id, revision: item.sourceRev ?? item.rev, title: item.title, style: {
-        top: row.top, left: row.left, width: row.width,
-        '--fly-x': (destination.left - row.left) + 'px',
-        '--fly-y': (destination.top - row.top) + 'px',
-      } as CSSProperties });
-    }
-    void run(async () => {
-      try {
-        await complete(item);
-        if (currentKey.current === key) refresh();
-      } catch (error) {
-        setFlying(null);
-        throw error;
+    setMessage(null);
+    const row = control.closest<HTMLElement>('.agenda-row');
+    void completion.archive(item, row, () => {
+      if (present.current) {
+        setResult((old) => !old?.data ? old : { ...old, data: { ...old.data,
+          items: old.data.items.filter((other) => other.id !== item.id || (other.sourceRev ?? other.rev) !== (item.sourceRev ?? item.rev)),
+        } });
+        const icon = archiveAnchor.current?.querySelector('.shelf-trigger svg');
+        if (document.documentElement.dataset.motion !== 'reduced' && icon?.animate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          icon.animate([{ translate: '0 -3px' }, { translate: '0 1px' }, { translate: '0' }], { duration: 190 });
+        }
       }
-    }, '归档失败，待办已保留。请重试。');
+      retireSlot(item);
+    }, (error) => {
+      if (!present.current) return;
+      if (error === 'private' || error === 'stale_revision') refresh();
+      setMessage({ text: errorText(error, '归档失败，待办已保留。请重试。'), error: true });
+    });
   }
 
   function savePlan(item: ScheduleItem, goalDay: string | null, done: boolean) {
@@ -628,23 +745,25 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
     const task = editable && !note && item.bucket !== 'goal';
     const list = note ? notes : tasks;
     const index = list.indexOf(item);
-    const checked = item.done || (flying?.id === item.id && flying.revision === (item.sourceRev ?? item.rev));
+    const saving = completion.pending(item);
+    const checked = item.done || saving;
     const due = item.dueMs;
     const timeline = !!gap;
-    const draggable = editable && !busy && !item.done;
+    const draggable = editable && !busy && !item.done && !saving;
     const dragProps = {
       draggable,
       onDragStart: (event: DragEvent) => beginDrag(event, item, timeline),
       onDragEnd: endDrag,
     };
     return (
-      <li key={item.id} data-memo-id={item.id} tabIndex={-1}
+      <li key={item.id} data-memo-id={item.id} tabIndex={-1} data-saving={saving || undefined}
+        onPointerDown={draggable ? (event) => pointer(event, item, timeline) : undefined}
         className={'agenda-row' + (timeline ? ' agenda-gap' : '') + (item.missed ? ' is-missed' : '')}
         {...dragProps} {...dropArea(timeline ? 'timeline' : 'memo', item, gap?.next)}>
         <div className="agenda-row-line">
           {task ? <label className="agenda-check" title={checked ? '恢复待办' : '完成并归档'}>
             <input type="checkbox" checked={checked} aria-label={(checked ? '恢复 ' : '完成 ') + item.title}
-              disabled={busy} onChange={(event) => finish(item, event.currentTarget)} />
+              disabled={busy || saving} onChange={(event) => finish(item, event.currentTarget)} />
             {checked && <Check size={14} aria-hidden="true" />}
           </label> : <FileText className="note-glyph" size={18} aria-hidden="true" />}
           <button className="agenda-row-name" type="button" title={item.title} {...dragProps}
@@ -656,7 +775,11 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
             </small>}
             {item.goalDay && <small>{goalExpired ? '待回顾' : '考试日期'} · {dayLabel(item.goalDay)}</small>}
           </button>
-          {draggable && <span {...dragProps} className="agenda-grip" title="拖动调整顺序"><GripVertical size={16} /></span>}
+          {draggable && <button type="button" className="agenda-grip" title="拖动，或用方向键移动，回车放下"
+            aria-label={'移动 ' + item.title} onKeyDown={(event) => keyMove(event, item, timeline)}
+            onBlur={() => { if (keyboardMove.current) endDrag(); }}>
+            <GripVertical size={16} />
+          </button>}
           <details className="agenda-more" onKeyDown={(event) => {
             if (event.key === 'Escape') event.currentTarget.open = false;
           }}>
@@ -844,9 +967,7 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
           {quickNote}
         </footer>
       </section>
-      {visible && flying && !items.some((item) => item.id === flying.id && (item.sourceRev ?? item.rev) !== flying.revision)
-        && <div aria-hidden="true" className="agenda-flight" style={flying.style}
-        onAnimationEnd={() => setFlying(null)}><Check size={16} /><s>{flying.title}</s></div>}
+      {visible && announcement && dragTarget?.key === key && <div className="agenda-hint" role="status">{announcement}</div>}
       {panel && <ScheduleDialog title={
         panel.kind === 'goal' ? '考试日期'
           : panel.kind === 'preview' ? '预览固定安排'

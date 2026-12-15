@@ -2,8 +2,9 @@ import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { ArrowUpRight, Check, ChevronDown, Pin, PinOff, Timer, X } from 'lucide-react';
 import { Fragment, useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
-import { dueToday, eventStripe, useAgenda } from './agenda';
+import { dueToday, eventStripe, retireSlot, useAgenda } from './agenda';
 import { clockDuration, useClock, useDayItems } from './clock';
+import { useCompletion } from './useCompletion';
 import { ClockButton, ClockPanel } from './ClockControl';
 import type { Memo } from './memos';
 import { setResident, useResident } from './resident';
@@ -129,24 +130,17 @@ function previewTasks(items: ScheduleItem[], today: string) {
   return [...items.slice(0, 2), ...(due ? [due] : [])];
 }
 
-function TaskList({ items, complete, label, expanded, closing, extra = false }: {
+function TaskList({ items, complete, refresh, label, expanded, closing, extra = false }: {
   items: ScheduleItem[];
   complete: (item: ScheduleItem) => Promise<void>;
+  refresh: () => void;
   label: string;
   expanded: boolean;
   closing: boolean;
   extra?: boolean;
 }) {
-  const [pending, setPending] = useState('');
+  const { pending, archive } = useCompletion(complete);
   const [error, setError] = useState('');
-  async function archive(item: ScheduleItem) {
-    if (pending) return;
-    setPending(item.id);
-    setError('');
-    try { await complete(item); }
-    catch { setError('未能归档，请刷新后重试。'); }
-    finally { setPending(''); }
-  }
   if (!items.length) return null;
   const today = localDay(Date.now());
   const preview = previewTasks(items, today);
@@ -155,9 +149,13 @@ function TaskList({ items, complete, label, expanded, closing, extra = false }: 
     {visible.map((item) =>
       <label key={item.id} className="float-note" data-missed={!!item.missed} title={item.title}
         data-extra={!extra && !preview.includes(item) || undefined} inert={closing && !preview.includes(item)}>
-        <input type="checkbox" aria-label={'完成并归档 ' + item.title} checked={pending === item.id}
-          disabled={!!pending} onChange={() => void archive(item)} />
-        {pending === item.id && <Check className="float-check" size={12} aria-hidden="true" />}
+        <input type="checkbox" aria-label={'完成并归档 ' + item.title} checked={pending(item)}
+          disabled={pending(item)} onChange={(event) => {
+            setError('');
+            void archive(item, event.currentTarget.closest('label'), () => { retireSlot(item); refresh(); },
+              () => setError('未能归档，请刷新后重试。'));
+          }} />
+        {pending(item) && <Check className="float-check" size={12} aria-hidden="true" />}
         <span>{item.title}</span>
         {dueToday(item, today) && <small>{new Date(item.dueMs!).toTimeString().slice(0, 5)} 截止</small>}
       </label>)}
@@ -224,16 +222,17 @@ function DailyWidget({ view, stamp, onMain, clock, openClock, error }: {
     };
   }, [boundary]);
 
-  async function archive(item: ScheduleItem) {
-    await complete(item);
-    refresh();
-  }
   function gap(id: string | null, extra: boolean) {
     return <TaskList key={'gap:' + (id ?? 'tail')} items={gapTasks(id)}
-      label="间隔待办" complete={archive} expanded={expanded} closing={closing} extra={extra} />;
+      label="间隔待办" complete={complete} refresh={refresh} expanded={expanded} closing={closing} extra={extra} />;
   }
   const fold = expanded ? '收起日程' : '展开日程';
-  const foldHint = expanded ? fold : '另有 ' + hiddenCount + ' 项';
+  const hiddenDue = [loose, gapTasks(null), ...events.map((item) => gapTasks(item.id))].reduce((sum, group, index) => {
+    const shown = index === 0 || (index === 1 ? previewCount >= events.length : index - 2 < previewCount);
+    const preview = shown ? previewTasks(group, day) : [];
+    return sum + group.filter((item) => !preview.includes(item) && dueToday(item, day)).length;
+  }, 0);
+  const foldHint = expanded ? fold : '另有 ' + hiddenCount + ' 项' + (hiddenDue ? '，其中 ' + hiddenDue + ' 项今天截止' : '');
   const focus = clock.state?.focus;
   const clockButton = <ClockButton compact={expanded} icon="tomato" clock={clock} onOpen={openClock} />;
   function collapse() {
@@ -257,7 +256,7 @@ function DailyWidget({ view, stamp, onMain, clock, openClock, error }: {
         <h1>{dayLabel(day).replace('星期', ' 周')}{week !== null && <span>第{week}周</span>}</h1>
         {!focus && clockButton}
         {(expanded || hiddenCount > 0) && <button type="button" className="icon-button float-fold" ref={foldButton}
-          title={foldHint} aria-label={fold} aria-description={expanded ? undefined : foldHint}
+          title={foldHint} data-due={!!hiddenDue && !expanded || undefined} aria-label={fold} aria-description={expanded ? undefined : foldHint}
           aria-expanded={expanded} onClick={() => expanded ? collapse() : resize('next')}>
           {!expanded && <span aria-hidden="true">{hiddenCount > 99 ? '99+' : hiddenCount}</span>}
           <ChevronDown size={17} />
@@ -292,7 +291,7 @@ function DailyWidget({ view, stamp, onMain, clock, openClock, error }: {
         </div>
       </Fragment>)}
       {!loading && visible.length === events.length && gap(null, previewCount < events.length)}
-      <TaskList items={loose} label="未安排待办" complete={archive} expanded={expanded} closing={closing} />
+      <TaskList items={loose} label="未安排待办" complete={complete} refresh={refresh} expanded={expanded} closing={closing} />
     </div>
   </div>;
 }

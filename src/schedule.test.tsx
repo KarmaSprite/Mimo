@@ -579,6 +579,45 @@ describe('G09 空档待办', () => {
     expect(invoke).not.toHaveBeenCalled();
   });
 
+  it('键盘放进课间或取消，原文和固定时间保持不变', async () => {
+    await render();
+    await click(button('今天'));
+    const key = async (value: string) => act(async () => {
+      find<HTMLElement>('[data-memo-id="memo:laundry"] .agenda-grip')
+        .dispatchEvent(new KeyboardEvent('keydown', { key: value, bubbles: true }));
+    });
+    await key('ArrowLeft');
+    expect(find('.agenda-hint').textContent).toContain('日程');
+    await key('Escape');
+    expect(container.querySelector('.agenda-gap')).toBeNull();
+    await key('ArrowLeft');
+    await key('Enter');
+    expect(find('.agenda-gap .agenda-grip')).toBe(document.activeElement);
+    expect(at('09:01').before(meeting().id)[0]).toMatchObject({ id: 'memo:laundry', startMs: null });
+    await key('ArrowRight');
+    await key('End');
+    await key('Enter');
+    expect(container.querySelector('.agenda-gap')).toBeNull();
+    expect(invoke).not.toHaveBeenCalledWith('plan_preview', expect.anything());
+  });
+
+  it('第一项归档未返回时能勾选另一项，失败只恢复原项', async () => {
+    await render();
+    await click(button('今天'));
+    const checkbox = (id: string) => find<HTMLInputElement>('[data-memo-id="memo:' + id + '"] .agenda-check input');
+    let reject!: (why: string) => void;
+    vi.mocked(invoke).mockResolvedValueOnce({ id: 'laundry', rev: 7 })
+      .mockImplementationOnce(() => new Promise((_, fail) => { reject = fail; }));
+    await click(checkbox('laundry'));
+    expect(checkbox('laundry').checked).toBe(true);
+    expect(checkbox('rust').disabled).toBe(false);
+    await click(checkbox('rust'));
+    await act(async () => reject('write_failed'));
+    expect(checkbox('laundry').checked).toBe(false);
+    expect(container.querySelector('[data-memo-id="memo:rust"]')).toBeNull();
+    expect(find('[role=alert]').textContent).toContain('归档失败');
+  });
+
   it('直接拖入两项之间再拖回，不隐式分配时长，不改手动排序', async () => {
     await render();
     await click(button('今天'));

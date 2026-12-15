@@ -124,6 +124,11 @@ export function ArchiveShelf({ onChange, onRead }: { onChange: () => void; onRea
     setError('');
     try {
       await changeMemo(item, action);
+      if (action === 'unarchive') {
+        setOpen(false);
+        trigger.current?.focus({ preventScroll: true });
+        window.dispatchEvent(new CustomEvent('mimo:restored', { detail: item.id }));
+      }
       onChange();
     } catch { setError('未能更新归档，请刷新后重试。'); }
     finally { collection.refresh(); setBusy(false); }
@@ -134,7 +139,7 @@ export function ArchiveShelf({ onChange, onRead }: { onChange: () => void; onRea
       <Archive size={15} />归档<ChevronUp size={14} />
     </button>
     {open && <section className="shelf-panel" aria-label="已归档">
-      <header><h3>归档</h3><button className="icon-button" type="button" aria-label="关闭归档" onClick={() => setOpen(false)}><X size={17}/></button></header>
+      <header><h3>归档</h3><button className="icon-button" type="button" aria-label="关闭归档" onClick={() => { setOpen(false); trigger.current?.focus(); }}><X size={17}/></button></header>
       {error && <p role="alert">{error}</p>}
       {!collection.memos.length && <p>{collection.error ? '无法读取归档' : collection.ready ? '暂无归档' : '读取中…'}</p>}
       {collection.memos.map((m) => <div key={m.id} className="shelf-row">

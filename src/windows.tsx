@@ -1,3 +1,4 @@
+import { localCompletion } from './useCompletion';
 import { DeskEntry, ArchiveShelf } from './DeskEntry';
 import { useTimePrompt } from './TimePrompt';
 import { invoke, isTauri } from '@tauri-apps/api/core';
@@ -84,6 +85,7 @@ function useWindowInterpretation(label: 'main' | 'quick') {
 
   const changed = useCallback((change: MemoChange) => {
     invalidate(change, label);
+    if (change.source === label && localCompletion(change.id, change.masked)) return;
     setRefreshStamp((stamp) => stamp + 1);
   }, [invalidate, label]);
 

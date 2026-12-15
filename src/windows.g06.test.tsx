@@ -314,7 +314,7 @@ describe('G06 悬浮窗', () => {
     await act(async () => root.render(<QuickWindow />));
     await emit('float-mode', 'capsule');
     expect(Array.from(host.querySelectorAll('.float-note span'), (span) => span.textContent)).toEqual(['买洗衣液', '拿快递', '实验报告']);
-    expect(find('.float-fold').getAttribute('title')).toBe('另有 2 项');
+    expect(find('.float-fold').getAttribute('title')).toBe('另有 2 项，其中 1 项今天截止');
     await click('展开日程');
     expect(host.querySelectorAll('.float-note')).toHaveLength(5);
   });
