@@ -1,3 +1,4 @@
+import { DayPicker } from './DayPicker';
 import { TimeField } from './TimeField';
 import { isTauri } from '@tauri-apps/api/core';
 import { Clock3, Keyboard, Undo2, X } from 'lucide-react';
@@ -5,12 +6,13 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEve
 import { setAgendaIntent } from './agenda';
 import { watchMemos, type Memo } from './memos';
 import { confirmSchedule, previewSchedule, undoSchedule, type SchedulePreview } from './schedule';
-import { dayLabel, stamp, timeRange } from './ScheduleEditor';
-import { isValidDay, memoIntent, parseTimeReply, type TimeRange } from './timeIntent';
+import { dayLabel, localDay, stamp, timeRange } from './ScheduleEditor';
+import { isValidDay, memoIntent, memoReference, parseScheduleReply, type TimeRange } from './timeIntent';
 import { readProfile } from './welcomeProfile';
 import './time-prompt.css';
 
 interface Question {
+  reference: string;
   id: string;
   rev: number;
   title: string;
@@ -25,7 +27,7 @@ interface TimeRequest { memo: Memo; day: string }
 function questionFor(memo: Memo, day: string, intent: ReturnType<typeof memoIntent>): Question {
   const work = intent.kind === 'work' ? intent : null;
   return {
-    id: memo.id, rev: memo.rev, day,
+    id: memo.id, rev: memo.rev, day, reference: memoReference(memo),
     title: work?.title ?? (memo.title.trim() || memo.plain.trim()).slice(0, 80),
     period: work?.period ?? '', range: work?.range ?? null,
   };
@@ -87,7 +89,8 @@ function TimePrompt({ question, close, onChanged }: {
   close: () => void;
   onChanged?: () => void;
 }) {
-  const { id, rev, day, title, period } = question;
+  const { id, rev, title, period } = question;
+  const [chosenDay, setChosenDay] = useState(question.day);
   const [manual, setManual] = useState(!!question.range);
   const [picked, setPicked] = useState<TimeRange>(question.range ?? { start: '', end: '' });
   const [reply, setReply] = useState('');
@@ -97,7 +100,9 @@ function TimePrompt({ question, close, onChanged }: {
   const [error, setError] = useState('');
   const pending = useRef(false);
   const active = useRef(true);
-  const range = manual ? picked : parseTimeReply(reply, period);
+  const parsed = manual ? null : parseScheduleReply(reply, period, question.reference, chosenDay);
+  const day = parsed?.day ?? chosenDay;
+  const range = manual ? picked : parsed?.range;
   const invalid = !range?.start || (range.end && range.end <= range.start);
   const date = dayLabel(day).replace('星期', '周');
 
@@ -170,6 +175,7 @@ function TimePrompt({ question, close, onChanged }: {
   }
 
   function toggleManual() {
+    setChosenDay(day);
     if (!manual && range) setPicked(range);
     if (manual && picked.start) setReply(picked.start + (picked.end ? '–' + picked.end : ''));
     setManual(!manual);
@@ -188,7 +194,7 @@ function TimePrompt({ question, close, onChanged }: {
       }}>
       <div className="time-prompt-head">
         <strong role="status">{result ? (result.duplicate ? '日程中已有这项安排' : '已加入日程')
-          : conflict ? date + ' · 时间冲突' : date + period + '，' + prompt}</strong>
+          : conflict ? date + ' · 时间冲突' : date + (range?.start ? '' : period) + '，' + prompt}</strong>
         {result?.undoId && <button type="submit" className="button subtle" disabled={busy}><Undo2 size={14} />撤销</button>}
         <button type="button" className="icon-button" aria-label={result ? '关闭' : '稍后补充'} title={result ? '关闭' : '稍后补充'}
           disabled={busy} onClick={dismiss}><X size={16} /></button>
@@ -204,6 +210,7 @@ function TimePrompt({ question, close, onChanged }: {
         <div className="time-prompt-actions">
           <button className="button subtle" type="button" disabled={busy} onClick={() => {
             setConflict(null);
+            setChosenDay(day);
             if (range) setPicked(range);
             setManual(true);
           }}>改时间</button>
@@ -211,6 +218,11 @@ function TimePrompt({ question, close, onChanged }: {
         </div>
       </> : <>
         <div className="time-prompt-controls">
+          <DayPicker field="日程日期" day={day} today={localDay()} disabled={busy} onChange={(next) => {
+            setChosenDay(next);
+            if (parsed) setReply(parsed.range.start + (parsed.range.end ? '–' + parsed.range.end : ''));
+            setError('');
+          }} />
           {manual ? <>
             <TimeField required aria-label="开始时间" value={picked.start} disabled={busy}
               onChange={(value) => { setError(''); setPicked({ ...picked, start: value }); }} />

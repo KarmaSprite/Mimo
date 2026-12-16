@@ -61,6 +61,15 @@ describe('本地识别', () => {
     '保留原文且不追问 %s', (plain) => { expect(memoIntent({ ...memo, plain })).toEqual({ kind: 'note' }); },
   );
 
+  it('宽泛的一周不擅自排期，日常待办、灵感和否定保持安静', () => {
+    for (const plain of ['下周交实验报告', '有空去买洗衣液', '下周末买洗衣液']) {
+      expect(memoIntent({ ...memo, plain })).toEqual({ kind: 'task', day: null, dueMs: null });
+    }
+    for (const plain of ['突然想到一个游戏创意', '刚刚想到周六上班时能玩的游戏', '周六不确定要不要开会']) {
+      expect(memoIntent({ ...memo, plain })).toEqual({ kind: 'note' });
+    }
+  });
+
   it('用原文时段补足中文钟点，并验证区间', () => {
     expect(parseTimeReply('六点到十点', '晚上')).toEqual({ start: '18:00', end: '22:00' });
     expect(parseTimeReply('晚上六点半到十点一刻')).toEqual({ start: '18:30', end: '22:15' });
@@ -128,6 +137,23 @@ describe('右侧补时间', () => {
     return [...container.querySelectorAll('button')].find((node) => (node.ariaLabel || node.textContent) === label)!;
   }
   async function click(label: string) { await act(async () => button(label).click()); }
+
+  it('改约以原记录参考日计算，拒绝含糊日期，切换手选后提交修正日期', async () => {
+    await save();
+    for (const reply of ['改到2月30日晚上六点', '周日或下周一六点', '下周六点左右']) {
+      await fill(reply);
+      expect(button('加入日程').disabled).toBe(true);
+    }
+    await fill('改到周日晚上六点到十点');
+    expect(container.textContent).toContain('周日');
+    expect(container.textContent).toContain('18:00–22:00');
+    await click('手选时间');
+    expect(invoke).not.toHaveBeenCalled();
+    await click('加入日程');
+    expect(invoke).toHaveBeenCalledWith('schedule_preview', { input: expect.objectContaining({
+      startMs: stamp('2026-12-20', '18:00'), endMs: stamp('2026-12-20', '22:00'),
+    }) });
+  });
 
   it('关闭后只在周六显示时间待定，重开使用原备忘，确认一次可撤销', async () => {
     await save();
