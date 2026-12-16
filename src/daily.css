@@ -92,3 +92,29 @@
   :root:not([data-motion=reduced]) .quick-window .focus-trace circle:last-child { transition: stroke-dashoffset 180ms ease-out; }
   :root:not([data-motion=reduced]) .quick-window .float-focus .clock-button svg { animation: mimo-arrive var(--motion-hover) ease-out; }
 }
+
+:root .agenda-lift { border: 0; box-sizing: border-box; box-shadow: 0 5px 18px #07113530; }
+:root .agenda .agenda-row[data-drop] { position: relative; box-shadow: none; }
+:root .agenda .agenda-row[data-drop]::after {
+  position: absolute;
+  pointer-events: none;
+  content: '';
+  background: var(--accent);
+  left: 5px;
+  right: 5px;
+  height: 2px;
+  border-radius: 2px;
+  z-index: 2;
+}
+:root .agenda .agenda-row[data-drop=before]::after { top: 0; }
+:root .agenda .agenda-row[data-drop=after]::after { bottom: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion=reduced]) .agenda .agenda-row[data-drop]::after {
+    animation: insert-line 125ms var(--ease-settle);
+  }
+}
+@keyframes insert-line { from { opacity: .4; scale: .83 1; } }
+
+:root .agenda .schedule-timeline .schedule-timed-row[data-drop] { background-size: calc(100% - 10px) 2px; background-repeat: no-repeat; background-image: linear-gradient(var(--accent),var(--accent)); box-shadow: none; }
+:root .agenda .schedule-timeline .schedule-timed-row[data-drop=before] { background-position: center top; }
+:root .agenda .schedule-timeline .schedule-timed-row[data-drop=after] { background-position: center bottom; }

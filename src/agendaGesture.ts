@@ -19,6 +19,9 @@ export function trackAgendaPointer(event: ReactPointerEvent<HTMLElement>, callba
   let ghost: HTMLDivElement | undefined;
   let x = clientX, y = clientY, frame = 0;
   let speed = 0;
+  const width = Math.max(1, Math.min(246, box.width, window.innerWidth - 16));
+  const grab = (clientX - box.left) * width / Math.max(box.width, 1);
+  let ghostHeight = 0;
   let list: HTMLElement | null = null;
   const point = (commit = false) => {
     const hit = document.elementFromPoint(x, y);
@@ -41,6 +44,7 @@ export function trackAgendaPointer(event: ReactPointerEvent<HTMLElement>, callba
     if (pointerId !== e.pointerId) return;
     x = e.clientX;
     y = e.clientY;
+    if (!row.isConnected || document.hidden) { stop(); return; }
     if (!ghost) {
       if (Math.hypot(x - clientX, y - clientY) < 5) return;
       callbacks.start();
@@ -48,15 +52,17 @@ export function trackAgendaPointer(event: ReactPointerEvent<HTMLElement>, callba
       ghost.className = 'agenda-lift';
       ghost.setAttribute('aria-hidden', 'true');
       ghost.textContent = row.querySelector('.agenda-row-name span')?.textContent ?? '';
-      const width = Math.min(246, box.width);
       ghost.style.width = width + 'px';
-      ghost.style.left = ((clientX - box.left) * (1 - width / box.width)) + 'px';
+      ghost.style.left = '0';
       document.body.appendChild(ghost);
+      ghostHeight = ghost.offsetHeight;
       row.dataset.lifting = 'true';
       row.setPointerCapture?.(pointerId);
     }
-    const top = y >= 58 ? y - 52 : y + 12;
-    ghost.style.transform = 'translate3d(' + (box.left + x - clientX) + 'px,' + top + 'px,0)';
+    const top = Math.max(8, Math.min(window.innerHeight - ghostHeight - 8,
+      y >= ghostHeight + 20 ? y - ghostHeight - 12 : y + 12));
+    const left = Math.max(8, Math.min(window.innerWidth - width - 8, x - grab));
+    ghost.style.transform = 'translate3d(' + left + 'px,' + top + 'px,0)';
     point();
   }
   function stop() {
@@ -75,7 +81,7 @@ export function trackAgendaPointer(event: ReactPointerEvent<HTMLElement>, callba
     if (ghost) {
       x = e.clientX;
       y = e.clientY;
-      point(true);
+      if (row.isConnected && !document.hidden) point(true);
       const consume = (click: MouseEvent) => {
         if (click.detail) { click.preventDefault(); click.stopPropagation(); }
       };
@@ -89,7 +95,9 @@ export function trackAgendaPointer(event: ReactPointerEvent<HTMLElement>, callba
   }
   window.addEventListener('pointermove', move, { signal });
   window.addEventListener('pointerup', up, { signal });
-  window.addEventListener('pointercancel', stop, { signal });
+  window.addEventListener('pointercancel', (e) => { if (e.pointerId === pointerId) stop(); }, { signal });
+  document.addEventListener('visibilitychange', stop, { signal });
+  window.addEventListener('resize', stop, { signal });
   window.addEventListener('blur', stop, { signal });
   row.addEventListener('lostpointercapture', stop, { signal });
   window.addEventListener('keydown', key, { signal });
@@ -98,4 +106,21 @@ export function trackAgendaPointer(event: ReactPointerEvent<HTMLElement>, callba
     e.stopPropagation();
   }, { signal });
   return stop;
+}
+
+// Animate only the contents. The hit area must already be at its saved position.
+export function settleAgendaRow(host: HTMLElement | null, id: string, start: DOMRect) {
+  const row = [...(host?.querySelectorAll<HTMLElement>('[data-memo-id]') ?? [])]
+    .find((item) => item.dataset.memoId === id);
+  const line = row?.querySelector<HTMLElement>('.agenda-row-line');
+  if (!line?.animate || document.hidden || document.documentElement.dataset.motion === 'reduced'
+    || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  const end = line.getBoundingClientRect();
+  const dx = start.left - end.left, dy = start.top - end.top;
+  // A long cross-column translation would be clipped by the destination list.
+  const scale = Math.min(1, 24 / Math.max(1, Math.hypot(dx, dy)));
+  line.animate([
+    { transform: 'translate(' + dx * scale + 'px,' + dy * scale + 'px) scale(.985)', opacity: .55 },
+    { transform: 'none', opacity: 1 },
+  ], { duration: 215, easing: 'cubic-bezier(.2,.75,.24,1)' });
 }

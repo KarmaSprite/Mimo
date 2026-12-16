@@ -23,7 +23,7 @@ import {
   dueToday, eventStripe, retireSlot,
 } from './agenda';
 import { useTeachingWeek } from './teachingWeek';
-import { trackAgendaPointer } from './agendaGesture';
+import { settleAgendaRow, trackAgendaPointer } from './agendaGesture';
 import { useCompletion } from './useCompletion';
 import './agenda.css';
 
@@ -148,6 +148,7 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
   const [recommend, setRecommend] = useState(suggestionsEnabled);
   const [suggestions, setSuggestions] = useState<{ key: string; items: ScheduleItem[] } | null>(null);
   const drag = useRef<{ item: ScheduleItem; timeline: boolean } | null>(null);
+  const landing = useRef<{ id: string; timeline: boolean; rect: DOMRect } | null>(null);
   const pointerStop = useRef<(() => void) | undefined>(undefined);
   const keyboardMove = useRef<Destination | null>(null);
   const [announcement, setAnnouncement] = useState('');
@@ -206,6 +207,7 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
     currentKey.current = visible ? key : '';
     return () => {
       currentKey.current = '';
+      landing.current = null;
       pointerStop.current?.();
       keyboardMove.current = null;
       drag.current = null;
@@ -447,6 +449,12 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
   const { before, tasks, notes, complete, work } = useAgenda(items, memoSnapshot?.day ?? day, now);
   const completion = useCompletion(complete);
   useLayoutEffect(() => {
+    const move = landing.current;
+    if (!move || !view || busy) return;
+    landing.current = null;
+    settleAgendaRow(move.timeline ? scroller.current : rightList.current, move.id, move.rect);
+  });
+  useLayoutEffect(() => {
     const target = moveFocus.current;
     if (!target || !view) return;
     const host = target.timeline ? scroller.current : rightList.current;
@@ -550,12 +558,14 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
       try {
         await reorderSchedule(day, ids);
       } catch (reason) {
+        landing.current = null;
         moveFocus.current = null;
         throw reason;
       }
       if (fromGap) {
         try { returnToMemos(fromGap); }
         catch {
+          landing.current = null;
           moveFocus.current = null;
           refresh();
           setMessage({ text: '顺序已更新，待办仍在原来的课间。请重试放回。', error: true });
@@ -629,6 +639,10 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
     const { item, timeline } = from;
     const { location, target, after, next } = point;
     const toTimeline = location === 'timeline';
+    const source = timeline ? scroller.current : rightList.current;
+    const origin = document.querySelector('.agenda-lift') ?? [...(source?.querySelectorAll<HTMLElement>('[data-memo-id]') ?? [])]
+      .find((node) => node.dataset.memoId === item.id);
+    if (origin) landing.current = { id: item.id, timeline: toTimeline, rect: origin.getBoundingClientRect() };
     const anchor = target?.startMs != null && !after ? target : next ?? null;
     if (keyboardMove.current && (timeline !== toTimeline || toTimeline)) moveFocus.current = { id: item.id, timeline: toTimeline };
     endDrag();
@@ -648,6 +662,7 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
       }
       setMessage(null);
     } catch {
+      landing.current = null;
       moveFocus.current = null;
       setMessage({ text: '本机未能保存位置，请重试。', error: true });
     }
