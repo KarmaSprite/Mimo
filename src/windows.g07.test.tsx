@@ -127,6 +127,24 @@ describe('G07 首次启动与本地偏好', () => {
     expect(find('textarea')).toBeTruthy();
   });
 
+  it('引导中回退和重新进入保留已选时段，退出前不落盘', async () => {
+    await launch();
+    await act(async () => find<HTMLInputElement>('.welcome-choices label:nth-child(3) input').click());
+    await click('继续');
+    await choose('调整安排的默认时段', 'late');
+    await click('继续');
+    await act(async () => { find('h1').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    expect(find('.welcome-options')).toBeTruthy();
+    await click('上一步');
+    expect(find<HTMLInputElement>('.welcome-choices label:nth-child(3) input').checked).toBe(true);
+    expect(readProfile()).toBeNull();
+    await click('继续');
+    await click('继续');
+    await click('仅在本地使用');
+    expect(readProfile()).toMatchObject({ routine: 'late', home: 'schedule' });
+    expect(commands('write_policy')).toHaveLength(0);
+  });
+
   it('已有库不显示引导，损坏的本地偏好不阻止启动', async () => {
     fresh = false;
     localStorage.setItem(profileKey, 'invalid');

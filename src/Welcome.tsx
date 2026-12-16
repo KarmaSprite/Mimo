@@ -1,5 +1,5 @@
 import { Choice } from './Choice';
-import { ArrowRight, BookOpen, CalendarDays, Check, FileText } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BookOpen, CalendarDays, Check, FileText } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { setResident, useResident } from './resident';
 import { writePolicy } from './understanding';
@@ -43,11 +43,13 @@ export function HomeSettings() {
 }
 
 const headings = ['你想怎么用 Mimo？', '想怎么安排一天？', '你的记录保存在这台电脑上'];
-const intros = ['选一个起点，随时可以改。', '身份可以留空，所有功能都能使用。', '无需注册。仅本地模式也能保存和整理备忘。'];
+const intros = ['选一个起点，随时可以改。', '先用这些设置试试，之后随时能改。', '无需注册。你可以只在本地记录和整理备忘。'];
+const descriptions = ['想到什么就记下，打开后直接输入。', '先看今天的安排，再把待办放进空档。', '把课表和生活安排放在一起看。'];
 
 export function Welcome({ onFinish }: { onFinish: (home: Profile['home'], warning: string) => void }) {
   const resident = useResident();
   const [step, setStep] = useState(0);
+  const [direction, setDirection] = useState<'back' | 'forward' | 'first'>('first');
   const [intent, setIntent] = useState(0);
   const [profile, setProfile] = useState<Profile>({ ...defaultProfile, home: 'compose' });
   const [floating, setFloating] = useState<boolean>();
@@ -55,7 +57,18 @@ export function Welcome({ onFinish }: { onFinish: (home: Profile['home'], warnin
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const heading = useRef<HTMLHeadingElement>(null);
-  useLayoutEffect(() => { heading.current?.focus(); }, [step]);
+  const scroll = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (scroll.current) scroll.current.scrollTop = 0;
+    heading.current?.focus({ preventScroll: true });
+  }, [step]);
+
+  function move(delta: -1 | 1) {
+    if (busy || step + delta < 0 || step + delta >= headings.length) return;
+    setError('');
+    setDirection(delta === 1 ? 'forward' : 'back');
+    setStep(step + delta);
+  }
 
   function finish(next: Profile, warning = '') {
     const saved = saveProfile(next);
@@ -81,35 +94,41 @@ export function Welcome({ onFinish }: { onFinish: (home: Profile['home'], warnin
     finish(profile);
   }
 
-  return <main className="main-window welcome" data-step={step}>
+  return <main className="main-window welcome" data-step={step} data-direction={direction}>
+    <div className="welcome-scene" aria-hidden="true" />
     <header className="welcome-header" data-tauri-drag-region>
       <div className="brand" data-tauri-drag-region><span className="brand-mark" aria-hidden="true" data-tauri-drag-region />Mimo</div>
       <button type="button" className="button subtle" disabled={busy} onClick={() => finish({ ...defaultProfile, home: 'compose' })}>跳过</button>
     </header>
-    <div className="welcome-scroll">
-      <section key={step} className="welcome-content" aria-labelledby="welcome-heading" onKeyDown={(event) => {
+    <div className="welcome-scroll" ref={scroll}>
+      <section className="welcome-content" aria-labelledby="welcome-heading" onKeyDown={(event) => {
         if (event.key === 'Escape' && step > 0 && !busy && !event.defaultPrevented && !event.nativeEvent.isComposing) {
           event.preventDefault();
-          setStep(step - 1);
+          move(-1);
         }
       }}>
+        <div className="welcome-path" aria-hidden="true">{headings.map((title, index) =>
+          <i key={title} data-current={index === step} data-past={index < step} />)}</div>
+        <div key={step} className="welcome-page">
         <span className="sr-only">第 {step + 1} 步，共 3 步</span>
         <h1 id="welcome-heading" ref={heading} tabIndex={-1}>{headings[step]}</h1>
-        <p className="welcome-preview" aria-live="polite">
-          {step === 0 && intent !== 0 ? '日程首页，默认时段 ' + routines[profile.routine].name : intros[step]}
+        <p className="welcome-subtitle">
+          {intros[step]}
         </p>
-        {step === 0 && <fieldset className="welcome-choices" aria-label="常用场景">
-          {choices.map(({ title, icon: Icon, home, routine }, index) => <label key={title}>
-            <Icon className="welcome-icon" strokeWidth={1.5} aria-hidden="true" /><span>{title}</span>
-            <input type="radio" name="intent" checked={intent === index} onChange={() => {
+        {step === 0 && <fieldset className="welcome-choices" aria-label="常用场景" data-choice={intent}>
+          {choices.map(({ title, icon: Icon, home, routine }, index) => <label key={title} data-chosen={intent === index}>
+            <Icon className="welcome-icon" strokeWidth={1.5} aria-hidden="true" /><span>{title}<small>{descriptions[index]}</small></span>
+            <input type="radio" name="intent" aria-label={title} checked={intent === index} onChange={() => {
               setIntent(index); setProfile({ ...profile, home, routine });
             }} />
             <Check className="welcome-check" strokeWidth={3} aria-hidden="true" />
           </label>)}
+          <div className="welcome-selection" style={{ transform: 'translateY(' + intent * 100 + '%)' }} aria-hidden="true" />
+          <span className="welcome-preview sr-only" aria-live="polite">{profile.home === 'schedule' ? '日程首页，默认时段 ' + routines[profile.routine].name : '随手记首页'}</span>
         </fieldset>}
         {step === 1 && <fieldset className="resident-settings welcome-options" aria-label="使用偏好">
           <Preferences value={profile} onChange={setProfile} />
-          <label>关闭主窗后显示悬浮窗<input type="checkbox" checked={floating ?? resident.floating} onChange={(event) => setFloating(event.target.checked)} /></label>
+          <label>关闭主窗后显示悬浮窗<input className="mimo-switch" type="checkbox" checked={floating ?? resident.floating} onChange={(event) => setFloating(event.target.checked)} /></label>
         </fieldset>}
         {step === 2 && <fieldset className="welcome-consent" disabled={busy} aria-label="使用说明和可选授权">
           <label><input type="checkbox" checked={profile.readGuide} onChange={(event) => setProfile({ ...profile, readGuide: event.target.checked })} />
@@ -121,10 +140,11 @@ export function Welcome({ onFinish }: { onFinish: (home: Profile['home'], warnin
         </fieldset>}
         {error && <p role="alert" className="error-text">{error}</p>}
         <footer>
-          {step > 0 && <button type="button" className="button subtle" disabled={busy} onClick={() => { setError(''); setStep(step - 1); }}>上一步</button>}
-          {step < 2 ? <button type="button" className="button primary" onClick={() => setStep(step + 1)}>继续 <ArrowRight size={20} aria-hidden="true" /></button>
+          {step > 0 && <button type="button" className="button subtle" disabled={busy} onClick={() => move(-1)}><ArrowLeft size={17} aria-hidden="true" />上一步</button>}
+          {step < 2 ? <button type="button" className="button primary" onClick={() => move(1)}>继续 <ArrowRight size={20} aria-hidden="true" /></button>
             : <button type="button" className="button primary" disabled={busy} onClick={() => void apply()}>{busy ? '正在保存…' : cloud ? '授权并开始' : '仅在本地使用'}</button>}
         </footer>
+        </div>
       </section>
     </div>
   </main>;
