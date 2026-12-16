@@ -102,8 +102,9 @@
 }
 .welcome:not([data-step="0"]) .welcome-content { width: min(100%,clamp(402px,46vw,532px)); }
 .welcome-path { display: flex; align-items: center; gap: 6px; height: 5px; margin: 0 0 clamp(14px,2.8vh,28px) 2px; }
-.welcome-path i { width: 5px; height: 5px; background: var(--line); border-radius: 4px; }
-.welcome-path i[data-current=true] { width: 22px; background: var(--accent); }
+.welcome-path i { width: 5px; height: 5px; background: var(--line); border-radius: 4px; transform-origin: left center; }
+.welcome-path i[data-current=true] ~ i { translate: 17px 0; }
+.welcome-path i[data-current=true] { scale: 4.4 1; background: var(--accent); }
 .welcome-path i[data-past=true] { background: color-mix(in srgb, var(--accent) 55%, transparent); }
 .welcome .welcome-content h1 {
   margin: 0; font-size: clamp(33px,4.15vw,50px); font-weight: 650; line-height: 1.26;
@@ -168,9 +169,10 @@
     --line: #c1c5fc3a; --paper: #282d40; --field: #30364b; --danger: #ffa4a7;
   }
   :root[data-theme=dark] .welcome .welcome-scene {
-    background-color: var(--sheet);
-    filter: brightness(.84) saturate(1.26);
-    mask-image: linear-gradient(to right, transparent 36%, black 75%), linear-gradient(transparent 3%, #0008 36%, black 88%);
+    background-color: #393c6a;
+    background-blend-mode: soft-light;
+    filter: saturate(1.12);
+    mask-image: linear-gradient(to right, transparent 31%, black 73%), linear-gradient(transparent, #000b 24%, black 74%);
   }
   :root[data-theme=dark] .welcome:not([data-step="0"]) .welcome-scene { opacity: .55; }
   :root[data-theme=dark]:has(.welcome) .window-frame-actions button:not(:hover) { color: var(--ink); }
@@ -199,7 +201,7 @@
   .welcome footer .primary:hover svg { translate: 3px; }
   .welcome[data-direction=back] { --reveal: -14px; }
   .welcome-page { animation: welcome-step var(--motion-date) var(--ease-settle); }
-  .welcome-path i { transition: width var(--motion-date) var(--ease-settle), background-color var(--motion-pop); }
+  .welcome-path i { transition: scale var(--motion-date) var(--ease-settle), translate var(--motion-date) var(--ease-settle), background-color var(--motion-pop); }
   .welcome-scene { transition: opacity var(--motion-date); }
 }
 @keyframes welcome-step { from { opacity: .2; translate: var(--reveal,14px) 0; } }

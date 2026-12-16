@@ -1,3 +1,4 @@
+import { useSurface } from './useSurface';
 import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
@@ -67,7 +68,8 @@ export function DayPicker({ day, today, disabled, onChange, field, min = firstSc
   const [typed, setTyped] = useState('');
   const open = cursor !== null && !disabled;
   const [date, weekday] = dayLabel(initial).split('星期');
-  const month = (cursor ?? initial).slice(0, 7);
+  const { shown, surface, dismissNow } = useSurface(open ? cursor : null, !disabled);
+  const month = (shown ?? initial).slice(0, 7);
   const first = month + '-01';
   const offset = (new Date(first).getUTCDay() + 6) % 7;
   const grid = useRef<HTMLDivElement>(null);
@@ -79,7 +81,7 @@ export function DayPicker({ day, today, disabled, onChange, field, min = firstSc
       if (root.current?.contains(event.target as Node) || panel.current?.contains(event.target as Node)) return;
       setCursor(null);
     }
-    function close() { setCursor(null); }
+    function close() { dismissNow(); setCursor(null); }
     document.addEventListener('pointerdown', outside);
     document.addEventListener('focusin', outside);
     document.addEventListener('scroll', outside, true);
@@ -90,7 +92,7 @@ export function DayPicker({ day, today, disabled, onChange, field, min = firstSc
       document.removeEventListener('scroll', outside, true);
       window.removeEventListener('blur', close);
     };
-  }, [open]);
+  }, [open, dismissNow]);
 
   useLayoutEffect(() => {
     const popup = panel.current;
@@ -156,13 +158,13 @@ export function DayPicker({ day, today, disabled, onChange, field, min = firstSc
     event.preventDefault();
   }
 
-  const calendar = open && <section ref={panel} className={'day-calendar' + (field ? ' date-popup' : '')}
+  const calendar = shown && <section {...surface} ref={panel} className={'day-calendar' + (field ? ' date-popup' : '')}
       popover={field ? 'manual' : undefined} role="dialog" aria-label={monday ? '选择第一周周一' : '选择日期'}
       onClick={(event) => { event.preventDefault(); event.stopPropagation(); }}
       onKeyDown={(event) => {
         if (event.key === 'Enter' && event.target instanceof HTMLInputElement && !event.nativeEvent.isComposing) {
           event.preventDefault();
-          finish(typed || cursor);
+          finish(typed || shown);
         }
       }}>
       <header>
@@ -183,8 +185,8 @@ export function DayPicker({ day, today, disabled, onChange, field, min = firstSc
       </div>
       <div className="day-jump">
         <input aria-label="跳转日期" aria-invalid={!!typed && !selectable(typed)} type="text" maxLength={10}
-          placeholder={cursor} autoComplete="off" value={typed} onChange={(event) => setTyped(event.target.value)} />
-        <button type="button" className="button subtle" onClick={() => finish(typed || cursor)} disabled={!!typed && !selectable(typed)}>跳转</button>
+          placeholder={shown} autoComplete="off" value={typed} onChange={(event) => setTyped(event.target.value)} />
+        <button type="button" className="button subtle" onClick={() => finish(typed || shown)} disabled={!!typed && !selectable(typed)}>跳转</button>
         <button type="button" className="button subtle" onClick={() => finish(anchor(today))}>{monday ? '本周一' : '回到今天'}</button>
       </div>
     </section>;

@@ -66,7 +66,7 @@ export function DeskEntry({ controller, input, status }: {
       setProblem('');
       update({ images: draft.images.filter((_, i) => i !== index) });
     }} />
-    <form className="entry" aria-busy={saving} onSubmit={(e) => { e.preventDefault(); submit(); }}>
+    <form className="entry" data-filled={ready || undefined} aria-busy={saving} onSubmit={(e) => { e.preventDefault(); submit(); }}>
       <FilePicker onFiles={attach} disabled={saving} onError={setProblem} />
       <textarea rows={1} ref={input} placeholder="想到什么，记下来…" aria-label="随手记" autoComplete="off" spellCheck={false}
         readOnly={saving} value={draft.text} onChange={(e) => { setProblem(''); update({ text: e.currentTarget.value }); }}
@@ -132,6 +132,17 @@ export function ArchiveShelf({ onChange, onRead }: { onChange: () => void; onRea
     };
   }, [open]);
 
+  // Enter the first archived row once. Leave focus alone during subsequent refreshes.
+  const entering = useRef(false);
+  useLayoutEffect(() => {
+    if (!open) { entering.current = false; return; }
+    if (!collection.ready || entering.current) return;
+    entering.current = true;
+    if (document.activeElement === trigger.current) {
+      root.current?.querySelector<HTMLElement>('.shelf-name, .shelf-panel:has(> p) header button')?.focus({ preventScroll: true });
+    }
+  }, [open, collection.ready]);
+
   async function change(item: Memo, action: 'unarchive' | 'trash') {
     if (busy) return;
     setBusy(true);
@@ -150,11 +161,11 @@ export function ArchiveShelf({ onChange, onRead }: { onChange: () => void; onRea
   return <div className="shelf" ref={root} onBlur={(e) => {
     if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node)) setOpen(false);
   }}>
-    <button className="shelf-trigger" type="button" aria-label="归档" aria-expanded={open} ref={trigger}
+    <button className="shelf-trigger" aria-controls={open ? 'archived-notes' : undefined} type="button" aria-label="归档" aria-expanded={open} ref={trigger}
       onClick={() => { setOpen(!open); setError(''); }}>
       <Archive size={15} />归档<ChevronUp size={14} />
     </button>
-    {open && <section className="shelf-panel" aria-label="已归档">
+    {open && <section className="shelf-panel" id="archived-notes" aria-label="已归档">
       <header><h3>归档</h3><button className="icon-button" type="button" aria-label="关闭归档" onClick={() => { setOpen(false); trigger.current?.focus(); }}><X size={17}/></button></header>
       {error && <p role="alert">{error}</p>}
       {!collection.memos.length && <p>{collection.error ? '无法读取归档' : collection.ready ? '暂无归档' : '读取中…'}</p>}

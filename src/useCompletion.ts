@@ -25,21 +25,29 @@ export function useCompletion(complete: (item: ScheduleItem) => Promise<void>) {
         fail(error);
         return;
       }
+      const active = document.activeElement;
+      const next = row?.contains(active) && row?.parentElement
+        ? (row.nextElementSibling ?? row.previousElementSibling)?.querySelector<HTMLElement>('input:not(:disabled),button:not(:disabled)')
+        : null;
       if (row?.isConnected && row.animate && row.offsetHeight && document.documentElement.dataset.motion !== 'reduced'
           && !window.matchMedia('(prefers-reduced-motion: reduce)').matches && !document.hidden) {
         try {
           const animation = row.animate([
-            { overflow: 'hidden', height: row.offsetHeight + 'px', opacity: 1 },
-            { overflow: 'hidden', height: '0px', opacity: 0 },
-          ], { duration: 205, delay: Math.max(0, 105 - (performance.now() - started)), easing: 'cubic-bezier(.22,.72,.28,1)' });
+            { overflow: 'hidden', minHeight: '0', height: row.offsetHeight + 'px', opacity: 1 },
+            { overflow: 'hidden', minHeight: '0', height: '0px', opacity: 0 },
+          ], { duration: 185, delay: Math.max(0, 165 - (performance.now() - started)),
+            easing: 'cubic-bezier(.26,.64,.29,1)', fill: 'forwards' });
           const cancel = () => animation.cancel();
-          const timer = window.setTimeout(cancel, 360);
+          const timer = window.setTimeout(cancel, 440);
           document.addEventListener('visibilitychange', cancel, { once: true });
           try { await animation.finished; } finally {
             window.clearTimeout(timer);
             document.removeEventListener('visibilitychange', cancel);
           }
         } catch { /* Interruption cannot undo an accepted archive. */ }
+      }
+      if (next?.isConnected && (document.activeElement === active || document.activeElement === document.body)) {
+        next.focus({ preventScroll: true });
       }
       success();
     } finally {

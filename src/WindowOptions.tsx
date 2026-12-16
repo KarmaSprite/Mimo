@@ -1,3 +1,4 @@
+import { useSurface } from './useSurface';
 import { Ellipsis } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 
@@ -13,6 +14,7 @@ export function WindowOptions({ children, icon, label = '更多窗口操作', cl
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const id = useId();
+  const { shown, surface, dismissNow } = useSurface(open ? true : null);
   useEffect(() => {
     const root = menu.current;
     if (!root) return;
@@ -23,12 +25,13 @@ export function WindowOptions({ children, icon, label = '更多窗口操作', cl
       if (!root?.contains(event.target as Node)) close();
     }
     document.addEventListener('pointerdown', outside);
-    window.addEventListener('blur', close);
+    function blur() { dismissNow(); close(); }
+    window.addEventListener('blur', blur);
     return () => {
       document.removeEventListener('pointerdown', outside);
-      window.removeEventListener('blur', close);
+      window.removeEventListener('blur', blur);
     };
-  }, []);
+  }, [dismissNow]);
   return <div ref={menu} className={className} data-open={open}
     onBlur={(event) => {
       if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false);
@@ -64,7 +67,7 @@ export function WindowOptions({ children, icon, label = '更多窗口操作', cl
     }}>
     <button type="button" ref={trigger} title={label} aria-label={label} className="icon-button menu-toggle"
       aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>{icon ?? <Ellipsis size={19} />}</button>
-    <div id={id} hidden={!open} onClick={(event) => {
+    <div {...surface} id={id} hidden={!shown} onClick={(event) => {
       if ((event.target as Element).closest('button')) {
         setOpen(false);
         trigger.current?.focus({ preventScroll: true });

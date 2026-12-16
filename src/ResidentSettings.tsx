@@ -82,6 +82,7 @@ export function ResidentSettings() {
   const shortcutConflict = !value.paused && !value.hotkey && value.shortcut;
   return <fieldset className="resident-settings" disabled={busy}>
     <legend>外观与桌面</legend>
+    <h3 className="preference-heading">显示</h3>
     <label>主题<Choice value={value.theme} onChange={(event) => void change({ theme: event.target.value as Resident['theme'] })}>
       <option value="dark">深色</option><option value="light">浅色</option><option value="system">跟随系统</option>
     </Choice></label>
@@ -95,6 +96,8 @@ export function ResidentSettings() {
       <button className="button subtle" type="button" onClick={() => void change({ clarity: 100 })}>仅 Mimo 直透</button>
     </p>}
     <label>减少动态效果<input type="checkbox" checked={value.reduced} onChange={() => void change({ reduced: !value.reduced })} /></label>
+    <h3 className="preference-heading">记录与悬浮窗</h3>
+    <p className="preference-hint">在其他应用里选中文字，按快捷键带到右侧备忘。</p>
     <label>划词快捷键<Choice value={value.shortcut} onChange={(event) => void change({ shortcut: event.target.value })}>
       {[...new Set([...shortcuts, value.shortcut])].filter(Boolean).map((key) => <option key={key} value={key}>{key}</option>)}
       <option value="">停用</option>
@@ -122,6 +125,7 @@ export function ResidentSettings() {
         save={(countdownMinutes) => change({ countdownMinutes })} />}
     </>}
     <label>点到其他窗口时保持展开<input type="checkbox" checked={value.pinned} onChange={() => void change({ pinned: !value.pinned })} /></label>
+    <h3 className="preference-heading">全屏与暂停</h3>
     <label>暂停悬浮窗、提醒和快捷键<input type="checkbox" checked={value.manual} onChange={() => void change({ manual: !value.manual })} /></label>
     {value.releaseFailed && <p role="alert" className="error-text">快捷键尚未释放，mimo 已暂停划词。可彻底退出后重试。</p>}
     <label>全屏视频与演示<Choice value={value.fullscreenPolicy}

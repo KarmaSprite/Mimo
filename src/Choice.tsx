@@ -1,3 +1,4 @@
+import { useSurface } from './useSurface';
 import { Check, ChevronsUpDown } from 'lucide-react';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type SelectHTMLAttributes } from 'react';
 import { createPortal } from 'react-dom';
@@ -25,6 +26,7 @@ export function Choice({ children, ...props }: SelectHTMLAttributes<HTMLSelectEl
   const [name, setName] = useState('');
   const [title, setTitle] = useState('');
   const [menu, setMenu] = useState<Menu | null>(null);
+  const { shown, surface, dismissNow } = useSurface(menu, !props.disabled);
   const [cursor, setCursor] = useState(0);
   useLayoutEffect(() => {
     const select = field.current;
@@ -57,28 +59,34 @@ export function Choice({ children, ...props }: SelectHTMLAttributes<HTMLSelectEl
     trigger.current?.focus({ preventScroll: true });
   }
   useEffect(() => {
-    if (!menu) return;
+    if (!shown) return;
+    function immediately() { dismissNow(); close(); }
     function outside(event: Event) {
       if (!list.current?.contains(event.target as Node) && !trigger.current?.contains(event.target as Node)) close();
     }
     const dialog = trigger.current?.closest('dialog');
     const fieldNode = field.current;
-    const observer = new MutationObserver(() => close());
-    if (fieldNode) observer.observe(fieldNode, { subtree: true, childList: true, characterData: true });
+    const observer = new MutationObserver(immediately);
+    if (fieldNode) observer.observe(fieldNode, {
+      subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['disabled', 'value', 'label'],
+    });
     document.addEventListener('pointerdown', outside, true);
     document.addEventListener('focusin', outside, true);
     document.addEventListener('scroll', outside, true);
-    window.addEventListener('blur', close);
-    dialog?.addEventListener('close', close);
+    function visibility() { if (document.hidden) immediately(); }
+    document.addEventListener('visibilitychange', visibility);
+    window.addEventListener('blur', immediately);
+    dialog?.addEventListener('close', immediately);
     return () => {
       document.removeEventListener('pointerdown', outside, true);
       document.removeEventListener('focusin', outside, true);
       document.removeEventListener('scroll', outside, true);
-      window.removeEventListener('blur', close);
+      document.removeEventListener('visibilitychange', visibility);
+      window.removeEventListener('blur', immediately);
       observer.disconnect();
-      dialog?.removeEventListener('close', close);
+      dialog?.removeEventListener('close', immediately);
     };
-  }, [menu]);
+  }, [shown, dismissNow]);
   useLayoutEffect(() => {
     const panel = list.current;
     const button = trigger.current;
@@ -130,13 +138,13 @@ export function Choice({ children, ...props }: SelectHTMLAttributes<HTMLSelectEl
       <span>{title}</span><ChevronsUpDown size={15} />
     </button>
     <select {...props} hidden aria-hidden="true" tabIndex={-1} ref={field}>{children}</select>
-    {menu && createPortal(<div role="listbox" popover="manual" id={id} ref={list} className="choice-list"
+    {shown && createPortal(<div {...surface} role="listbox" popover="manual" id={id} ref={list} className="choice-list"
       onPointerDown={(e) => e.preventDefault()} onClick={(e) => { e.preventDefault(); e.stopPropagation(); }}>
-      {menu.items.map(({ name, disabled }, index) => <div key={index} role="option" aria-disabled={disabled}
+      {shown.items.map(({ name, disabled }, index) => <div key={index} role="option" aria-disabled={disabled}
         aria-selected={index === field.current?.selectedIndex} data-active={index === cursor} id={id + '-' + index}
         title={name} onPointerMove={() => { if (!disabled) setCursor(index); }} onClick={() => choose(index)}>
         <span>{name}</span>{index === field.current?.selectedIndex && <Check size={15} />}
       </div>)}
-    </div>, menu.container)}
+    </div>, shown.container)}
   </span>;
 }

@@ -153,6 +153,7 @@ export function MainWindow({ desktop, initialPage }: {
   const [page, setPage] = useState<Page>({ kind: desktop ? initialPage ?? 'schedule' : 'list' });
   const [startup, setStartup] = useState<'checking' | 'welcome' | 'ready'>(
     desktop && isTauri() && !profile && !initialPage ? 'checking' : 'ready');
+  const [fromWelcome, setFromWelcome] = useState(false);
   const [startupWarning, setStartupWarning] = useState('');
   const [hotkeyAvailable, setHotkeyAvailable] = useState<boolean | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -367,6 +368,7 @@ export function MainWindow({ desktop, initialPage }: {
   if (startup === 'welcome') return <Welcome onFinish={(home, warning) => {
     setPage({ kind: 'schedule' });
     setFocusEntry(home === 'compose');
+    setFromWelcome(true);
     setStartupWarning(warning);
     setStartup('ready');
   }} />;
@@ -379,7 +381,10 @@ export function MainWindow({ desktop, initialPage }: {
   const openSource = (id: string) => navigate({ kind: 'memo', id });
 
   return (
-    <main className="main-window desktop-shell" data-narrow={narrow} data-screen={settingsOpen ? 'settings' : inSchedule ? 'day' : 'notes'}>
+    <main className="main-window desktop-shell" data-arriving={fromWelcome || undefined}
+      onAnimationEnd={fromWelcome ? (event) => {
+        if (event.target === event.currentTarget && event.animationName === 'welcome-arrival') setFromWelcome(false);
+      } : undefined} data-narrow={narrow} data-screen={settingsOpen ? 'settings' : inSchedule ? 'day' : 'notes'}>
       <Navigation narrow={narrow} toggle={() => setNarrow(!narrow)}
         current={utility ?? (settingsOpen ? 'settings' : inSchedule ? todaySelected ? 'today' : 'schedule' : 'notes')}
         choose={(next) => {
