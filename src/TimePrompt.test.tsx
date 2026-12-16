@@ -23,6 +23,21 @@ const memo: Memo = {
 const item = { id: 'memo:m1', sourceId: memo.id, title: memo.plain, kind: 'unassigned', bucket: 'note' } as ScheduleItem;
 
 describe('本地识别', () => {
+  it('保存后的自动标签保留有空再做和长期准备，手动改为资料时以用户为准', () => {
+    for (const [plain, bucket] of [['有空学 Rust', 'later'], ['准备期末考试', 'goal']] as const) {
+      const input = { ...item, title: plain, bucket };
+      const record = { id: memo.id, intent: memoIntent({ ...memo, plain }), manual: false };
+      const automatic = projectAgenda([input], reference, now, JSON.stringify([record]));
+      expect(automatic.tasks.map((entry) => entry.bucket)).toEqual([bucket]);
+      expect(automatic.notes).toHaveLength(0);
+      const manual = projectAgenda([input], reference, now, JSON.stringify([{ id: memo.id, intent: { kind: 'note' }, manual: true }]));
+      expect(manual.notes[0]?.title).toBe(plain);
+      expect(manual.tasks).toHaveLength(0);
+    }
+    expect(memoIntent({ ...memo, plain: '周五交报告' })).toMatchObject({ kind: 'task', day: '2026-12-18' });
+    expect(memoIntent({ ...memo, plain: '宿舍门口快递柜在维修' })).toEqual({ kind: 'note' });
+  });
+
   it('区分待办、随手记和固定义务，日期基于原始参考日', () => {
     expect(memoIntent(memo)).toEqual({ kind: 'work', day, title: '上班', period: '晚上', range: null });
     expect(memoIntent({ ...memo, plain: '买洗衣液' })).toEqual({ kind: 'task', day: null, dueMs: null });

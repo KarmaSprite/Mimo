@@ -159,8 +159,10 @@ export function projectAgenda(items: ScheduleItem[], day: string, now: number, r
   const today = localDay(now);
   for (const item of items) {
     if (!editableMemo(item) || !item.sourceId || taken.has(item.id) || linked.has(item.sourceId)) continue;
-    const { intent, slot } = metadata.get(item.sourceId) ?? {};
-    const kind = intent?.kind ?? (item.bucket === 'note' ? 'note' : 'task');
+    const { intent, slot, manual } = metadata.get(item.sourceId) ?? {};
+    // Broad text parsing must not erase a more precise classification from the store.
+    const keepCategory = !manual && intent?.kind !== 'work' && (item.bucket === 'later' || item.bucket === 'goal');
+    const kind = keepCategory ? 'task' : intent?.kind ?? (item.bucket === 'note' ? 'note' : 'task');
     const dueMs = intent?.dueMs ?? item.dueMs;
     if (kind === 'note') {
       notes.push({ ...item, bucket: 'note', dueMs });
@@ -170,7 +172,7 @@ export function projectAgenda(items: ScheduleItem[], day: string, now: number, r
       if (intent.day === day) work.push({ ...item, dueMs });
       continue;
     }
-    const task = { ...item, dueMs, taskDay: intent?.day, bucket: intent ? 'action' as const : item.bucket };
+    const task = { ...item, dueMs, taskDay: intent?.day, bucket: intent && !keepCategory ? 'action' as const : item.bucket };
     if (!slot) {
       pending.push(task);
       continue;
