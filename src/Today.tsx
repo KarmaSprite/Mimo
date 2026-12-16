@@ -1,6 +1,6 @@
+import { TimeDigits } from './TimeDigits';
 import { useEffect, useState } from 'react';
 import { CalendarDays, ChartNoAxesColumn, House, NotebookPen, PanelLeft, Settings, Timer } from 'lucide-react';
-import { localTime } from './dates';
 import { clockDuration } from './clock';
 import type { ScheduleItem } from './schedule';
 
@@ -44,7 +44,7 @@ export function CurrentTime({ item, running, threshold, onBoundary }: {
       setTime(now);
       const interval = running || (threshold && end - now <= threshold * 60_000) ? 1000 : 60_000;
       const untilThreshold = end - now - threshold * 60_000;
-      timer = window.setTimeout(update, Math.min(interval - now % interval, end - now, untilThreshold > 0 ? untilThreshold : Infinity));
+      timer = window.setTimeout(update, Math.min((end - now) % interval || interval, end - now, untilThreshold > 0 ? untilThreshold : Infinity));
     }
     update();
     document.addEventListener('visibilitychange', update);
@@ -56,12 +56,11 @@ export function CurrentTime({ item, running, threshold, onBoundary }: {
   const progress = Math.min(1, Math.max(0, (time - start) / Math.max(1, end - start)));
   return <>
     <div className="current-status" data-running={running}>
-      <i />{running ? '进行中' : '下一项'}
+      <i />{running ? '现在 · 进行中' : '下一项'}
       {near && <div className="current-remaining">
-        <small>{running ? '剩余' : '距开始'}</small><time data-long={end - time > 5_999_000 || undefined}>{clockDuration(end - time)}</time>
+        <small>{running ? '剩余' : '距开始'}</small><time data-long={end - time > 5_999_000 || undefined}><TimeDigits value={clockDuration(end - time)} /></time>
       </div>}
     </div>
-    <div className="current-range">{localTime(start)}{item.endMs !== null && ' – ' + localTime(item.endMs)}</div>
     {running && <div className="current-track" aria-hidden="true"><i style={{ transform: 'scaleX(' + progress + ')' }} /></div>}
   </>;
 }

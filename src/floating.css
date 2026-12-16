@@ -2,7 +2,7 @@
 .quick-window[data-mode] {
   --event-stripe: var(--green);
   --next-stripe: var(--warning);
-  --current-fill: color-mix(in srgb, var(--paper) 24%, transparent);
+  --current-fill: color-mix(in srgb, var(--paper) 46%, transparent);
   --current-edge: rgb(255 255 255 / 13%);
   --float-tint: rgb(30 37 51 / calc(1 - .42 * var(--clarity, .8)));
   --secondary: #dce4f2;
@@ -20,7 +20,7 @@
 :root[data-theme=light] .quick-window[data-mode] {
   --float-tint: rgb(246 248 254 / calc(1 - .35 * var(--clarity, .8)));
   --secondary: #394962;
-  --current-edge: rgb(255 255 255 / 42%);
+  --current-edge: rgb(255 255 255 / 62%);
 }
 @media (forced-colors: none) and (prefers-reduced-transparency: no-preference) {
   :root.acrylic[data-glass=on] .quick-window[data-mode] {
@@ -172,10 +172,7 @@
   border-radius: 4px;
 }
 :is(.float-next,.float-follow)[data-stripe="4"]::before { background: var(--next-stripe); }
-:is(.float-next,.float-follow)[data-stripe="0"]::before { background: #f2a9b6; }
 .float-note small { white-space: nowrap; margin-left: auto; color: var(--secondary); font-variant-numeric: tabular-nums; }
-:is(.float-next,.float-follow)[data-stripe="2"]::before { background: #b5aff1; }
-:is(.float-next,.float-follow)[data-stripe="3"]::before { background: #8fcfed; }
 .float-content .float-summary {
   display: grid;
   flex: 1;
@@ -195,7 +192,6 @@
 .float-next .float-summary time { font-size: 14px; font-weight: 500; }
 .float-next .float-summary > span { font-size: 13px; }
 .float-next .float-summary { padding-right: 2px; }
-.float-next[data-countdown] .float-summary { max-width: calc(100% - 99px); }
 .float-next .course-time { margin-left: auto; }
 .float-next .float-summary time { letter-spacing: .018em; }
 .float-summary :is(span,time) { color: var(--secondary); }
@@ -212,9 +208,9 @@
 .float-follow time { flex: none; font-size: 13px; font-weight: 500; color: var(--ink); }
 .float-content .course-time {
   flex: none;
-  width: 94px;
-  min-width: 94px;
-  padding: 5px 6px 5px 2px;
+  width: auto;
+  min-width: 66px;
+  padding: 5px 2px;
   text-align: right;
   color: var(--ink);
   font: 550 20px/1.2 var(--desktop-font);
@@ -223,14 +219,18 @@
 }
 .float-next > time.course-time { display: flex; gap: 5px; align-items: center; justify-content: end; }
 .float-next > time.course-time svg { flex: none; color: var(--secondary); }
-.float-next .course-end::before {
-  content: "剩余";
-  display: block;
-  font: 400 11px/1.45 var(--desktop-font);
-  color: var(--secondary);
-}
+
 .float-next .course-detail time { font-variant-numeric: tabular-nums; }
 .course-time > * { display: block; }
+.float-next > .course-time:has(.course-detail) { min-width: 94px; }
+.float-next[data-running]::before { bottom: 22px; top: 15px; }
+.float-next .float-summary > strong { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.float-next .float-summary:focus-visible { outline-offset: 1px; }
+.float-next .course-active { display: inline-flex; gap: 6px; align-items: center; }
+.course-active::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
+.float-content :is(.float-next,.float-follow)[data-stripe="0"]::before { background: var(--coral); }
+.float-content :is(.float-next,.float-follow)[data-stripe="2"]::before { background: var(--lavender); }
+.float-content :is(.float-next,.float-follow)[data-stripe="3"]::before { background: var(--blue); }
 .course-time .course-active { font: 550 15px/1.5 "Microsoft YaHei UI", sans-serif; color: var(--accent); }
 .course-time .course-detail { display: grid; gap: 4px; }
 .course-detail > span {
@@ -287,7 +287,7 @@
   display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr); gap: 9px;
   font-size: 14px; font-variant-numeric: tabular-nums;
 }
-.clock-panel > p, .clock-session p, .clock-face span, .clock-reminders p, .clock-fields p {
+.clock-panel > p, .clock-session p, .clock-face > span, .clock-reminders p, .clock-fields p {
   color: var(--secondary); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; margin: 0;
 }
 .clock-face, .clock-session { text-align: center; gap: 4px; padding: 9px 0 8px; }
@@ -295,7 +295,7 @@
   color: var(--ink); font-size: clamp(38px, 12vw, 54px);
   font-weight: 520; line-height: 1.2; letter-spacing: -.035em;
 }
-.clock-session p:first-child, .clock-face span {
+.clock-session p:first-child, .clock-face > span {
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 15px;
 }
 .clock-panel .clock-actions { display: flex; gap: 6px; margin-top: 12px; justify-content: center; flex-wrap: wrap; }

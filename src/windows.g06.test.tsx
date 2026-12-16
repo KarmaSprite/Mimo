@@ -475,9 +475,27 @@ describe('G06 悬浮窗', () => {
   it('弹窗内按 Esc 不触发收起快记，拖动仅从非控件区域开始', async () => {
     await act(async () => root.render(<QuickWindow />));
     await emit('float-mode', 'capsule');
+    const pointer = (type: string, x = 0, selector = '.float-bar') =>
+      find(selector).dispatchEvent(new MouseEvent(type, { bubbles: true, buttons: 1, clientX: x }));
     await act(async () => {
-      find('.float-bar').dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
-      find('.float-bar button').dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
+      pointer('pointerdown');
+      pointer('pointermove', 3);
+      pointer('pointerup');
+      pointer('pointermove', 24);
+      pointer('pointerdown', 0, '.float-bar button');
+      pointer('pointermove', 24);
+      pointer('pointerdown');
+      window.dispatchEvent(new Event('blur'));
+      pointer('pointermove', 16);
+      pointer('pointerdown');
+      pointer('pointercancel');
+      pointer('pointermove', 12);
+    });
+    expect(invoke).not.toHaveBeenCalledWith('float_drag');
+    await act(async () => {
+      pointer('pointerdown');
+      pointer('pointermove', 6);
+      pointer('pointermove', 32);
     });
     expect(vi.mocked(invoke).mock.calls.filter(([name]) => name === 'float_drag')).toHaveLength(1);
     await click('番茄钟和提醒');

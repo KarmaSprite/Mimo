@@ -202,10 +202,6 @@
   padding: 10px 12px 10px 28px;
   border-radius: 14px;
 }
-.agenda .schedule-timeline .schedule-timed-row .schedule-event[data-stripe="4"]:not(.is-conflict) { --stripe: #ffc47d; }
-.agenda .schedule-timeline .schedule-timed-row .schedule-event[data-stripe="0"]:not(.is-conflict) { --stripe: #f2a9b6; }
-.agenda .schedule-timeline .schedule-timed-row .schedule-event[data-stripe="2"]:not(.is-conflict) { --stripe: #b5aff1; }
-.agenda .schedule-timeline .schedule-timed-row .schedule-event[data-stripe="3"]:not(.is-conflict) { --stripe: #8fcfed; }
 .agenda .schedule-timeline .schedule-timed-row.is-current .schedule-event:not(.is-conflict) {
   background: var(--selected);
   box-shadow: inset 0 1px rgb(255 255 255 / 7%);
@@ -413,7 +409,7 @@
   :root:not([data-motion=reduced]) .agenda [data-drop=before] > :is(.agenda-row-line,.schedule-time,.schedule-event) { translate: 0 7px; }
   :root:not([data-motion=reduced]) .agenda [data-drop=after] > :is(.agenda-row-line,.schedule-time,.schedule-event) { translate: 0 -7px; }
   :root:not([data-motion=reduced]) :is(.agenda-check,.float-note) input:checked + svg { animation: agenda-check-in 145ms ease-out; }
-  :root:not([data-motion=reduced]) .agenda-row[data-saving] .is-checked {
+  :root:not([data-motion=reduced]) :is(.agenda-row[data-saving] .is-checked, .float-note:has(input:checked) > span) {
     text-decoration: none;
     background: linear-gradient(currentColor,currentColor) no-repeat 0 55% / 100% 1px;
     animation: agenda-strike calc(var(--motion-check) * .6) 45ms both ease-out;

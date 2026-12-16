@@ -23,8 +23,8 @@
 @media (forced-colors: none) {
   :root.workspace, :root[data-theme=light], :root:not([data-theme]):has(.main-window) {
     color-scheme: light;
-    --canvas: #f7f8fa;
-    --sidebar: #f0f2f6;
+    --canvas: #fafafc;
+    --sidebar: #eef1f7;
     --paper: #fff;
     --soft: #f3f5f8;
     --ink: #202633;
@@ -103,7 +103,7 @@
 }
 
 :root .main-window.desktop-shell {
-  --rail: 172px;
+  --rail: clamp(166px,18vw,210px);
   --inset: var(--gutter);
   display: grid;
   grid-template-columns: var(--rail) minmax(0,1fr);
@@ -189,7 +189,7 @@
   --timeline-time: 50px;
   --timeline-gap: 9px;
   --agenda-label: var(--secondary);
-  grid-template-columns: minmax(0,1.32fr) minmax(302px,1fr);
+  grid-template-columns: minmax(0,1.35fr) minmax(310px,1fr);
   border: 0;
   color: var(--ink);
   background: var(--canvas);
@@ -218,6 +218,7 @@
   gap: 7px;
   box-shadow: 0 2px 5px #142b4808;
 }
+:root .agenda .agenda-title .clock-button > span { display: inline-flex; align-items: center; }
 :root .agenda .agenda-title .clock-button svg { width: 17px; height: 17px; }
 :root .agenda .agenda-title .clock-button:hover { background: var(--selected); color: var(--accent); }
 :root .desktop-shell .agenda .agenda-scroll { padding-right: var(--agenda-pad); scrollbar-gutter: auto; }
@@ -270,19 +271,54 @@
   overflow: hidden;
 }
 .current-status { display: flex; align-items: center; gap: 7px; color: var(--secondary); font-size: var(--type-small); }
-.current-status i { width: 8px; height: 8px; background: var(--blue); border-radius: 50%; }
-.current-status[data-running=true] i { background: var(--green); }
+.current-status > i { width: 8px; height: 8px; background: var(--blue); border-radius: 50%; }
+.current-status[data-running=true] > i { background: var(--green); }
 .current-remaining { position: absolute; top: 28px; right: 17px; text-align: right; display: grid; gap: 1px; }
 .current-remaining small { font-size: 12px; }
 .current-remaining time { font-size: 25px; color: var(--ink); font-weight: 600; }
-.current-range { order: 3; font-size: 14px; color: var(--secondary); padding-left: 14px; }
-.current-track { order: 4; margin-top: 14px; height: 4px; border-radius: 4px; overflow: hidden; background: var(--rule); }
-.current-track i { display: block; height: 100%; background: var(--green); transform-origin: left; }
+.current-range { color: var(--secondary); font-size: 14px; line-height: 1.55; font-weight: 450; }
+:root .agenda .is-current .schedule-item-meta { display: flex; align-items: baseline; gap: 4px 9px; flex-wrap: wrap; margin-top: 5px; line-height: 1.55; }
+:root .agenda .is-current .schedule-item-meta > span { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+:root .agenda .is-current .schedule-item-meta .current-range + span:has(.lucide-map-pin) { color: var(--secondary); }
+:root .agenda .is-current .schedule-item-meta .current-range { color: var(--ink); }
+:root .agenda .is-current .schedule-item-meta .current-range + span .lucide-map-pin { display: inline-block; width: 13px; height: 13px; margin-right: 2px; }
+:root .agenda .is-current .schedule-item-meta .lucide-map-pin { display: none; }
+:root .agenda .schedule-timeline .schedule-timed-row[hidden] { display: none; }
+:root .agenda .schedule-timeline[data-active] .schedule-now { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+:root .agenda .schedule-timeline[data-active] .schedule-now + .coming-label { margin-top: 2px; }
+:root .agenda .schedule-timeline .schedule-timed-row[data-future]::before {
+  content: ""; position: absolute; left: calc(var(--timeline-time) + 1px); top: 27px; bottom: -26px;
+  width: 1px; background: var(--rule);
+}
+:root .agenda .schedule-timeline .schedule-timed-row[data-future]:not(:has(~ [data-future]))::before { bottom: 16px; }
+:root .agenda .schedule-timeline .schedule-timed-row[data-future]::after {
+  content: ""; position: absolute; left: calc(var(--timeline-time) - 2px); top: 24px;
+  width: 7px; height: 7px; background: var(--line); border-radius: 50%;
+}
+:root .agenda .schedule-timeline .schedule-timed-row[data-future] .schedule-event { margin-left: 7px; }
+.day-history { display: inline-flex; align-items: center; gap: 5px; border: 0; padding: 5px 7px; margin: 0 0 3px -6px;
+  font-size: var(--type-small); color: var(--secondary); background: transparent; border-radius: 8px; }
+.day-history:hover { background: var(--hover); color: var(--ink); }
+.day-history svg { transition: rotate var(--motion-pop) var(--ease-settle); }
+.day-history[aria-expanded=true] svg { rotate: 90deg; }
+.group-count { font-weight: 400; color: var(--secondary); }
+.time-digits { display: inline; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.time-digits i { display: inline-block; font-style: normal; width: 1ch; text-align: center; }
+:root .agenda .agenda-left .is-current .schedule-event h3 { overflow-wrap: anywhere; text-wrap: pretty; }
+:root .agenda .agenda-left .is-current .schedule-event.is-conflict { margin-top: 8px; padding: 8px 10px 8px 15px; }
+:root .agenda .agenda-left .is-current .schedule-event.is-conflict::before { left: 4px; }
+.current-track { order: 4; margin-top: 13px; height: 5px; border-radius: 4px; overflow: hidden; background: var(--rule); }
+.current-track i { display: block; height: 100%; background: var(--success); transform-origin: left; }
 :root .agenda .agenda-left .schedule-timeline .is-current .schedule-event:not(.is-conflict) { padding: 9px 0 3px 14px; }
 :root .agenda .agenda-left .is-current .schedule-event h3 { font-size: 20px; font-weight: 650; line-height: 1.35; }
 :root .agenda .agenda-left .schedule-timeline .is-current .schedule-event::before { left: 0; top: 12px; bottom: 4px; width: 4px; }
-:root .agenda .is-current:has(.current-remaining) .schedule-event { margin-right: 86px; }
-.coming-label { font-size: var(--type-item); font-weight: 600; padding: 6px 0; }
+:root .agenda .is-current:has(.current-remaining) .schedule-event { margin-right: 0; }
+:root .agenda .is-current:has(.current-remaining) .schedule-item-heading { padding-right: 85px; }
+:root .agenda .is-current:has(.current-remaining) .schedule-item-meta { padding-right: 79px; }
+:root .agenda .is-current:has(.current-remaining) .schedule-item-meta:has(span:nth-child(2)) { row-gap: 3px; }
+:root .agenda .is-current:has(.current-remaining) .schedule-item-heading h3 { text-wrap: balance; }
+:root .agenda .is-current:has(.current-remaining [data-long]) :is(.schedule-item-heading,.schedule-item-meta) { padding-right: 100px; }
+.coming-label { font-size: 18px; font-weight: 600; padding: 8px 0 4px; }
 :root .agenda-right .agenda-group h3 { color: var(--secondary); font-size: 14px; font-weight: 550; margin-bottom: 5px; }
 :root .agenda-right .agenda-group + .agenda-group { margin-top: 24px; }
 :root .agenda .agenda-row-name { font-size: var(--type-item); }
@@ -347,27 +383,38 @@
 :root .quick-window .float-bar { margin-bottom: 4px; min-height: 29px; }
 :root .quick-window .float-bar h1 { font-size: 14px; font-weight: 560; }
 :root .quick-window .float-bar h1 span { font-size: 12px; }
-:root .quick-window .float-bar .clock-button { color: var(--ink); background: var(--current-fill); border-radius: 50%; }
+:root .quick-window .float-bar .clock-button { color: var(--secondary); background: var(--current-fill); border-radius: 50%; }
 :root .quick-window .float-bar .clock-button:hover { background: var(--hover); }
 :root .quick-window .float-next { position: relative; padding: 10px 10px 10px 16px; border-radius: 13px; }
-:root .quick-window .float-next .float-summary strong { font-size: 17px; font-weight: 620; line-height: 1.4; }
+:root .quick-window .float-next .float-summary strong { font-size: 18px; font-weight: 620; line-height: 1.4; }
 :root .quick-window .float-next .float-summary time { font-size: 14px; }
 :root .quick-window .float-next .float-summary span { color: var(--secondary); font-size: 13px; }
-:root .quick-window .float-next[data-running] { padding-bottom: 18px; }
-.float-progress { position: absolute; inset: auto 12px 8px 16px; height: 3px; background: var(--line); border-radius: 2px; overflow: hidden; }
+:root .quick-window .float-next[data-running] { padding-bottom: 22px; }
+.float-progress { position: absolute; inset: auto 12px 10px 23px; height: 3px; background: var(--line); border-radius: 2px; overflow: hidden; }
 .float-progress i { display: block; height: 100%; background: var(--success); transform-origin: left; }
 :root .quick-window .course-time { font-variant-numeric: tabular-nums; min-width: 66px; }
 :root .quick-window .course-time time { font-size: 21px; font-weight: 600; }
 :root .quick-window .course-time .course-detail time { font-size: 13px; }
 :root .quick-window .float-next .course-end::before { content: '剩余'; display: block; text-align: right; font-size: 12px; color: var(--secondary); font-weight: 400; }
 :root .quick-window .float-note { min-height: 30px; font-size: 14px; }
-:root .quick-window .float-follow { padding-block: 6px; }
+:root .quick-window .float-follow { padding-block: 5px; }
+:root .quick-window .float-follow .float-summary { align-items: baseline; gap: 10px; }
+:root .quick-window .float-follow .float-summary span { font-size: 12px; }
+:root .quick-window .float-next { box-shadow: inset 0 1px var(--current-edge), 0 2px 9px #18264109; }
+:root .quick-window .float-bar:is(:hover,:focus-within) .clock-button { color: var(--ink); }
+:root .quick-window .float-bar h1 { touch-action: none; }
+:root .quick-window .float-bar h1:active { cursor: grabbing; }
 @media (max-height: 585px) {
   :root .desktop-shell .agenda-title { min-height: 43px; }
   :root .desktop-shell .agenda-date { margin-bottom: 6px; }
-  :root .agenda .agenda-left .schedule-timeline .schedule-timed-row.is-current { padding: 10px 13px; margin-block: 3px 10px; }
+  :root .agenda .agenda-left .schedule-timeline .schedule-timed-row.is-current { padding: 10px 13px; margin-block: 3px 7px; }
   :root .agenda .agenda-left .schedule-timeline .schedule-timed-row { padding-block: 2px; }
   :root .agenda .agenda-left .schedule-timeline .is-current .schedule-event:not(.is-conflict) { padding-block: 5px 0; }
+  :root .agenda .agenda-left .schedule-timeline .is-current .schedule-item-meta { padding-right: 0; }
+  :root .agenda .agenda-left .schedule-timeline .is-current .schedule-item-meta > span { max-width: calc(100% - 83px); }
+  :root .agenda .agenda-left .schedule-timeline .is-current:has(.current-remaining) .schedule-item-heading { min-height: 46px; align-items: center; }
+  .coming-label { padding-top: 3px; }
+  .current-remaining time { font-size: 21px; }
   :root .agenda-right .agenda-group + .agenda-group { margin-top: 14px; }
   .current-remaining { top: 22px; }
   .current-track { margin-top: 9px; }
@@ -455,7 +502,8 @@
 
 @keyframes mimo-arrive { from { opacity: .2; translate: 0 3px; } }
 :root .desktop-shell .glass-clarity input[type=range] { background-size: calc(var(--clarity, .8) * 100%) 100%; }
-:root .focus-dial strong[data-long] { font-size: 25px; }
+:root .clock-panel .focus-dial strong[data-long] { font-size: 25px; }
+:root .clock-panel:has(.clock-fields) .focus-dial strong[data-long] { font-size: 17px; }
 :root .agenda .agenda-left .current-remaining time[data-long] { font-size: 20px; }
 :root .agenda .schedule-timed-row.is-current .current-range { white-space: nowrap; }
 :root .mimo-nav .nav-toggle:focus-visible { outline-offset: -1px; }
@@ -464,9 +512,60 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-motion=reduced]) .desk-menu[data-open=true] > div { transform-origin: 12% 0; }
-  :root:not([data-motion=reduced]) .choice-list,
-  :root:not([data-motion=reduced]) .desk-menu[data-open=true] > div,
-  :root:not([data-motion=reduced]) .agenda .day-tools[data-open=true] > div {
-    animation: desk-pop var(--motion-pop) var(--ease-settle);
-  }
+
 }
+
+/* Temporary controls use one reversible timeline, including portals in dialogs. */
+:root [data-surface=closing] { pointer-events: none; }
+:root :is(.day-calendar,.choice-list,.window-options > div,.desk-menu > div,.agenda .day-tools > div)[data-surface] {
+  animation: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion=reduced]) [data-surface] {
+    transition: opacity var(--motion-hover) ease, scale var(--motion-pop) var(--ease-settle), translate var(--motion-pop) var(--ease-settle);
+  }
+  :root:not([data-motion=reduced]) [data-surface=closing] {
+    opacity: 0; scale: .97; translate: 0 -3px; transition-duration: 145ms;
+  }
+  @starting-style {
+    :root:not([data-motion=reduced]) [data-surface=open] { opacity: 0; scale: .97; translate: 0 -3px; }
+  }
+  :root:not([data-motion=reduced]) .desktop-shell .agenda .entry {
+    transition: border-color var(--motion-hover), box-shadow var(--motion-pop), background-color var(--motion-hover);
+  }
+  :root:not([data-motion=reduced]) .desktop-shell .entry button[type=submit] { transition: background-color var(--motion-hover), color var(--motion-hover), scale var(--motion-press); }
+  :root:not([data-motion=reduced]) .agenda .agenda-row .agenda-grip,
+  :root:not([data-motion=reduced]) .agenda .agenda-more > summary { transition: opacity var(--motion-hover), background-color var(--motion-hover); }
+  :root:not([data-motion=reduced]) .day-history[aria-expanded=true] + .schedule-timeline .schedule-timed-row:has(.is-past) { animation: mimo-arrive var(--motion-pop) var(--ease-settle); }
+}
+:root .desktop-shell .agenda .entry { gap: 4px; padding: 6px 7px; }
+:root .desktop-shell .entry textarea { color: var(--ink); min-width: 0; padding-inline: 3px; }
+:root .desktop-shell .entry button[type=submit]:disabled { opacity: .47; }
+:root .desktop-shell .entry[data-filled] button[type=submit]:enabled:hover { background: var(--accent-hover); }
+:root .desktop-shell .entry .image-picker:hover, :root .desktop-shell .entry .voice-input:hover { color: var(--accent); background: var(--selected); }
+:root .desktop-shell .shelf-panel { padding: 9px; background: var(--paper); box-shadow: var(--menu-shadow); border: 1px solid var(--rule); border-radius: var(--radius-panel); }
+:root .desktop-shell .shelf-row { border-radius: 9px; min-height: 42px; }
+:root .desktop-shell .shelf-row:is(:hover,:focus-within) { background: var(--hover); }
+:root .preferences-pane .resident-settings .preference-heading { font-size: 15px; font-weight: 600; margin: 23px 0 4px; color: var(--ink); }
+:root .preferences-pane .resident-settings .preference-heading:first-of-type { margin-top: 10px; }
+:root .preferences-pane .resident-settings .preference-hint { color: var(--secondary); margin: 0 0 8px; font-size: 13px; }
+:root .preferences-pane .resident-settings > label { border-color: color-mix(in srgb,var(--rule) 72%,transparent); padding-block: 7px; min-height: 45px; }
+:root .preferences-pane .resident-settings .choice-button:not(:hover,:focus-visible,[aria-expanded=true]) { background: var(--soft); border-color: transparent; box-shadow: none; }
+:root .preferences-pane .resident-settings .choice-button { font-size: 14px; border-radius: var(--radius); }
+:root .preferences-pane .resident-settings .choice-button svg { color: var(--secondary); }
+:root .clock-panel .clock-actions .button { min-height: 37px; border-radius: var(--radius); gap: 6px; }
+:root .clock-panel .clock-actions .primary { min-width: 88px; }
+:root .clock-panel .clock-session > p { text-align: center; overflow-wrap: anywhere; }
+:root .clock-panel .clock-session > p:first-child { color: var(--ink); font-size: 16px; font-weight: 550; margin-bottom: 10px; }
+:root .clock-panel .clock-face { min-height: 174px; }
+:root .clock-panel:has(.clock-fields) .clock-face { min-height: 0; }
+:root .clock-panel .clock-setup .start-focus { border-radius: 12px; min-height: 40px; gap: 8px; }
+:root .clock-config[aria-expanded=true] svg:last-child { rotate: 180deg; }
+:root .clock-config svg:last-child { transition: rotate var(--motion-pop) var(--ease-settle); }
+:root .clock-panel .clock-config { color: var(--secondary); }
+:root .clock-panel .clock-config:is(:hover,:focus-visible) { color: var(--ink); }
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion=reduced]) .desktop-shell[data-arriving] { animation: welcome-arrival var(--motion-date) var(--ease-settle); }
+}
+@keyframes welcome-arrival { from { opacity: .58; } }

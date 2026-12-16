@@ -1,3 +1,4 @@
+import { TimeDigits } from './TimeDigits';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { ArrowUpRight, Check, ChevronDown, Pin, PinOff, Timer, X } from 'lucide-react';
@@ -47,9 +48,28 @@ export function useFloatMode(onChange: () => void) {
     });
   }
 
+  const pendingDrag = useRef<AbortController | null>(null);
+  useEffect(() => () => pendingDrag.current?.abort(), [mode]);
   function drag(event: PointerEvent<HTMLElement>) {
-    if (event.button !== 0 || (event.target as Element).closest('button, input, select, details')) return;
-    void invoke('float_drag').catch(() => setError('暂时无法移动窗口。'));
+    pendingDrag.current?.abort();
+    if (event.button !== 0 || event.isPrimary === false ||
+        (event.target as Element).closest('button, input, select, details, a, textarea, label')) return;
+    const { pointerId, clientX, clientY } = event;
+    const session = new AbortController();
+    pendingDrag.current = session;
+    const { signal } = session;
+    const cancel = () => session.abort();
+    window.addEventListener('pointerup', cancel, { signal });
+    window.addEventListener('pointercancel', cancel, { signal });
+    window.addEventListener('blur', cancel, { signal });
+    document.addEventListener('visibilitychange', cancel, { signal });
+    window.addEventListener('pointermove', (move) => {
+      if (move.pointerId !== pointerId) return;
+      if (!(move.buttons & 1)) { cancel(); return; }
+      if (Math.hypot(move.clientX - clientX, move.clientY - clientY) < 5) return;
+      cancel();
+      void invoke('float_drag').catch(() => setError('暂时无法移动窗口。'));
+    }, { signal });
   }
 
   return { mode, resize, error, setError, clockOpen, setClockOpen, drag };
@@ -106,7 +126,7 @@ function CourseTime({ item, minutes }: { item: TimedItem; minutes: number }) {
 
   if (remaining <= 0 || (!active && !near)) return null;
   if (!active) return <time className="course-time" aria-label="距开始" title="距开始">
-    <Timer size={16} aria-hidden="true" /><span>{clockDuration(remaining)}</span>
+    <Timer size={16} aria-hidden="true" /><span><TimeDigits value={clockDuration(remaining)} /></span>
   </time>;
   const label = details ? '收起时间详情' : '查看已过和剩余时间';
   const leave = () => {
@@ -118,9 +138,9 @@ function CourseTime({ item, minutes }: { item: TimedItem; minutes: number }) {
     onFocus={() => window.clearTimeout(reset.current)} onBlur={leave}
     onClick={() => { window.clearTimeout(reset.current); setDetails(!details); }}>
     {details ? <span key="details" className="course-detail">
-      <span>已过 <time>{clockDuration(Math.floor((now - item.startMs) / 1000) * 1000)}</time></span>
-      <span>剩余 <time>{clockDuration(remaining)}</time></span>
-    </span> : near ? <time key="end" className="course-end" aria-label="距结束">{clockDuration(remaining)}</time>
+      <span>已过 <time><TimeDigits value={clockDuration(Math.floor((now - item.startMs) / 1000) * 1000)} /></time></span>
+      <span>剩余 <time><TimeDigits value={clockDuration(remaining)} /></time></span>
+    </span> : near ? <time key="end" className="course-end" aria-label="距结束"><TimeDigits value={clockDuration(remaining)} /></time>
       : <span key="active" className="course-active">进行中</span>}
   </button>;
 }
@@ -283,7 +303,6 @@ function DailyWidget({ view, stamp, onMain, clock, openClock, error }: {
         {gap(item.id, index >= previewCount)}
         <div key={index ? 'following' : 'current'} className={index ? 'float-follow' : 'float-next'} data-stripe={eventStripe(item.title)}
           data-running={index === 0 && item.startMs <= now || undefined}
-          data-countdown={index === 0 && countdownMinutes > 0 || undefined}
           data-extra={index >= previewCount || undefined} inert={closing && index >= previewCount}>
           <button type="button" className="float-summary" onClick={onMain}
             title={[item.title, item.place, timeRange(item, day)].filter(Boolean).join(' · ')}>

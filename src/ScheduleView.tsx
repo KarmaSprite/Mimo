@@ -59,11 +59,12 @@ function rememberOffset(day: string, offset: number) {
 type Region = 'timeline' | 'memo';
 type Destination = { id: string; location: Region; target?: ScheduleItem; next?: ScheduleItem | null; after: boolean };
 
-function ItemDetails({ item, onSource }: { item: ScheduleItem; onSource: (id: string) => void }) {
+function ItemDetails({ item, onSource, current }: { item: ScheduleItem; onSource: (id: string) => void; current?: boolean }) {
   const { sourceId } = item;
   return (
     <>
       <div className="schedule-item-meta">
+        {current && item.startMs != null && <time className="current-range">{localTime(item.startMs)}{item.endMs !== null && ' – ' + localTime(item.endMs)}</time>}
         {item.place && <span><MapPin size={14} />{item.place}</span>}
         {item.reminderMin !== null && <span><Bell size={13} />提前 {item.reminderMin} 分钟提醒</span>}
       </div>
@@ -78,11 +79,12 @@ function ItemDetails({ item, onSource }: { item: ScheduleItem; onSource: (id: st
   );
 }
 
-function EventCard({ item, items, onSource, past, children }: {
+function EventCard({ item, items, onSource, past, current, children }: {
   item: ScheduleItem;
   items: ScheduleItem[];
   onSource: (id: string) => void;
   past?: boolean;
+  current?: boolean;
   children?: ReactNode;
 }) {
   return (
@@ -95,7 +97,7 @@ function EventCard({ item, items, onSource, past, children }: {
         {(item.kind === 'course' || item.kind === 'block') && item.locked && <span className="planner-lock"><Lock size={12} />已锁定</span>}
         {item.conflict && <span className="schedule-conflict"><AlertTriangle size={14} />时间冲突</span>}
       </div>
-      <ItemDetails item={item} onSource={onSource} />
+      <ItemDetails item={item} onSource={onSource} current={current} />
       {item.conflictWith.length > 0 && <p className="schedule-conflict-detail">
         与 {item.conflictWith.map((name) => {
           const other = items.find((entry) => entry.id !== item.id && (entry.id === name || entry.title === name));
@@ -127,6 +129,7 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
     window.addEventListener('mimo:reveal-entry', show);
     return () => window.removeEventListener('mimo:reveal-entry', show);
   }, []);
+  const [historyDay, setHistoryDay] = useState('');
   const [day, setDay] = useState(() => position.day || localDay());
 
   const [turn, setTurn] = useState<'previous' | 'next' | null>(null);
@@ -307,13 +310,19 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
   }, [view]);
 
   useLayoutEffect(() => {
+    if (todayEntry && !busy) setHistoryDay('');
+  }, [todayEntry, busy]);
+
+  useLayoutEffect(() => {
     if (!todayEntry || busy) return;
     onTodayShown?.();
-    if (day !== localDay()) pickDay(localDay());
+    if (day !== localDay()) {
+      scrollByDay.delete(localDay());
+      pickDay(localDay());
+    }
     else if (scroller.current) {
-      const active = scroller.current.querySelector<HTMLElement>('.schedule-timed-row.is-current');
-      if (active) active.scrollIntoView?.({ block: 'nearest' });
-      else scroller.current.scrollTop = 0;
+      pendingScroll.current = 0;
+      scroller.current.scrollTop = 0;
     }
   });
 
@@ -321,6 +330,7 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
     if (next === day || next < firstScheduleDay || next > lastScheduleDay) return;
     if (view && scroller.current) rememberOffset(day, scroller.current.scrollTop);
     refresh();
+    setHistoryDay('');
     setChangingDay(true);
     setTurn(next > day ? 'next' : 'previous');
     setActivePanel(null);
@@ -460,6 +470,11 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
   const nextIndex = timed.findIndex((item) => item.startMs !== null && item.startMs > now);
   const upcoming = isToday && nextIndex >= 0 ? timed[nextIndex] : null;
   const ongoing = isToday ? timed.find((item) => item.startMs !== null && item.endMs !== null && item.startMs <= now && item.endMs > now) : null;
+  const primary = ongoing ?? upcoming;
+  // Fold only concluded events. Keep their anchored tasks and conflicts independently visible.
+  const pastEvents = new Set(isToday && primary ? timed.filter((entry) => !entry.conflict && !entry.conflictWith.length &&
+    entry.startMs !== null && (entry.endMs ?? entry.startMs) <= now && !before(entry.id).length) : []);
+  const folded = historyDay !== day && pastEvents.size > 0;
   const assigned = new Set(timed.filter((item) => item.kind === 'block').map((item) => item.parentId));
   const suggestedItems = (visible && recommend && suggestions?.key === key ? suggestions.items ?? [] : [])
     .filter((item) => canPlace(item) && item.bucket !== 'note' && !assigned.has(item.id) && (item.dueMs === null || item.dueMs > now));
@@ -868,7 +883,7 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
 
   function group(title: string, entries: ScheduleItem[]) {
     return entries.length ? <section className="agenda-group" aria-label={title}>
-      <h3>{title}</h3>
+      <h3>{title}<span className="group-count"> · {entries.length}</span></h3>
       <ul>{entries.map((item) => memoCard(item))}</ul>
     </section> : null;
   }
@@ -915,19 +930,24 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
           <li key={item.id}><button type="button" disabled={busy} onClick={() => addTime(item)}>
             <Clock3 size={15} /><span>{item.title}</span><small>待补时间</small>
           </button></li>)}</ul>}
-        <ul className="schedule-timeline" {...dropArea('timeline')}>
+        {pastEvents.size > 0 && <button type="button" className="day-history" aria-expanded={!folded}
+          onClick={() => setHistoryDay(folded ? day : '')}>
+          <ChevronRight size={14} aria-hidden="true" />已结束 · {pastEvents.size}
+        </button>}
+        <ul className="schedule-timeline" data-active={!!ongoing || undefined} {...dropArea('timeline')}>
           {timed.map((item, index) => (
             <Fragment key={item.id}>
               {isToday && index === nextIndex && wrapNow()}
               {ongoing && upcoming === item && <li className="coming-label">接下来</li>}
               {before(item.id).map((task) => memoCard(task, { next: item }))}
-              <li className={'schedule-timed-row' + ((ongoing ?? upcoming) === item ? ' is-current' : '')}
+              <li className={'schedule-timed-row' + (primary === item ? ' is-current' : '')}
+                hidden={folded && pastEvents.has(item)} data-future={item.startMs !== null && item.startMs > now && primary !== item || undefined}
                 {...dropArea('timeline', item, timed[index + 1])}>
-                {(ongoing ?? upcoming) === item && <CurrentTime item={item} running={!!ongoing}
+                {primary === item && <CurrentTime item={item} running={!!ongoing}
                   threshold={countdownMinutes} onBoundary={setNow} />}
                 <div className="schedule-time" title={timeRange(item, day)}>{item.startMs !== null ? <><span>{localTime(item.startMs)}</span><span className="time-end">{item.endMs ? '–' + localTime(item.endMs) : ''}</span></> : timeRange(item,day)}</div>
                 <EventCard item={item} items={items} onSource={onSource}
-                  past={item.startMs !== null && (day < today || (isToday && (item.endMs ?? item.startMs) <= now))}>
+                  current={primary === item} past={item.startMs !== null && (day < today || (isToday && (item.endMs ?? item.startMs) <= now))}>
                   {timedActions(item)}
                 </EventCard>
               </li>

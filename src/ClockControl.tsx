@@ -1,3 +1,4 @@
+import { TimeDigits } from './TimeDigits';
 import { Choice } from './Choice';
 import { Bell, ChevronDown, Pause, Play, Plus, SlidersHorizontal, Square, Timer } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -28,7 +29,7 @@ export function ClockButton({ clock, onOpen, icon = 'timer', compact = false }: 
         <path d="M9.2 6.6C4.8 6.9 2 10 2 14.5 2 20.4 7 24 13 24s11-3.6 11-9.5c0-4.5-3-7.6-7.1-7.9" />
         <path d="M12.8 6C12.6 4 12 2.6 10.6 1.8m2.2 4.3c1.5-2.3 3.5-2.9 6-2.5L16 7.1l2.7 1.6-4.3-.1L13 11l-1.3-2.8-4.3.4 2.1-2.3-2.1-2.5c2.6.1 4 1 5.4 2.3Z" />
       </svg> : <Timer size={19} />}
-    <span>{focus?.finished ? '已到时' : clock.countdown}</span>
+    <span>{focus?.finished ? '已到时' : <TimeDigits value={clock.countdown} />}</span>
     {count > 0 && <b>{count}</b>}
   </button>;
 }
@@ -41,7 +42,7 @@ function Dial({ value, progress }: { value: string; progress?: number }) {
         transform="rotate(-90 56 56)" pathLength="1" strokeDasharray="1" strokeDashoffset={1 - progress} />}
     </svg>
     <strong data-long={value.length > 5 || undefined} role={progress === undefined ? undefined : 'timer'}
-      aria-label={progress === undefined ? undefined : '专注剩余时间'}>{value}</strong>
+      aria-label={progress === undefined ? undefined : '专注剩余时间'}><TimeDigits value={value} /></strong>
   </div>;
 }
 
