@@ -77,3 +77,18 @@
   :root:not([data-motion=reduced]) .main-workspace .memo-row { transition: background-color var(--motion-hover), color var(--motion-hover); }
   :root:not([data-motion=reduced]) .desktop-shell .main-detail > :is(.memo-editor,.main-compose) { animation: memo-arrive 180ms var(--ease-settle); }
 }
+
+.quick-window .focus-trace { width: 17px; height: 17px; flex: none; rotate: -90deg; fill: none; stroke: currentColor; stroke-width: 2; }
+.quick-window .focus-trace circle:first-child { opacity: .2; }
+:root .quick-window .float-focus { padding: 1px 2px; border-radius: 10px; background: var(--soft); }
+:root .quick-window .float-focus > button:first-child { min-width: 0; gap: 5px; color: var(--secondary); }
+:root .quick-window .float-focus > button:first-child span { color: inherit; }
+:root .quick-window .float-focus[data-running] > button:first-child { color: var(--accent); }
+:root .quick-window .float-focus strong { color: var(--ink); }
+:root .quick-window .float-focus .clock-button { flex: none; font-variant-numeric: tabular-nums; padding: 4px 7px; gap: 5px; }
+:root .quick-window .float-content .float-empty { text-align: left; padding-block: 4px; font-size: 13px; line-height: 1.4; min-height: 28px; }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion=reduced]) .quick-window .float-next .float-summary { animation: mimo-arrive var(--motion-pop) var(--ease-settle); }
+  :root:not([data-motion=reduced]) .quick-window .focus-trace circle:last-child { transition: stroke-dashoffset 180ms ease-out; }
+  :root:not([data-motion=reduced]) .quick-window .float-focus .clock-button svg { animation: mimo-arrive var(--motion-hover) ease-out; }
+}

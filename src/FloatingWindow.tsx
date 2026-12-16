@@ -258,7 +258,7 @@ function DailyWidget({ view, stamp, onMain, clock, openClock, error }: {
   }, 0);
   const foldHint = expanded ? fold : '另有 ' + hiddenCount + ' 项' + (hiddenDue ? '，其中 ' + hiddenDue + ' 项今天截止' : '');
   const focus = clock.state?.focus;
-  const clockButton = <ClockButton compact={expanded} icon="tomato" clock={clock} onOpen={openClock} />;
+  const clockButton = <ClockButton compact={expanded || !!focus} icon="tomato" clock={clock} onOpen={openClock} />;
   function collapse() {
     foldButton.current?.focus({ preventScroll: true });
     resize('capsule');
@@ -286,14 +286,18 @@ function DailyWidget({ view, stamp, onMain, clock, openClock, error }: {
           <ChevronDown size={17} />
         </button>}
       </header>
-      {focus && <div className="float-focus" aria-label="番茄专注">
+      {focus && <div className="float-focus" role="group" aria-label="番茄专注" data-running={focus.running || undefined}>
         <button type="button" onClick={openClock} title="专注详情" aria-haspopup="dialog">
+          <svg className="focus-trace" aria-hidden="true" viewBox="0 0 20 20">
+            <circle cx="10" cy="10" r="8" />
+            <circle cx="10" cy="10" r="8" pathLength="1" strokeDasharray="1" strokeDashoffset={1 - clock.progress} />
+          </svg>
           <span>{focus.finished ? '本轮已结束' : focus.running ? '专注中' : '已暂停'}</span>
           {focus.title && <strong>{focus.title}</strong>}
         </button>
         {clockButton}
       </div>}
-      {error && <p role="alert" className="error-text">{error}</p>}
+      {(error || clock.error) && <p role="alert" className="error-text">{error || clock.error}</p>}
       {!current && (failed || loading || (!loose.length && !before(null).length && !focus)) && (failed ?
         <button type="button" className="float-empty" onClick={refresh}>日程读取失败，点击重试</button> :
         <button type="button" className="float-empty" onClick={onMain}>

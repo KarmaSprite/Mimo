@@ -514,6 +514,24 @@ describe('G06 悬浮窗', () => {
 });
 
 describe('G06 番茄钟和提醒', () => {
+  it('收起时直接暂停和继续专注，课程倒计时与专注操作各自独立', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(now);
+    entries = [{ ...event, kind: 'course', startMs: now + 60_000, endMs: now + 180_000 }];
+    state = { focus, reminders: [] };
+    await act(async () => root.render(<QuickWindow />));
+    await emit('float-mode', 'capsule');
+    state = { focus: { ...focus, running: false }, reminders: [] };
+    await click('暂停专注');
+    await act(async () => vi.advanceTimersByTimeAsync(1000));
+    expect(find('.course-time').textContent).toBe('00:59');
+    expect(find('.float-focus').textContent).toContain('01:30');
+    state = { focus, reminders: [] };
+    await click('继续专注');
+    expect(find('.quick-window').getAttribute('data-mode')).toBe('capsule');
+    expect(invoke).toHaveBeenCalledWith('clock_action', { input: { action: 'resume' } });
+  });
+
   it('小窗原地开停番茄，遇到提醒才展开处理，不会切换正在专注的事项', async () => {
     await act(async () => root.render(<QuickWindow />));
     await emit('float-mode', 'next');

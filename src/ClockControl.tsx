@@ -23,7 +23,8 @@ export function ClockButton({ clock, onOpen, icon = 'timer', compact = false }: 
     aria-haspopup={direct ? undefined : 'dialog'} onKeyDown={(e) => {
       if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault();
     }} disabled={compact && clock.busy} onClick={activate}>
-    {focus && !focus.running && !focus.finished ? <Pause size={18} />
+    {direct && focus ? (focus.running ? <Pause aria-hidden="true" size={15} /> : <Play aria-hidden="true" size={15} />)
+      : focus && !focus.running && !focus.finished ? <Pause size={18} />
       : icon === 'tomato' ? <svg aria-hidden="true" viewBox="0 0 26 26" width="21" height="21" fill="none"
         stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
         <path d="M9.2 6.6C4.8 6.9 2 10 2 14.5 2 20.4 7 24 13 24s11-3.6 11-9.5c0-4.5-3-7.6-7.1-7.9" />
