@@ -126,10 +126,41 @@ fn quick_ready(window: WebviewWindow, state: tauri::State<'_, Desktop>) -> tauri
     Ok(())
 }
 
+// This is a retention hint. Keep the document and native event bridge alive
+// for unsaved input, masked memos and hotkey capture on older runtimes too.
+fn background_memory(window: &WebviewWindow, hidden: bool) {
+    #[cfg(windows)]
+    {
+        use webview2_com::Microsoft::Web::WebView2::Win32::{
+            ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW,
+            COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
+        };
+        use webview_core::Interface;
+        let _ = window.with_webview(move |webview| unsafe {
+            // Use the WebView's UI thread and never retain the COM interface.
+            let Ok(core) = webview.controller().CoreWebView2() else {
+                return;
+            };
+            let Ok(core) = core.cast::<ICoreWebView2_19>() else {
+                return;
+            };
+            let level = if hidden {
+                COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW
+            } else {
+                COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL
+            };
+            let _ = core.SetMemoryUsageTargetLevel(level);
+        });
+    }
+    #[cfg(not(windows))]
+    let _ = (window, hidden);
+}
+
 fn dismiss(app: &AppHandle) -> tauri::Result<()> {
     if let Some(quick) = app.get_webview_window("quick") {
         if !resident::collapse(app) && quick.is_visible()? {
             quick.hide()?;
+            background_memory(&quick, true);
         }
         {
             let state = app.state::<Desktop>();
@@ -166,6 +197,7 @@ fn open_main(app: AppHandle, memo_id: Option<String>) -> tauri::Result<()> {
             main.unminimize()?;
         }
         if !main.is_visible()? {
+            background_memory(&main, false);
             main.show()?;
         }
         resident::main_visibility(&app, true);
@@ -313,6 +345,9 @@ pub fn run() {
                 #[cfg(windows)]
                 let builder = builder.visible(false);
                 let built = builder.data_directory(paths.webview.clone()).build()?;
+                if !config.visible {
+                    background_memory(&built, true);
+                }
                 #[cfg(windows)]
                 if !config.decorations {
                     platform::chrome::attach(

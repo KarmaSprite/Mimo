@@ -35,17 +35,19 @@ export function useDayItems(day: string, stamp: number) {
   useEffect(() => {
     if (!day) return;
     let active = true;
-    void listSchedule(day).then(
+    if (!document.hidden) void listSchedule(day).then(
       (result) => { if (active) setView({ key, items: result.items }); },
       () => { if (active) setView({ key, items: null }); },
     );
     const wake = () => { if (!document.hidden) refresh(); };
     document.addEventListener('visibilitychange', wake);
-    window.addEventListener('focus', refresh);
+    window.addEventListener('focus', wake);
+    window.addEventListener('pageshow', wake);
     return () => {
       active = false;
       document.removeEventListener('visibilitychange', wake);
-      window.removeEventListener('focus', refresh);
+      window.removeEventListener('focus', wake);
+      window.removeEventListener('pageshow', wake);
     };
   }, [key, day, version, refresh]);
   function remove(item: ScheduleItem) {
@@ -96,7 +98,7 @@ export function useClock(stamp: number) {
   useLayoutEffect(() => {
     if (!isTauri()) return;
     setSnapshot(undefined);
-    void request();
+    if (!document.hidden) void request();
     return () => { generation.current += 1; };
   }, [request, stamp]);
 
@@ -111,11 +113,13 @@ export function useClock(stamp: number) {
     const subscription = listen('clock-changed', sync);
     void subscription.catch(() => undefined);
     window.addEventListener('focus', sync);
+    window.addEventListener('pageshow', sync);
     document.addEventListener('visibilitychange', sync);
     return () => {
       disposed = true;
       void subscription.then((stop) => stop()).catch(() => undefined);
       window.removeEventListener('focus', sync);
+      window.removeEventListener('pageshow', sync);
       document.removeEventListener('visibilitychange', sync);
     };
   }, [request]);

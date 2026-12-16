@@ -157,6 +157,9 @@ pub(crate) fn main_visibility(app: &AppHandle, visible: bool) {
         s.layer.reset();
     });
     if !visible {
+        if let Some(main) = app.get_webview_window("main") {
+            crate::background_memory(&main, true);
+        }
         collapse(app);
     }
 }
@@ -341,10 +344,11 @@ fn set_mode(app: &AppHandle, mode: Mode) -> Result<(), String> {
     });
     position(&window, mode)?;
     notify_mode(app, mode);
-    layer::sync(
-        &window,
-        mode != Mode::Quick && !window.is_visible().unwrap_or(false),
-    )
+    let hidden = !window.is_visible().unwrap_or(false);
+    if hidden {
+        crate::background_memory(&window, false);
+    }
+    layer::sync(&window, mode != Mode::Quick && hidden)
 }
 
 #[tauri::command]
