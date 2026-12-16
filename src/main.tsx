@@ -15,6 +15,7 @@ import './desk.css';
 import './time-field.css';
 import './secondary.css';
 import './quiet.css';
+import './daily.css';
 import { connectResident } from './resident';
 
 const desktop = isTauri();

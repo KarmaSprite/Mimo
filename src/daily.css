@@ -1,0 +1,79 @@
+/* Mimo desktop, content and motion */
+@media (forced-colors: none) {
+  :root .desktop-shell .main-workspace .sidebar {
+    background: color-mix(in srgb, var(--paper) 35%, var(--canvas));
+    border-color: var(--rule);
+    padding-inline: clamp(13px,1.8vw,24px);
+  }
+  :root .desktop-shell .sidebar-header .button.primary {
+    background: transparent;
+    color: var(--accent);
+    border: 0;
+    font-weight: 550;
+    font-size: 14px;
+    box-shadow: none;
+    border-radius: var(--radius);
+    padding-inline: 9px;
+  }
+  :root .desktop-shell .sidebar-header .button.primary:hover { background: var(--selected); }
+  :root .desktop-shell .main-workspace .search-field {
+    background: var(--soft);
+    border: 1px solid transparent;
+    border-radius: 11px;
+    box-shadow: none;
+    min-height: 37px;
+    gap: 9px;
+  }
+  :root .desktop-shell .main-workspace .search-field:focus-within { background: var(--paper); border-color: var(--blue); }
+  :root .desktop-shell .main-workspace .search-field input { box-shadow: none; background: transparent; outline: none; }
+  :root .desktop-shell .main-workspace .scope-button { border: 0; font-size: 13px; gap: 6px; border-radius: 9px; }
+  :root .desktop-shell .main-workspace .scope-button[aria-current] { background: var(--paper); color: var(--accent); box-shadow: 0 1px 3px #00000009; }
+  :root .desktop-shell .main-workspace .memo-row { padding: 12px; border-radius: 12px; border-color: transparent; }
+  :root .desktop-shell .main-workspace .memo-row:hover { background: var(--hover); }
+  :root .desktop-shell .main-workspace .memo-row[aria-current] { background: var(--selected); }
+  :root .desktop-shell .main-workspace .composer-surface { border: 0; border-radius: 0; background: transparent; box-shadow: none; padding-inline: 0; }
+  :root .desktop-shell .main-workspace .composer-input { background: transparent; padding-inline: 0; font-size: 17px; line-height: 1.75; }
+  :root .desktop-shell .main-workspace .image-picker { color: var(--secondary); gap: 6px; }
+  :root .desktop-shell .main-workspace .image-picker:hover { background: var(--hover); color: var(--accent); }
+  :root .desktop-shell .main-workspace textarea::placeholder { color: var(--secondary); }
+  :root .desktop-shell .preferences-pane .resident-settings .preference-heading { font-size: 17px; margin-block: 27px 7px; }
+  :root .desktop-shell .preferences-pane .resident-settings .preference-heading:first-of-type { margin-top: 9px; }
+  :root .desktop-shell .preferences-pane .resident-settings > label { font-size: 14px; padding-block: 8px; min-height: 48px; border-color: transparent; }
+  :root .desktop-shell .preferences-pane .resident-settings > label + label { border-top: 1px solid color-mix(in srgb,var(--rule) 63%,transparent); }
+  :root .desktop-shell .preferences-pane .resident-settings .choice-button:not(:hover,:focus-visible,[aria-expanded=true]) { background: transparent; }
+  :root .desktop-shell .preferences-pane .resident-settings .choice-button { color: var(--accent); padding-inline: 10px; }
+  :root .desktop-shell .preferences-nav button { border-radius: var(--radius); }
+  :root .desktop-shell .preferences-nav button:focus-visible { outline-offset: -1px; }
+  :root .desktop-shell .mimo-nav button[aria-current]:focus-visible { outline-offset: -2px; }
+}
+
+.desktop-shell .main-detail .composer { container-type: inline-size; }
+:root .desktop-shell .main-workspace .composer .composer-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  padding: 9px 0 0;
+  margin: 0;
+  border-top: 1px solid var(--rule);
+}
+:root .desktop-shell .main-workspace .composer .composer-controls > p {
+  flex: 1 0 auto;
+  font-size: 12px;
+  color: var(--secondary);
+  white-space: nowrap;
+  line-height: 1.6;
+  margin: 0;
+}
+:root .desktop-shell .main-workspace .composer-controls .image-picker { margin-right: auto; }
+:root .desktop-shell .main-workspace .composer-controls .button { flex: none; border-radius: 10px; min-height: 33px; }
+:root .desktop-shell .main-workspace .composer-controls .button.save-button { box-shadow: none; padding-inline: 13px; }
+:root .desktop-shell .main-workspace .composer-controls .button.save-button:disabled { background: var(--soft); color: var(--secondary); border-color: transparent; opacity: 1; }
+@container (max-width: 495px) {
+  :root .desktop-shell .main-workspace .composer .composer-controls > p { order: 2; flex-basis: 100%; padding-left: 6px; }
+}
+@keyframes memo-arrive { from { opacity: .45; translate: 0 3px; } }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion=reduced]) .main-workspace .memo-row { transition: background-color var(--motion-hover), color var(--motion-hover); }
+  :root:not([data-motion=reduced]) .desktop-shell .main-detail > :is(.memo-editor,.main-compose) { animation: memo-arrive 180ms var(--ease-settle); }
+}

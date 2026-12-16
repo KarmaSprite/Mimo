@@ -154,7 +154,7 @@ export function FilePicker({ onFiles, onError, disabled = false }: {
         }}
       />
       <button type="button" className="icon-button image-picker" aria-label="添加图片" title="添加图片附件" disabled={disabled} onClick={() => void choose()}>
-        <Paperclip size={17} /><span>图片</span>
+        <Paperclip size={17} /><span>图片附件</span>
       </button>
     </>
   );
