@@ -226,6 +226,18 @@ afterEach(async () => {
 });
 
 describe('G04 日程页 DOM 交互', () => {
+  it('跨午夜唤醒跟随今天，主动翻到的日期在恢复时保持不动', async () => {
+    await render();
+    await click(button('今天'));
+    vi.setSystemTime(time(tomorrow, '00:02'));
+    await act(async () => window.dispatchEvent(new Event('pageshow')));
+    expect(currentDay()).toBe(tomorrow);
+    await pickDate('2026-12-24');
+    vi.setSystemTime(time('2026-12-19', '09:00'));
+    await act(async () => window.dispatchEvent(new Event('focus')));
+    expect(currentDay()).toBe('2026-12-24');
+  });
+
   it('按日显示过去、现在和下一项，截止及仅含日期的事项可独立回查', async () => {
     await render();
     await click(button('今天'));

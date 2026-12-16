@@ -49,7 +49,7 @@ type Panel =
 type DayResult = { key: string; data: ScheduleData | null; revision: number };
 type Undo = { id: string; day: string };
 
-const position = { day: '', scrollTop: 0 };
+const position = { day: '', scrollTop: 0, followsToday: true };
 const scrollByDay = new Map<string, number>();
 function rememberOffset(day: string, offset: number) {
   scrollByDay.delete(day);
@@ -130,7 +130,8 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
     return () => window.removeEventListener('mimo:reveal-entry', show);
   }, []);
   const [historyDay, setHistoryDay] = useState('');
-  const [day, setDay] = useState(() => position.day || localDay());
+  const [day, setDay] = useState(() => position.followsToday ? localDay() : position.day || localDay());
+  const previousToday = useRef(localDay());
 
   const [turn, setTurn] = useState<'previous' | 'next' | null>(null);
   const [changingDay, setChangingDay] = useState(false);
@@ -164,7 +165,7 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
   const operation = useRef(false);
   const currentKey = useRef('');
   const restoreOrderFocus = useRef('');
-  const pendingScroll = useRef(position.scrollTop);
+  const pendingScroll = useRef(day === position.day ? position.scrollTop : 0);
   const key = day + '/' + refreshStamp + '/' + generation;
   const loaded = visible && result?.key === key;
   const view = loaded ? result.data : null;
@@ -266,12 +267,14 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
       if (!document.hidden) setNow(Date.now());
     }
     window.addEventListener('focus', refocus);
+    window.addEventListener('pageshow', scheduleTick);
     window.addEventListener('keydown', cancelPlanningDrag);
     document.addEventListener('visibilitychange', visibilityChanged);
     return () => {
       window.clearTimeout(tick);
       document.removeEventListener('visibilitychange', scheduleTick);
       window.removeEventListener('focus', refocus);
+      window.removeEventListener('pageshow', scheduleTick);
       window.removeEventListener('keydown', cancelPlanningDrag);
       document.removeEventListener('visibilitychange', visibilityChanged);
     };
@@ -328,6 +331,15 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
     }
   });
 
+  // Follow the calendar only if it was showing today. Defer a rollover until
+  // the user finishes editing or moving the item they started yesterday.
+  useLayoutEffect(() => {
+    if (!visible || previousToday.current === today || busy || panel || drag.current) return;
+    const follow = position.followsToday && day === previousToday.current;
+    previousToday.current = today;
+    if (follow) pickDay(today);
+  });
+
   function pickDay(next: string) {
     if (next === day || next < firstScheduleDay || next > lastScheduleDay) return;
     if (view && scroller.current) rememberOffset(day, scroller.current.scrollTop);
@@ -336,6 +348,7 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
     setChangingDay(true);
     setTurn(next > day ? 'next' : 'previous');
     setActivePanel(null);
+    position.followsToday = next === localDay();
     position.day = next;
     position.scrollTop = scrollByDay.get(next) ?? 0;
     pendingScroll.current = position.scrollTop;

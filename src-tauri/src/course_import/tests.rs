@@ -184,3 +184,37 @@ fn reviewed_draft_is_frozen_single_use_and_reimported_without_duplication() {
         (2, 1, 1)
     );
 }
+
+#[test]
+fn restart_retains_confirmed_weeks_and_discards_an_unconfirmed_replacement() {
+    let dir = tempfile::tempdir().unwrap();
+    let rows = |end_week| {
+        draft(
+            vec![course(vec![Weeks {
+                start_week: 1,
+                end_week,
+                parity: 1,
+            }])],
+            period(),
+        )
+    };
+    {
+        let mut store = Store::open(dir.path()).unwrap();
+        let pending = Pending::default();
+        let first = prepare(&store, &pending, rows(4)).unwrap();
+        assert!(store.courses().unwrap().is_empty());
+        confirm(&mut store, &pending, &first.token).unwrap();
+        let preview = prepare(&store, &pending, rows(1)).unwrap();
+        assert_eq!(preview.removed, 1);
+    }
+    let mut store = Store::open(dir.path()).unwrap();
+    let pending = Pending::default();
+    assert_eq!(store.courses().unwrap().len(), 2);
+    let repeated = prepare(&store, &pending, rows(4)).unwrap();
+    assert_eq!(
+        (repeated.count, repeated.existing, repeated.removed),
+        (2, 2, 0)
+    );
+    confirm(&mut store, &pending, &repeated.token).unwrap();
+    assert_eq!(store.courses().unwrap().len(), 2);
+}
