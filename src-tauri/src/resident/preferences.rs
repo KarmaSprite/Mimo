@@ -5,9 +5,9 @@ use std::{fs, io::Write, path::Path};
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub(super) enum Theme {
-    #[default]
     Dark,
     Light,
+    #[default]
     System,
 }
 
@@ -214,8 +214,8 @@ mod tests {
     }
 
     #[test]
-    fn new_profiles_are_dark_and_keep_existing_theme_and_clarity() {
-        assert_eq!(Preferences::default().theme, Theme::Dark);
+    fn new_profiles_follow_system_and_keep_existing_theme_and_clarity() {
+        assert_eq!(Preferences::default().theme, Theme::System);
         let saved: Preferences = serde_json::from_value(json!({"theme":"light"})).unwrap();
         assert_eq!(saved.theme, Theme::Light);
         assert_eq!(saved.clarity, 80);

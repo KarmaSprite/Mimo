@@ -89,7 +89,7 @@ export function useWidgetLayout(mode: Mode | 'wide' | 'quick', loading: boolean,
       }
       if (frame) cancelAnimationFrame(frame);
       const start = performance.now();
-      const duration = expanded ? 210 : 165;
+      const duration = parseFloat(getComputedStyle(node).getPropertyValue('--motion-widget')) || 320;
       scroll.dataset.moving = '';
       const tick = (time: number) => {
         const left = Math.max(0, Math.min(1, 1 - (time - start) / duration));

@@ -1,3 +1,4 @@
+import { CurrentTime } from './Today';
 import {
   AlertTriangle, ArrowDown, ArrowUp, Bell, CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, Ellipsis,
   FileText, PanelRight, Flag, GripVertical, Link2, Lock, MapPin, NotebookPen, Plus, RotateCcw, Shuffle, Undo2,
@@ -31,6 +32,10 @@ interface ScheduleViewProps {
   onCompose: () => void;
   refreshStamp: number;
   suggestionEntry?: number;
+  todayEntry?: number;
+  onTodayShown?: () => void;
+  onDayState?: (today: boolean) => void;
+  countdownMinutes?: number;
   quickNote?: ReactNode;
   archive?: ReactNode;
 }
@@ -115,7 +120,7 @@ function errorText(reason: unknown, fallback: string) {
   return fallback;
 }
 
-export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, archive, suggestionEntry = 0 }: ScheduleViewProps) {
+export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, archive, suggestionEntry = 0, todayEntry = 0, onTodayShown, onDayState, countdownMinutes = 10 }: ScheduleViewProps) {
   const [collapsed, setCollapsed] = useState(false);
   useEffect(() => {
     const show = () => setCollapsed(false);
@@ -123,6 +128,7 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
     return () => window.removeEventListener('mimo:reveal-entry', show);
   }, []);
   const [day, setDay] = useState(() => position.day || localDay());
+
   const [turn, setTurn] = useState<'previous' | 'next' | null>(null);
   const [changingDay, setChangingDay] = useState(false);
   const [now, setNow] = useState(Date.now);
@@ -279,6 +285,7 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
   }, [day, key, visible, refreshStamp]);
 
   useEffect(() => {
+    if (!suggestionEntry) { setSuggestions(null); return; }
     if (suggestionEntry <= previousEntry.current) return;
     previousEntry.current = suggestionEntry;
     if (!visible || !recommend || !canPlan) return;
@@ -299,6 +306,17 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
     }
   }, [view]);
 
+  useLayoutEffect(() => {
+    if (!todayEntry || busy) return;
+    onTodayShown?.();
+    if (day !== localDay()) pickDay(localDay());
+    else if (scroller.current) {
+      const active = scroller.current.querySelector<HTMLElement>('.schedule-timed-row.is-current');
+      if (active) active.scrollIntoView?.({ block: 'nearest' });
+      else scroller.current.scrollTop = 0;
+    }
+  });
+
   function pickDay(next: string) {
     if (next === day || next < firstScheduleDay || next > lastScheduleDay) return;
     if (view && scroller.current) rememberOffset(day, scroller.current.scrollTop);
@@ -310,6 +328,7 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
     position.scrollTop = scrollByDay.get(next) ?? 0;
     pendingScroll.current = position.scrollTop;
     setDay(next);
+    onDayState?.(next === localDay());
   }
 
   function refresh() {
@@ -857,9 +876,12 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
   const feedback = (text: string, error?: boolean) => (
     <p className={error ? 'error-text' : 'schedule-feedback'} role={error ? 'alert' : 'status'}>{text}</p>
   );
+  const lastDay = useRef<{ revision: number; content: ReactNode } | null>(null);
   let content: ReactNode;
   if (!visible) content = null;
-  else if (!loaded) content = <p className="day-loading" role="status">正在读取日程…</p>;
+  else if (!loaded) content = keepMemos && lastDay.current?.revision === refreshStamp
+    ? <div inert className="previous-day" aria-hidden="true">{lastDay.current.content}</div>
+    : <p className="day-loading" role="status">正在读取日程…</p>;
   else if (!view) content = feedback('暂时无法读取日程，请重试。', true);
   else content = (
     <div className="day-items" data-turn={turn ?? undefined} key={'day/' + day}
@@ -897,9 +919,12 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
           {timed.map((item, index) => (
             <Fragment key={item.id}>
               {isToday && index === nextIndex && wrapNow()}
+              {ongoing && upcoming === item && <li className="coming-label">接下来</li>}
               {before(item.id).map((task) => memoCard(task, { next: item }))}
               <li className={'schedule-timed-row' + ((ongoing ?? upcoming) === item ? ' is-current' : '')}
                 {...dropArea('timeline', item, timed[index + 1])}>
+                {(ongoing ?? upcoming) === item && <CurrentTime item={item} running={!!ongoing}
+                  threshold={countdownMinutes} onBoundary={setNow} />}
                 <div className="schedule-time" title={timeRange(item, day)}>{item.startMs !== null ? <><span>{localTime(item.startMs)}</span><span className="time-end">{item.endMs ? '–' + localTime(item.endMs) : ''}</span></> : timeRange(item,day)}</div>
                 <EventCard item={item} items={items} onSource={onSource}
                   past={item.startMs !== null && (day < today || (isToday && (item.endMs ?? item.startMs) <= now))}>
@@ -908,7 +933,7 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
               </li>
             </Fragment>
           ))}
-          {isToday && nextIndex < 0 && wrapNow()}
+          {isToday && nextIndex < 0 && timed.length > 0 && wrapNow()}
           {before(null).map((task) => memoCard(task, { next: null }))}
         </ul>
         {!timed.length && !work.length && !before(null).length && <div className="schedule-empty">
@@ -918,11 +943,16 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
     </div>
   );
 
+  useLayoutEffect(() => {
+    if (view) lastDay.current = { revision: refreshStamp, content };
+    else if (!keepMemos) lastDay.current = null;
+  });
+
   return (
     <section className="schedule-view agenda" aria-labelledby="schedule-title" data-collapsed={collapsed}>
       <section className="agenda-left">
         <header className="agenda-title">
-          <h1 id="schedule-title">日程</h1>
+          <h1 id="schedule-title">{isToday ? '今天' : day === shiftDay(today, 1) ? '明天' : day === shiftDay(today, -1) ? '昨天' : '日程'}</h1>
           <MainClock stamp={refreshStamp} />
           {collapsed && <button type="button" className="icon-button day-restore" title="展开备忘" aria-label="展开备忘" onClick={() => setCollapsed(false)}><PanelRight size={18}/></button>}
         </header>

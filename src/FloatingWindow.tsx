@@ -282,6 +282,7 @@ function DailyWidget({ view, stamp, onMain, clock, openClock, error }: {
       {visible.map((item, index) => <Fragment key={item.id}>
         {gap(item.id, index >= previewCount)}
         <div key={index ? 'following' : 'current'} className={index ? 'float-follow' : 'float-next'} data-stripe={eventStripe(item.title)}
+          data-running={index === 0 && item.startMs <= now || undefined}
           data-countdown={index === 0 && countdownMinutes > 0 || undefined}
           data-extra={index >= previewCount || undefined} inert={closing && index >= previewCount}>
           <button type="button" className="float-summary" onClick={onMain}
@@ -292,6 +293,10 @@ function DailyWidget({ view, stamp, onMain, clock, openClock, error }: {
             {!!index && <time>{expanded ? timeRange(item, day) : localTime(item.startMs)}</time>}
           </button>
           {!index && <CourseTime key={item.startMs} item={item} minutes={countdownMinutes} />}
+          {!index && item.startMs <= now && item.endMs && item.endMs > item.startMs &&
+            <div className="float-progress" aria-hidden="true"><i style={{
+              transform: 'scaleX(' + Math.min(1, Math.max(0, (now - item.startMs) / (item.endMs - item.startMs))) + ')',
+            }} /></div>}
         </div>
       </Fragment>)}
       {!loading && visible.length === events.length && gap(null, previewCount < events.length)}

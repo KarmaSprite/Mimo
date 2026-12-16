@@ -137,5 +137,7 @@ export function useClock(stamp: number) {
   }, [deadline, visible, request]);
   const remaining = deadline === null ? (focus?.remainingMs ?? 25 * 60_000) : deadline - now;
   const elapsed = focus ? focus.elapsedMs + (deadline === null ? 0 : Math.max(0, Math.min(focus.remainingMs, focus.remainingMs - remaining))) : 0;
-  return { state: snapshot?.value, countdown: clockDuration(remaining), elapsed: clockDuration(elapsed), request, busy, error };
+  const total = elapsed + Math.max(0, remaining);
+  const progress = focus?.finished ? 1 : total ? Math.min(1, Math.max(0, elapsed / total)) : 0;
+  return { state: snapshot?.value, countdown: clockDuration(remaining), elapsed: clockDuration(elapsed), progress, request, busy, error };
 }

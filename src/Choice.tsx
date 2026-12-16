@@ -13,6 +13,7 @@ function positionList(button: HTMLButtonElement, panel: HTMLDivElement) {
   const left = Math.max(8, Math.min(box.right - width, window.innerWidth - width - 8));
   const height = Math.min(maxHeight, panel.childElementCount * 34 + 12);
   const top = Math.max(6, Math.min(window.innerHeight - height - 6, above ? box.top - 5 - height : box.bottom + 5));
+  panel.style.transformOrigin = Math.max(0, Math.min(width, box.left + box.width / 2 - left)) + 'px ' + (above ? 'bottom' : 'top');
   Object.assign(panel.style, { width: width + 'px', maxHeight: maxHeight + 'px', left: left + 'px', top: top + 'px' });
 }
 

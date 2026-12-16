@@ -28,7 +28,7 @@ export interface Resident {
 }
 
 const initial: Resident = {
-  theme: 'dark', glass: true, clarity: 80, reduced: false, shortcut: 'Alt+Q', hotkey: true,
+  theme: 'system', glass: true, clarity: 80, reduced: false, shortcut: 'Alt+Q', hotkey: true,
   floating: true, floatLayer: 'smart', riseMinutes: 10, holdAfterRise: false, countdownMinutes: 10,
   pinned: false, paused: false, manual: false, silent: false,
   fullscreen: true, fullscreenPolicy: 'hide', games: [], exceptions: [], mode: 'quick',

@@ -44,8 +44,9 @@ pub(super) fn sync(app: &AppHandle, glass: bool, clarity: u8) {
             return;
         };
         let hwnd = HWND(handle.0);
-        // Keep both windows readable when even one native backdrop fails.
-        if !set_frost(hwnd, frost) && frost != Frost::Off {
+        // Keep the reading surface opaque. Only the desktop companion samples the backdrop.
+        let effect = if label == "quick" { frost } else { Frost::Off };
+        if !set_frost(hwnd, effect) && effect != Frost::Off {
             unavailable = true;
             set_frost(hwnd, Frost::Off);
         }

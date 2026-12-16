@@ -68,7 +68,7 @@ export function DeskEntry({ controller, input, status }: {
     }} />
     <form className="entry" aria-busy={saving} onSubmit={(e) => { e.preventDefault(); submit(); }}>
       <FilePicker onFiles={attach} disabled={saving} onError={setProblem} />
-      <textarea rows={1} ref={input} placeholder="随手记…" aria-label="随手记" autoComplete="off" spellCheck={false}
+      <textarea rows={1} ref={input} placeholder="想到什么，记下来…" aria-label="随手记" autoComplete="off" spellCheck={false}
         readOnly={saving} value={draft.text} onChange={(e) => { setProblem(''); update({ text: e.currentTarget.value }); }}
         onCompositionStart={() => { composing.current = true; }}
         onCompositionEnd={() => { composing.current = false; }}

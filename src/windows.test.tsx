@@ -110,7 +110,7 @@ describe('主窗日程和备忘导航', () => {
     await act(async () => button('打开原文').click());
     expect(vi.mocked(getMemo).mock.calls.at(-1)?.[0]).toBe(memo.id);
     await act(async () => button('返回日程').click());
-    expect(button('日程').getAttribute('aria-current')).toBe('page');
+    expect(button('今天').getAttribute('aria-current')).toBe('page');
     await act(async () => button('备忘').click());
     expect(container.querySelector('.main-workspace')).not.toBeNull();
   });

@@ -12,8 +12,8 @@ function GlassClarity({ value, save }: { value: number; save: (clarity: number) 
   const [preview, setPreview] = useState<number>();
   useEffect(() => {
     const field = input.current;
-    const shell = field?.closest<HTMLElement>('.desktop-shell');
     if (!field) return;
+    const shell = field.closest<HTMLElement>('.desktop-shell');
     function reset() { shell?.style.removeProperty('--clarity'); }
     // The native change event commits once when the thumb is released.
     function commit() {
@@ -27,7 +27,7 @@ function GlassClarity({ value, save }: { value: number; save: (clarity: number) 
   const caption = current === 100 ? '直透' : current === 0 ? '实色' : `${current}%`;
   return <label className="glass-clarity">玻璃通透度
     <input type="range" min="0" max="100" step="5" ref={input} aria-label="玻璃通透度"
-      value={current} aria-valuetext={caption} onChange={(event) => {
+      value={current} style={{ backgroundSize: current + '% 100%' }} aria-valuetext={caption} onChange={(event) => {
         const next = event.currentTarget.valueAsNumber;
         event.currentTarget.closest<HTMLElement>('.desktop-shell')?.style.setProperty('--clarity', String(next / 100));
         setPreview(next);
@@ -85,7 +85,7 @@ export function ResidentSettings() {
     <label>主题<Choice value={value.theme} onChange={(event) => void change({ theme: event.target.value as Resident['theme'] })}>
       <option value="dark">深色</option><option value="light">浅色</option><option value="system">跟随系统</option>
     </Choice></label>
-    <label>主窗和悬浮窗使用毛玻璃<input type="checkbox" checked={value.glass} onChange={() => void change({ glass: !value.glass })} /></label>
+    <label>悬浮窗使用毛玻璃<input type="checkbox" checked={value.glass} onChange={() => void change({ glass: !value.glass })} /></label>
     {value.glass && <GlassClarity value={value.clarity} save={(clarity) => change({ clarity })} />}
     {value.glass && value.glassUnavailable && <p role="status">
       系统暂时无法显示磨砂，已使用实色背景。重新开启毛玻璃可重试。

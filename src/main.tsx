@@ -14,6 +14,7 @@ import './experience.css';
 import './desk.css';
 import './time-field.css';
 import './secondary.css';
+import './quiet.css';
 import { connectResident } from './resident';
 
 const desktop = isTauri();
@@ -23,7 +24,7 @@ if (!container) throw new Error('找不到 mimo 界面容器。');
 
 if (quick) document.title = 'Mimo · 桌面';
 if (desktop) {
-  document.documentElement.classList.add('acrylic');
+  document.documentElement.classList.add(quick ? 'acrylic' : 'workspace');
   connectResident();
 }
 createRoot(container).render(quick ? <QuickWindow /> : <><MainWindow desktop={desktop} />{desktop && <Frame />}</>);

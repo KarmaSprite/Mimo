@@ -1,9 +1,14 @@
+import { Navigation } from './Today';
+import { ClockPanel } from './ClockControl';
+import { useClock, useDayItems } from './clock';
+import { localDay } from './dates';
+import { ScheduleDialog } from './ScheduleEditor';
 import { localCompletion } from './useCompletion';
 import { DeskEntry, ArchiveShelf } from './DeskEntry';
 import { useTimePrompt } from './TimePrompt';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { Archive, ArrowLeft, ArchiveRestore, CalendarDays, FileText, Search, PanelBottomClose, Plus, Settings, SquarePen, Trash2 } from 'lucide-react';
+import { Archive, ArrowLeft, ArchiveRestore, FileText, Search, PanelBottomClose, Plus, Settings, SquarePen, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { WindowOptions } from './WindowOptions';
 import { FloatingWindow, useFloatMode } from './FloatingWindow';
@@ -116,6 +121,27 @@ function useWindowInterpretation(label: 'main' | 'quick') {
   return { interpretation, refreshStamp, changed, reset };
 }
 
+function RailFocus({ stamp, close }: { stamp: number; close: () => void }) {
+  const clock = useClock(stamp);
+  return <ClockPanel stamp={stamp} clock={clock} onClose={close} />;
+}
+
+function DaySummary({ stamp, close }: { stamp: number; close: () => void }) {
+  const { items, loading, failed, refresh } = useDayItems(localDay(), stamp);
+  const fixed = items.filter((item) => item.startMs != null && ['course','block','fixed'].includes(item.kind));
+  const courses = fixed.filter((item) => item.kind === 'course');
+  const elapsed = fixed.filter((item) => item.endMs && item.endMs <= Date.now());
+  return <ScheduleDialog title="今日统计" onClose={close} busy={false} dismissOutside>
+    {failed ? <button type="button" className="button subtle" onClick={refresh}>重新读取</button> :
+      loading ? <p role="status">正在读取…</p> : <dl className="summary-lines">
+        <div><dt>当天安排</dt><dd>{fixed.length} 项</dd></div>
+        <div><dt>其中课程</dt><dd>{courses.length} 节</dd></div>
+        <div><dt>已结束的时段</dt><dd>{elapsed.length} 个</dd></div>
+        <div><dt>尚未开始</dt><dd>{fixed.filter((item) => item.startMs! > Date.now()).length} 项</dd></div>
+      </dl>}
+  </ScheduleDialog>;
+}
+
 export function MainWindow({ desktop, initialPage }: {
   desktop: boolean;
   initialPage?: 'schedule' | 'list';
@@ -130,9 +156,37 @@ export function MainWindow({ desktop, initialPage }: {
   const [startupWarning, setStartupWarning] = useState('');
   const [hotkeyAvailable, setHotkeyAvailable] = useState<boolean | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [utility, setUtility] = useState<'focus' | 'stats' | null>(null);
+  const [narrow, setNarrow] = useState(() => (window.innerWidth || 1000) < 900);
+  const [todayEntry, setTodayEntry] = useState(0);
+  const consumeToday = useCallback(() => setTodayEntry(0), []);
+  useEffect(() => {
+    const compact = window.matchMedia?.('(max-width: 849px)');
+    if (!compact) return;
+    function adapt() { if (compact.matches) setNarrow(true); }
+    function outside(event: Event) {
+      if (compact.matches && event.target instanceof Element && !event.target.closest('.mimo-nav,.desk-menu')) {
+        setNarrow(true);
+      }
+    }
+    function escape(event: KeyboardEvent) {
+      if (compact.matches && event.key === 'Escape' && !event.isComposing && !event.defaultPrevented) setNarrow(true);
+    }
+    compact.addEventListener?.('change', adapt);
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('focusin', outside);
+    document.addEventListener('keydown', escape);
+    return () => {
+      compact.removeEventListener?.('change', adapt);
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('focusin', outside);
+      document.removeEventListener('keydown', escape);
+    };
+  }, []);
+  const [todaySelected, setTodaySelected] = useState(true);
   const settingsAnchor = useRef<HTMLElement | null>(null);
   useLayoutEffect(() => {
-    const home = document.querySelector<HTMLElement>('.desk-menu .menu-toggle');
+    const home = document.querySelector<HTMLElement>('.nav-settings');
     if (settingsOpen) {
       const current = document.activeElement;
       settingsAnchor.current = current instanceof HTMLElement && current !== document.body && !current.closest('[hidden]')
@@ -207,6 +261,7 @@ export function MainWindow({ desktop, initialPage }: {
         if (previous && !(await previous.flush())) return;
         if (attempt !== navigation.current) return;
         setStartup('ready');
+        setUtility(null);
         setSettingsOpen(false);
         setPage({ kind: 'schedule' });
         window.dispatchEvent(new Event('mimo:reveal-entry'));
@@ -324,13 +379,29 @@ export function MainWindow({ desktop, initialPage }: {
   const openSource = (id: string) => navigate({ kind: 'memo', id });
 
   return (
-    <main className="main-window desktop-shell" data-screen={settingsOpen ? 'settings' : inSchedule ? 'day' : 'notes'}>
+    <main className="main-window desktop-shell" data-narrow={narrow} data-screen={settingsOpen ? 'settings' : inSchedule ? 'day' : 'notes'}>
+      <Navigation narrow={narrow} toggle={() => setNarrow(!narrow)}
+        current={utility ?? (settingsOpen ? 'settings' : inSchedule ? todaySelected ? 'today' : 'schedule' : 'notes')}
+        choose={(next) => {
+          if (window.innerWidth < 850) setNarrow(true);
+          if (next === 'stats' || next === 'focus') { setUtility(next); return; }
+          if (next === 'settings') { reset(); setSettingsOpen(true); return; }
+          setSettingsOpen(false);
+          if (next === 'notes') { navigate({ kind: 'list' }, 'active'); return; }
+          if (next === 'today') {
+            setTodaySelected(true);
+            setTodayEntry((old) => old + 1);
+            if (!inSchedule || page.suggestionEntry) navigate({ kind: 'schedule' }, 'active');
+          } else {
+            setTodaySelected(false);
+            navigate({ kind: 'schedule', suggestionEntry: ++scheduleEntries.current });
+          }
+        }} />
+      {utility === 'focus' && <RailFocus stamp={refreshStamp} close={() => setUtility(null)} />}
+      {utility === 'stats' && <DaySummary stamp={refreshStamp} close={() => setUtility(null)} />}
       <header className="desk-bar" data-tauri-drag-region>
-        <WindowOptions label="Mimo 菜单" icon={<Mark />} className="desk-menu">
-          <button type="button" aria-label="日程" aria-current={inSchedule ? 'page' : undefined} onClick={() => { setSettingsOpen(false); navigate({ kind: 'schedule', suggestionEntry: ++scheduleEntries.current }); }}><CalendarDays size={16} />日程</button>
-          <button type="button" aria-label="备忘" onClick={() => { setSettingsOpen(false); navigate({ kind: 'list' }, 'active'); }}><FileText size={16} />全部备忘</button>
+        <WindowOptions label="Mimo 菜单" icon={<><Mark /><span className="nav-name">Mimo</span></>} className="desk-menu">
           <button type="button" disabled={busy} onClick={() => { setSettingsOpen(false); navigate({ kind: 'compose' }, 'active'); }}><SquarePen size={16} />新建长备忘</button>
-          <button type="button" aria-label="设置" aria-keyshortcuts="Control+," title="设置 (Ctrl+,)" onClick={() => { reset(); setSettingsOpen(true); }}><Settings size={16} />设置</button>
           <button type="button" disabled={busy} onClick={() => run('hide_window')}><PanelBottomClose size={16} />收起主窗</button>
         </WindowOptions>
         {!inSchedule && !settingsOpen && <button type="button" className="desk-back" onClick={() => navigate({ kind: 'schedule' }, 'active')}><ArrowLeft size={16} />日程</button>}
@@ -351,7 +422,8 @@ export function MainWindow({ desktop, initialPage }: {
 
       {settingsOpen && <UnderstandingSettings onBack={() => setSettingsOpen(false)} onChanged={reset} />}
       {inSchedule && !settingsOpen && (
-        <ScheduleView refreshStamp={refreshStamp}
+        <ScheduleView refreshStamp={refreshStamp} todayEntry={todayEntry} onTodayShown={consumeToday} onDayState={setTodaySelected}
+          countdownMinutes={resident.countdownMinutes}
           archive={<ArchiveShelf onChange={() => { collection.refresh(); reset(); }}
             onRead={(id) => navigate({ kind: 'memo', id, fromSchedule: true }, 'archived')} />}
           quickNote={<>

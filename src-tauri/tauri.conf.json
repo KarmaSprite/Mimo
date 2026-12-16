@@ -21,7 +21,7 @@
         "center": true,
         "shadow": false,
         "dragDropEnabled": false,
-        "transparent": true,
+        "transparent": false,
         "decorations": false
       },
       { "label": "quick", "create": false, "title": "Mimo · 桌面", "width": 300, "height": 150, "visible": false, "focus": false, "shadow": false, "transparent": true,

@@ -373,11 +373,11 @@ describe('G06 悬浮窗', () => {
     await act(async () => vi.advanceTimersByTimeAsync(48));
     expect(heights().at(-1)).toBeLessThan(turningPoint);
     await click('展开日程');
-    await act(async () => vi.advanceTimersByTimeAsync(260));
+    await act(async () => vi.advanceTimersByTimeAsync(350));
     expect(heights().at(-1)).toBe(166);
     expect(last.closest('[inert]')).toBeNull();
     await click('收起日程');
-    await act(async () => vi.advanceTimersByTimeAsync(240));
+    await act(async () => vi.advanceTimersByTimeAsync(350));
     expect(heights().at(-1)).toBe(108);
     expect(host.querySelectorAll('.float-note')).toHaveLength(2);
     expect(invoke).not.toHaveBeenCalledWith('hide_window');

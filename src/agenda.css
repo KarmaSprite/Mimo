@@ -139,8 +139,8 @@
 .day-items[data-turn=next] { --day-shift: 11px; }
 .day-loading { margin: 10px 0; font-size: 14px; color: var(--secondary); }
 @media (prefers-reduced-motion: no-preference) {
-  :root:not([data-motion=reduced]) .day-items[data-turn] { animation: change-day 185ms cubic-bezier(.19,.78,.29,1); }
-  :root:not([data-motion=reduced]) .day-calendar { animation: desk-pop 165ms cubic-bezier(.16,.85,.32,1); }
+  :root:not([data-motion=reduced]) .day-items[data-turn] { animation: change-day var(--motion-date) var(--ease-settle); }
+  :root:not([data-motion=reduced]) .day-calendar { animation: desk-pop var(--motion-pop) var(--ease-settle); }
   :root:not([data-motion=reduced]) .day-loading { animation: desk-in 100ms 150ms backwards; }
 }
 @keyframes change-day { from { opacity: .28; transform: translateX(var(--day-shift)); } }
@@ -408,7 +408,7 @@
 .float-note:has(input:checked) span { text-decoration: line-through; opacity: .72; }
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-motion=reduced]) .agenda :is(.agenda-row-line, .schedule-timed-row > *) {
-    transition: translate 150ms var(--ease-settle);
+    transition: translate var(--motion-drop) var(--ease-settle);
   }
   :root:not([data-motion=reduced]) .agenda [data-drop=before] > :is(.agenda-row-line,.schedule-time,.schedule-event) { translate: 0 7px; }
   :root:not([data-motion=reduced]) .agenda [data-drop=after] > :is(.agenda-row-line,.schedule-time,.schedule-event) { translate: 0 -7px; }
@@ -416,7 +416,7 @@
   :root:not([data-motion=reduced]) .agenda-row[data-saving] .is-checked {
     text-decoration: none;
     background: linear-gradient(currentColor,currentColor) no-repeat 0 55% / 100% 1px;
-    animation: agenda-strike 130ms 45ms both ease-out;
+    animation: agenda-strike calc(var(--motion-check) * .6) 45ms both ease-out;
   }
 }
 @keyframes agenda-check-in { from { scale: .48; opacity: 0; } }

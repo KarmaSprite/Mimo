@@ -33,6 +33,18 @@ export function ClockButton({ clock, onOpen, icon = 'timer', compact = false }: 
   </button>;
 }
 
+function Dial({ value, progress }: { value: string; progress?: number }) {
+  return <div className="focus-dial">
+    <svg aria-hidden="true" viewBox="0 0 112 112" fill="none" strokeWidth="4">
+      <circle cx="56" cy="56" r="53" stroke="var(--rule)" />
+      {progress !== undefined && <circle cx="56" cy="56" r="53" stroke="var(--success)" strokeLinecap="round"
+        transform="rotate(-90 56 56)" pathLength="1" strokeDasharray="1" strokeDashoffset={1 - progress} />}
+    </svg>
+    <strong data-long={value.length > 5 || undefined} role={progress === undefined ? undefined : 'timer'}
+      aria-label={progress === undefined ? undefined : '专注剩余时间'}>{value}</strong>
+  </div>;
+}
+
 export function ClockPanel({ clock, stamp, onClose }: { clock: Clock; stamp: number; onClose: () => void }) {
   const { state, countdown, busy, error, request } = clock;
   const [minutes, setMinutes] = useState('25');
@@ -58,12 +70,12 @@ export function ClockPanel({ clock, stamp, onClose }: { clock: Clock; stamp: num
     {!state && !error && <p role="status">正在同步…</p>}
     {state && <div className="clock-panel">
       {!focus && <div className="clock-face">
-        <strong>{validDuration ? clockDuration(+minutes * 60000) : '–:––'}</strong>
+        <Dial value={validDuration ? clockDuration(+minutes * 60000) : '–:––'} />
         <span>{selected?.title || '自由专注'}</span>
       </div>}
       {focus && <section aria-label="本次专注" className="clock-session">
         <p>{focus.title || (focus.taskId ? '已隐藏' : '自由专注')}</p>
-        <strong role="timer" aria-label="专注剩余时间">{countdown}</strong>
+        <Dial value={countdown} progress={clock.progress} />
         <p>{focus.finished ? '本轮已结束' : focus.running ? '专注中' : '已暂停'} · 已专注 {clock.elapsed}</p>
         <div className="clock-actions">
           {active && <button type="button" className="button primary" data-initial-focus disabled={busy} onClick={() => void request({ action: focus.running ? 'pause' : 'resume' })}>
