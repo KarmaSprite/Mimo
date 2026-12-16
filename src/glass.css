@@ -19,7 +19,7 @@
     --danger: #ffb6a7;
     --danger-fill: #543542;
     --brand-mark: white;
-    --shadow: inset 0 1px rgb(255 255 255 / 4%), 0 3px 10px rgb(6 13 32 / 9%);
+    --shadow: 0 3px 10px rgb(6 13 32 / 9%);
     --menu-shadow: 0 12px 38px rgb(5 10 25 / 38%);
     scrollbar-color: rgb(199 213 250 / 35%) transparent;
     scrollbar-width: thin;
@@ -62,7 +62,7 @@
 
   .main-window .button.primary {
     border-color: rgb(255 255 255 / 38%);
-    box-shadow: inset 0 1px rgb(255 255 255 / 26%), 0 2px 6px rgb(9 18 42 / 16%);
+    box-shadow: 0 2px 6px rgb(9 18 42 / 16%);
   }
 
   .main-window :is(.search-field, .rich-editor, .composer-surface, .settings-option:not(:has(input:checked))) {

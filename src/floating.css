@@ -3,7 +3,6 @@
   --event-stripe: var(--green);
   --next-stripe: var(--warning);
   --current-fill: color-mix(in srgb, var(--paper) 46%, transparent);
-  --current-edge: rgb(255 255 255 / 13%);
   --float-tint: rgb(30 37 51 / calc(1 - .42 * var(--clarity, .8)));
   --secondary: #dce4f2;
   position: relative;
@@ -20,12 +19,11 @@
 :root[data-theme=light] .quick-window[data-mode] {
   --float-tint: rgb(246 248 254 / calc(1 - .35 * var(--clarity, .8)));
   --secondary: #394962;
-  --current-edge: rgb(255 255 255 / 62%);
 }
 @media (forced-colors: none) and (prefers-reduced-transparency: no-preference) {
   :root.acrylic[data-glass=on] .quick-window[data-mode] {
     background: var(--float-tint);
-    box-shadow: inset 0 1px var(--current-edge);
+    box-shadow: none;
   }
 }
 .quick-window[data-mode] :is(.quick-header, .float-bar) {
@@ -157,7 +155,7 @@
 }
 .float-next {
   background: var(--current-fill);
-  box-shadow: inset 0 1px var(--current-edge);
+  box-shadow: none;
   padding-block: 5px;
 }
 .float-content :is(.float-next, .float-follow):has(.float-summary:hover) {

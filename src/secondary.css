@@ -37,7 +37,7 @@
 :root .desktop-shell .main-compose .composer-surface,
 :root .desktop-shell .memo-editor .rich-editor {
   border: 1px solid var(--line); border-radius: 16px; background: color-mix(in srgb, var(--field) 75%, transparent);
-  padding-inline: 12px; box-shadow: inset 0 1px #ffffff09;
+  padding-inline: 12px; box-shadow: none;
 }
 :root .desktop-shell .main-compose .composer-surface:focus-within,
 :root .desktop-shell .memo-editor .rich-editor:focus-within { border-color: color-mix(in srgb,var(--accent) 60%,transparent); }

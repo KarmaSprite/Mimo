@@ -91,7 +91,13 @@
 :root { scrollbar-color: color-mix(in srgb, var(--secondary) 38%, transparent) transparent; scrollbar-width: thin; }
 :root :is(input,textarea,[contenteditable]) { caret-color: var(--accent); }
 :root ::selection { background: var(--selected-line); color: var(--ink); }
-:root :is(button,summary,input,textarea,[tabindex]):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+@media (forced-colors: none) {
+  :root :is(.main-window,.quick-window) :is(button,summary,input,textarea,[tabindex]):focus-visible {
+    outline: 1px solid var(--accent);
+    outline-offset: 2px;
+  }
+  :root .welcome #welcome-heading:focus, :root .entry-area .entry textarea:focus-visible { outline: none; }
+}
 :root svg.lucide { stroke-width: 1.7; flex: none; }
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-motion=reduced]) :is(button,summary) {
@@ -135,24 +141,45 @@
 :root .desk-menu .brand-mark { width: 34px; height: 19px; }
 .nav-name { font-size: 17px; font-weight: 600; }
 .mimo-nav {
+  --nav-height: 41px;
+  --nav-top: 66px;
+  --nav-bottom: 19px;
+  --nav-inset: 12px;
   grid-area: 1 / 1 / -1 / 2;
   display: flex;
   flex-direction: column;
   gap: var(--space);
   background: var(--sidebar);
-  padding: 66px 12px 19px;
+  padding: var(--nav-top) var(--nav-inset) var(--nav-bottom);
   min-width: 0;
   user-select: none;
   position: relative;
 }
+.nav-track {
+  position: absolute;
+  inset: var(--nav-top) var(--nav-inset) var(--nav-bottom);
+  pointer-events: none;
+  container-type: size;
+}
+.nav-track::before {
+  content: "";
+  display: block;
+  height: var(--nav-height);
+  border-radius: var(--radius);
+  background: var(--selected);
+  transform: translateY(calc(var(--nav-index) * (100% + var(--space))));
+}
+/* Settings is anchored to the bottom of the track, independently of the list. */
+.nav-track[data-pinned]::before { transform: translateY(calc(100cqh - 100%)); }
 .mimo-nav button {
+  position: relative;
   font-size: var(--type-body);
   font-weight: 480;
   line-height: 1;
   display: flex;
   justify-content: flex-start;
   align-items: center;
-  height: 41px;
+  height: var(--nav-height);
   gap: 13px;
   color: var(--ink);
   padding-inline: 13px;
@@ -164,7 +191,7 @@
 }
 .mimo-nav button svg { color: var(--secondary); }
 .mimo-nav button:hover { background: var(--hover); }
-.mimo-nav button[aria-current] { color: var(--accent); background: var(--selected); font-weight: 600; }
+.mimo-nav button[aria-current] { color: var(--accent); background: transparent; font-weight: 600; }
 .mimo-nav button[aria-current] svg { color: inherit; stroke-width: 2; }
 .mimo-nav .nav-settings { margin-top: auto; }
 .mimo-nav .nav-toggle {
@@ -331,7 +358,7 @@
   border: 1px solid var(--rule);
   padding: 6px;
 }
-:root .desktop-shell .entry:focus-within { border-color: var(--blue); box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 11%, transparent); }
+:root .desktop-shell .entry:focus-within { border-color: color-mix(in srgb, var(--accent) 72%, var(--line)); box-shadow: none; }
 :root .desktop-shell .entry textarea { font-size: var(--type-body); line-height: 22px; }
 :root .desktop-shell .entry .image-picker span { display: none; }
 :root .desktop-shell .entry .image-picker { width: 29px; min-width: 29px; padding: 0; justify-content: center; }
@@ -398,7 +425,7 @@
 :root .quick-window .float-follow { padding-block: 5px; }
 :root .quick-window .float-follow .float-summary { align-items: baseline; gap: 10px; }
 :root .quick-window .float-follow .float-summary span { font-size: 12px; }
-:root .quick-window .float-next { box-shadow: inset 0 1px var(--current-edge), 0 2px 9px #18264109; }
+:root .quick-window .float-next { box-shadow: 0 2px 9px #18264109; }
 :root .quick-window .float-bar:is(:hover,:focus-within) .clock-button { color: var(--ink); }
 :root .quick-window .float-bar h1 { touch-action: none; }
 :root .quick-window .float-bar h1:active { cursor: grabbing; }
@@ -421,6 +448,7 @@
   :root:not([data-motion=reduced]) .float-progress i { transition: transform var(--motion-date) var(--ease-settle); }
 }
 @media (forced-colors: active) {
+  .nav-track { display: none; }
   .mimo-nav button[aria-current], .is-current { outline: 1px solid Highlight; outline-offset: -2px; }
   :root .quick-window[data-mode] { background: Canvas; color: CanvasText; }
 }
@@ -487,7 +515,11 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-motion=reduced]) .focus-dial circle { transition: stroke-dashoffset var(--motion-date) var(--ease-settle); }
-  :root:not([data-motion=reduced]) .mimo-nav button { transition: color var(--motion-hover), background var(--motion-hover), scale var(--motion-press); }
+  :root:not([data-motion=reduced]) .nav-track::before {
+    transition: transform var(--motion-check) var(--ease-settle);
+  }
+  :root:not([data-motion=reduced]) .mimo-nav button { transition: color var(--motion-hover), background-color var(--motion-hover), scale var(--motion-press); }
+  :root:not([data-motion=reduced]) .mimo-nav button svg { transition: color var(--motion-hover), stroke-width var(--motion-hover); }
   :root:not([data-motion=reduced]) .quick-window .float-bar :is(.clock-button,.float-fold) { transition: opacity var(--motion-hover), background var(--motion-hover); }
   :root:not([data-motion=reduced]) .agenda-check input { transition: background var(--motion-hover), border-color var(--motion-hover); }
 }

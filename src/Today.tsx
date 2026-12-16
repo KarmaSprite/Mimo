@@ -1,5 +1,5 @@
 import { TimeDigits } from './TimeDigits';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { CalendarDays, ChartNoAxesColumn, House, NotebookPen, PanelLeft, Settings, Timer } from 'lucide-react';
 import { clockDuration } from './clock';
 import type { ScheduleItem } from './schedule';
@@ -13,7 +13,10 @@ const links = [
 export function Navigation({ current, narrow, toggle, choose }: {
   current: Destination; narrow: boolean; toggle: () => void; choose: (next: Destination) => void;
 }) {
+  const index = links.findIndex(([id]) => id === current);
   return <nav className="mimo-nav" aria-label="主导航">
+    <div aria-hidden="true" className="nav-track" data-pinned={current === 'settings' || undefined}
+      style={{ '--nav-index': index } as CSSProperties} />
     <button type="button" className="nav-toggle" title={narrow ? '展开导航' : '收起导航'}
       aria-label={narrow ? '展开导航' : '收起导航'} aria-expanded={!narrow} onClick={toggle}>
       <PanelLeft size={17} />
