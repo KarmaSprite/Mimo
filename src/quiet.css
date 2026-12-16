@@ -179,7 +179,6 @@
 [data-narrow=true] .mimo-nav button:not(.nav-toggle) { padding-inline: 10px; }
 [data-narrow=true] .mimo-nav .nav-toggle { right: -41px; }
 [data-narrow=true] :is(.nav-name,.mimo-nav span) { display: none; }
-[data-narrow=true] .desk-menu { margin-right: 46px; }
 .summary-lines { margin: 10px 0 0; }
 .summary-lines div { display: flex; justify-content: space-between; padding: 13px 2px; border-top: 1px solid var(--rule); }
 .summary-lines dd { margin: 0; font-weight: 600; }
@@ -350,7 +349,6 @@
   :root .desktop-shell[data-narrow=false] > .mimo-nav { position: absolute; inset: 0 auto 0 0; z-index: 23; width: var(--rail); box-shadow: var(--menu-shadow); }
   :root .desktop-shell[data-narrow=false] { grid-template-columns: 64px minmax(0,1fr); }
   :root .desktop-shell[data-narrow=false] .desk-bar { padding-left: 6px; }
-  :root .desktop-shell[data-narrow=false] .desk-menu { margin-right: 42px; }
   :root .mimo-nav .nav-toggle { right: 3px; }
   :root [data-narrow=true] .mimo-nav .nav-toggle { right: -40px; }
 }
@@ -569,3 +567,23 @@
   :root:not([data-motion=reduced]) .desktop-shell[data-arriving] { animation: welcome-arrival var(--motion-date) var(--ease-settle); }
 }
 @keyframes welcome-arrival { from { opacity: .58; } }
+
+/* The rail toggle lives above the title bar. Reserve its entire hit area before status and back. */
+:root .desktop-shell .desk-bar .desk-menu {
+  flex: 0 0 auto;
+  min-inline-size: calc(var(--rail) - 6px);
+  pointer-events: none;
+}
+:root .desktop-shell .desk-bar .desk-menu > :is(button, div:not([inert])) { pointer-events: auto; }
+:root .desktop-shell[data-narrow=true] .desk-bar .desk-menu { min-inline-size: 101px; }
+:root .desktop-shell .desk-bar .desk-menu > [inert] button { pointer-events: none; }
+:root .desktop-shell .desk-bar > [role=status] {
+  min-width: 0;
+  white-space: nowrap;
+}
+:root .desktop-shell .desk-bar > [role=status] .desk-back {
+  max-width: 100%;
+  white-space: nowrap;
+  color: var(--secondary);
+}
+:root .desktop-shell .desk-bar > [role=status] .desk-back:hover { background: var(--hover); color: var(--ink); }
