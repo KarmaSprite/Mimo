@@ -1,0 +1,48 @@
+/* Keep the hit area still on long rows. Compact controls compress under the finger. */
+@media (forced-colors: none) {
+  :root :is(.main-window,.quick-window,.context-menu) :is(button:enabled,summary):active:is(:hover,:focus-visible) {
+    box-shadow: none;
+    background-color: color-mix(in srgb, var(--ink) 11%, transparent);
+  }
+  :root :is(.main-window,.quick-window) button.primary:enabled:active:is(:hover,:focus-visible) {
+    background-color: color-mix(in srgb, var(--accent) 85%, black);
+  }
+  :root :is(.main-window,.quick-window) :is(.danger,.button.danger):enabled:active:is(:hover,:focus-visible) {
+    background-color: color-mix(in srgb, currentColor 14%, transparent);
+  }
+  :root :is(.main-window,.quick-window) :is(.memo-row,.scope-button,.preferences-nav button,.choice-button,.float-summary,.float-empty,.nav-toggle):focus-visible {
+    outline-offset: -2px;
+  }
+  :root :is(.main-window,.quick-window) :is(button,summary):disabled { cursor: default; }
+  :root :is(.main-window,.quick-window) input[type=number]::-webkit-inner-spin-button { appearance: none; }
+  :root :is(input,textarea)::placeholder { opacity: 1; color: var(--secondary); }
+  :root :is(.main-window,.quick-window) input[type=search]::-webkit-search-cancel-button { appearance: none; }
+  :root :is(.main-window,.quick-window,.context-menu) :where(button,summary,input,textarea) { -webkit-tap-highlight-color: transparent; }
+  :root :is(.main-window,.quick-window,.context-menu) * { scrollbar-width: thin; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion=reduced]) :is(.main-window,.quick-window,.context-menu) :is(button,summary) {
+    transition: color 110ms, background-color 125ms, opacity 115ms,
+      scale 185ms var(--ease-settle), box-shadow 140ms, border-color 120ms;
+  }
+  :root:not([data-motion=reduced]) :is(.main-window,.quick-window) :is(.button,.scope-button,.course-time,.clock-button) {
+    --press-scale: .982;
+  }
+  :root:not([data-motion=reduced]) :is(.main-window,.quick-window) :is(.icon-button,.day-grid button,.nav-toggle,.clock-button.compact) {
+    --press-scale: .935;
+  }
+  :root:not([data-motion=reduced]) :is(.main-window,.quick-window) :is(button:enabled,summary):active:is(:hover,:focus-visible) {
+    scale: var(--press-scale, 1);
+    transition-duration: 35ms;
+    transition-timing-function: ease-out;
+  }
+  :root:not([data-motion=reduced]) :is(.mimo-nav button:not(.nav-toggle),.preferences-nav button,.context-menu button) > svg {
+    transition: scale 170ms var(--ease-settle), color 120ms, stroke-width 120ms;
+  }
+  :root:not([data-motion=reduced]) :is(.mimo-nav button:not(.nav-toggle),.preferences-nav button,.context-menu button):enabled:active:is(:hover,:focus-visible) > svg {
+    scale: .9;
+    transition-duration: 40ms;
+  }
+  :root:not([data-motion=reduced]) :is(.agenda-check,.float-note):active:hover input:enabled { scale: .88; }
+  :root:not([data-motion=reduced]) .context-menu button:enabled:active { transition-duration: 30ms; }
+}

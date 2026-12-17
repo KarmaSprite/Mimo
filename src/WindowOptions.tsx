@@ -44,17 +44,18 @@ export function WindowOptions({ children, icon, label = '更多窗口操作', cl
           setOpen(true);
           requestAnimationFrame(() => {
             const buttons = menu.current?.querySelectorAll<HTMLButtonElement>('button:enabled:not(.menu-toggle)');
-            if (buttons?.length) buttons[event.key === 'ArrowUp' ? buttons.length - 1 : 0].focus();
+            if (menu.current?.dataset.open === 'true' && buttons?.length) buttons[event.key === 'ArrowUp' ? buttons.length - 1 : 0].focus();
           });
         }
         return;
       }
-      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
         const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button:enabled'))
           .filter((item) => item !== trigger.current && item.getClientRects().length);
         if (!buttons.length) return;
         const current = buttons.indexOf(event.target as HTMLButtonElement);
-        const index = event.key === 'ArrowDown' ? current + 1 : (current < 0 ? 0 : current) - 1;
+        const index = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 :
+          event.key === 'ArrowDown' ? current + 1 : (current < 0 ? 0 : current) - 1;
         buttons[(index + buttons.length) % buttons.length].focus();
         event.preventDefault();
         return;

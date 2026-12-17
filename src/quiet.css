@@ -99,14 +99,7 @@
   :root .welcome #welcome-heading:focus, :root .entry-area .entry textarea:focus-visible { outline: none; }
 }
 :root svg.lucide { stroke-width: 1.7; flex: none; }
-@media (prefers-reduced-motion: no-preference) {
-  :root:not([data-motion=reduced]) :is(button,summary) {
-    transition: color var(--motion-hover), background-color var(--motion-hover), opacity var(--motion-hover),
-      scale var(--motion-press) var(--ease-press), box-shadow var(--motion-hover), border-color var(--motion-hover);
-  }
-  :root:not([data-motion=reduced]) button:enabled:active:hover { scale: .97; }
-  :root:not([data-motion=reduced]) .window-frame button { scale: 1; }
-}
+
 
 :root .main-window.desktop-shell {
   --rail: clamp(166px,18vw,210px);
@@ -515,9 +508,6 @@
   :root:not([data-motion=reduced]) .nav-track::before {
     transition: transform var(--motion-check) var(--ease-settle);
   }
-  :root:not([data-motion=reduced]) .mimo-nav button { transition: color var(--motion-hover), background-color var(--motion-hover), scale var(--motion-press); }
-  :root:not([data-motion=reduced]) .mimo-nav button svg { transition: color var(--motion-hover), stroke-width var(--motion-hover); }
-  :root:not([data-motion=reduced]) .quick-window .float-bar :is(.clock-button,.float-fold) { transition: opacity var(--motion-hover), background var(--motion-hover); }
   :root:not([data-motion=reduced]) .agenda-check input { transition: background var(--motion-hover), border-color var(--motion-hover); }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -560,7 +550,6 @@
   :root:not([data-motion=reduced]) .desktop-shell .agenda .entry {
     transition: border-color var(--motion-hover), box-shadow var(--motion-pop), background-color var(--motion-hover);
   }
-  :root:not([data-motion=reduced]) .desktop-shell .entry button[type=submit] { transition: background-color var(--motion-hover), color var(--motion-hover), scale var(--motion-press); }
   :root:not([data-motion=reduced]) .agenda .agenda-row .agenda-grip,
   :root:not([data-motion=reduced]) .agenda .agenda-more > summary { transition: opacity var(--motion-hover), background-color var(--motion-hover); }
   :root:not([data-motion=reduced]) .day-history[aria-expanded=true] + .schedule-timeline .schedule-timed-row:has(.is-past) { animation: mimo-arrive var(--motion-pop) var(--ease-settle); }

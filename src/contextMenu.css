@@ -31,7 +31,7 @@
   cursor: default;
 }
 .context-menu button:disabled { opacity: .45; }
-.context-menu button:enabled:is(:hover,[data-active]) { background: var(--selected); }
+.context-menu button:enabled[data-active] { background: var(--selected); }
 .context-menu kbd {
   margin-left: auto;
   padding: 0;
@@ -63,5 +63,11 @@
 @keyframes menu-show { from { opacity: .25; } }
 @media (forced-colors: active) {
   .context-menu { background: Canvas; border-color: CanvasText; }
-  .context-menu button:enabled:is(:hover,[data-active]) { outline: 1px solid Highlight; }
+  .context-menu button:enabled[data-active] { outline: 1px solid Highlight; }
+}
+.context-menu:not(:has([data-active])) button:enabled:hover { background: var(--selected); }
+.context-menu:has(button > svg) button:not(:has(> svg))::before { content: ""; flex: 0 0 15px; }
+.context-menu button { user-select: none; }
+@media (forced-colors: active) {
+  .context-menu button:enabled:hover { outline: 1px solid Highlight; }
 }

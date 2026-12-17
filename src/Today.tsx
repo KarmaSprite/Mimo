@@ -15,7 +15,17 @@ export function Navigation({ current, narrow, toggle, choose, unread }: {
   current: Destination; narrow: boolean; toggle: () => void; choose: (next: Destination) => void;
 }) {
   const index = links.findIndex(([id]) => id === current);
-  return <nav className="mimo-nav" aria-label="主导航">
+  return <nav className="mimo-nav" aria-label="主导航" onKeyDown={event => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing || event.keyCode === 229) return;
+    if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return;
+    const items = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button:enabled:not(.nav-toggle)'));
+    const at = items.indexOf(event.target as HTMLButtonElement);
+    if (at < 0) return;
+    event.preventDefault();
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 :
+      (at + (event.key === 'ArrowUp' ? -1 : 1) + items.length) % items.length;
+    items[next].focus({ preventScroll: true });
+  }}>
     <div aria-hidden="true" className="nav-track" data-pinned={current === 'settings' || undefined}
       style={{ '--nav-index': index } as CSSProperties} />
     <button type="button" className="nav-toggle" title={narrow ? '展开导航' : '收起导航'}
@@ -25,7 +35,7 @@ export function Navigation({ current, narrow, toggle, choose, unread }: {
     {links.map(([id, name, Icon]) => <button key={id} type="button" className={'nav-' + id}
       data-unread={id === 'stats' && unread || undefined}
       aria-description={id === 'stats' && unread ? '有新勋章' : undefined}
-      aria-label={name} title={id === 'stats' && unread ? '统计 · 有新勋章' : name} aria-current={current === id ? 'page' : undefined}
+      aria-label={name} title={id === 'stats' && unread ? '统计 · 有新勋章' : narrow ? name : undefined} aria-current={current === id ? 'page' : undefined}
       onClick={() => choose(id)}>
       <Icon size={19} /><span>{name}</span>
     </button>)}

@@ -8,7 +8,7 @@ type Action = {
   name: string; icon?: LucideIcon; shortcut?: string; disabled?: boolean;
   run: () => void | Promise<void>;
 };
-type Menu = { x: number; y: number; anchor: HTMLElement; actions: Action[]; host: HTMLElement };
+type Menu = { keyboard: boolean; x: number; y: number; anchor: HTMLElement; actions: Action[]; host: HTMLElement };
 type Field = HTMLInputElement | HTMLTextAreaElement;
 const plain = (el: HTMLElement): el is Field => el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement;
 
@@ -107,7 +107,7 @@ export function ContextMenu() {
       if (anchor.matches('input,textarea,[contenteditable=true]')) anchor.focus({ preventScroll: true });
       const rect = anchor.getBoundingClientRect();
       const keyboard = !event.clientX && !event.clientY;
-      setMenu({ anchor, actions, x: keyboard ? rect.left + 8 : event.clientX, y: keyboard ? rect.bottom : event.clientY,
+      setMenu({ anchor, actions, keyboard, x: keyboard ? rect.left + 8 : event.clientX, y: keyboard ? rect.bottom : event.clientY,
         host: anchor.closest('dialog[open]') ?? document.body });
     }
     document.addEventListener('contextmenu', open);
@@ -130,6 +130,9 @@ export function ContextMenu() {
     const top = y + box.height + 6 > innerHeight ? y - box.height : y;
     node.style.left = Math.max(6, Math.min(left, innerWidth - box.width - 6)) + 'px';
     node.style.top = Math.max(6, Math.min(top, innerHeight - box.height - 6)) + 'px';
+    // Keep the editor focused so the selection survives keyboard and pointer use.
+    const first = node.querySelector<HTMLButtonElement>('button:enabled');
+    if (first && menu.keyboard) first.dataset.active = 'true';
     const close = () => setMenu(undefined);
     const outside = (e: Event) => { if (!node.contains(e.target as Node)) close(); };
     const key = (e: KeyboardEvent) => {
@@ -137,11 +140,14 @@ export function ContextMenu() {
       const buttons = [...node.querySelectorAll<HTMLButtonElement>('button:enabled')];
       const index = buttons.findIndex(b => b.dataset.active);
       if (e.key === 'Tab') { close(); return; }
-      if (!['Escape', 'Enter', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) { close(); return; }
+      if (!['Escape', 'Enter', ' ', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) { close(); return; }
       e.stopPropagation();
       e.preventDefault();
       if (e.key === 'Escape') { close(); return; }
-      if (e.key === 'Enter') { if (!e.repeat && index >= 0) buttons[index]?.click(); return; }
+      if (e.key === 'Enter' || e.key === ' ') {
+        if (!e.repeat && index >= 0) buttons[index]?.click();
+        return;
+      }
       const next = e.key === 'Home' ? 0 : e.key === 'End' ? buttons.length - 1 :
         e.key === 'ArrowDown' ? (index + 1) % buttons.length : index <= 0 ? buttons.length - 1 : index - 1;
       for (const b of buttons) delete b.dataset.active;
@@ -180,7 +186,9 @@ export function ContextMenu() {
   return createPortal(<div className="context-menu" popover="manual" role="menu" aria-label="快捷操作" ref={popup}
     onMouseDown={e => e.preventDefault()}
     onPointerMove={e => {
+      const row = (e.target as Element).closest('button:enabled');
       for (const button of e.currentTarget.querySelectorAll('button[data-active]')) button.removeAttribute('data-active');
+      if (row instanceof HTMLButtonElement) row.dataset.active = 'true';
     }}>
     {menu.actions.map(({ name, icon: Icon, shortcut, disabled, run }, i) =>
       <button type="button" role="menuitem" tabIndex={-1} key={i} disabled={disabled} onClick={async () => {

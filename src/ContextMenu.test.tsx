@@ -65,3 +65,18 @@ it('右键保留选区，剪贴板返回前改变选区时不会覆盖新位置'
   act(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
   expect(field.selectionEnd - field.selectionStart).toBe(field.value.length);
 });
+
+it('键盘呼出后跳过禁用项，空格执行一次，保留文字焦点', async () => {
+  const field = host.querySelector('textarea')!;
+  field.focus();
+  field.setSelectionRange(0, 0);
+  act(() => { field.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })); });
+  const first = document.querySelector('[role=menuitem]:enabled');
+  expect(first?.getAttribute('data-active')).toBe('true');
+  for (const key of ['End', ' ']) {
+    await act(async () => { field.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })); });
+  }
+  expect(document.querySelector('[role=menu]')).toBeNull();
+  expect(document.activeElement).toBe(field);
+  expect(field.selectionEnd).toBe(field.value.length);
+});
