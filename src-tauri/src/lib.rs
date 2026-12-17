@@ -27,6 +27,7 @@ use tauri::{
 struct Desktop {
     hotkey: AtomicBool,
     capturing: AtomicBool,
+    webview_dir: std::path::PathBuf,
     quick: Mutex<QuickSession>,
 }
 
@@ -113,6 +114,7 @@ fn quick_ready(window: WebviewWindow, state: tauri::State<'_, Desktop>) -> tauri
     #[cfg(windows)]
     platform::chrome::repaint(windows::Win32::Foundation::HWND(window.hwnd()?.0));
     if window.label() == "quick" {
+        resident::widget_ready(window.app_handle());
         window
             .app_handle()
             .emit_to("quick", "float-mode", resident::mode(window.app_handle()))?;
@@ -126,8 +128,8 @@ fn quick_ready(window: WebviewWindow, state: tauri::State<'_, Desktop>) -> tauri
     Ok(())
 }
 
-// This is a retention hint. Keep the document and native event bridge alive
-// for unsaved input, masked memos and hotkey capture on older runtimes too.
+// Hide the controller and hint at lower memory use without suspending the
+// event bridge needed for drafts, masked memos, exit and hotkey capture.
 fn background_memory(window: &WebviewWindow, hidden: bool) {
     #[cfg(windows)]
     {
@@ -138,7 +140,10 @@ fn background_memory(window: &WebviewWindow, hidden: bool) {
         use webview_core::Interface;
         let _ = window.with_webview(move |webview| unsafe {
             // Use the WebView's UI thread and never retain the COM interface.
-            let Ok(core) = webview.controller().CoreWebView2() else {
+            // A hidden parent HWND alone need not change document.visibilityState.
+            let controller = webview.controller();
+            let _ = controller.SetIsVisible(!hidden);
+            let Ok(core) = controller.CoreWebView2() else {
                 return;
             };
             let Ok(core) = core.cast::<ICoreWebView2_19>() else {
@@ -159,7 +164,7 @@ fn background_memory(window: &WebviewWindow, hidden: bool) {
 fn dismiss(app: &AppHandle) -> tauri::Result<()> {
     if let Some(quick) = app.get_webview_window("quick") {
         if !resident::collapse(app) && quick.is_visible()? {
-            quick.hide()?;
+            resident::hide_widget(&quick)?;
             background_memory(&quick, true);
         }
         {
@@ -316,7 +321,6 @@ fn start_worker(app: AppHandle) {
 
 pub fn run() {
     tauri::Builder::default()
-        .manage(Desktop::default())
         .manage(exit::ExitGuard::default())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .setup(|app| {
@@ -332,6 +336,10 @@ pub fn run() {
                     return Ok(());
                 }
             };
+            app.manage(Desktop {
+                webview_dir: paths.webview.clone(),
+                ..Default::default()
+            });
             app.manage(backup);
             app.manage(memos::MemoDb::new(Some(active)));
             app.manage(schedule::Previews::default());
@@ -339,20 +347,20 @@ pub fn run() {
             app.manage(course_import::Pending::default());
             resident::init(app.handle(), Some(paths.root));
             for config in &app.config().app.windows {
+                if config.label == "quick" {
+                    continue;
+                }
                 let builder = tauri::WebviewWindowBuilder::from_config(app, config)?;
                 // Prevent the first legacy frame from remaining underneath
                 // the transparent WebView after native decorations are removed.
                 #[cfg(windows)]
                 let builder = builder.visible(false);
                 let built = builder.data_directory(paths.webview.clone()).build()?;
-                if !config.visible {
-                    background_memory(&built, true);
-                }
                 #[cfg(windows)]
                 if !config.decorations {
                     platform::chrome::attach(
                         windows::Win32::Foundation::HWND(built.hwnd()?.0),
-                        config.label == "quick",
+                        false,
                     )?;
                 }
             }

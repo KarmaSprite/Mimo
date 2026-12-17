@@ -59,7 +59,12 @@ pub(crate) fn exit_result(
         .respond(token, window.label(), ready);
     match outcome {
         Some(true) => window.app_handle().exit(0),
+        Some(false) if window.label() == "main" => {
+            // Reapply controller visibility as well as showing the HWND.
+            let _ = crate::open_main(window.app_handle().clone(), None);
+        }
         Some(false) => {
+            crate::background_memory(&window, false);
             let _ = window.unminimize();
             let _ = window.show();
             let _ = window.set_focus();

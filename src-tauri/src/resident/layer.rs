@@ -150,6 +150,28 @@ fn keep_above_shell(window: &WebviewWindow) {
     }
 }
 
+// The widget is shown with SWP_SHOWWINDOW to avoid activation. Tao's
+// cached VISIBLE flag can still be false, making window.hide() a no-op.
+// Use the same native path in both directions.
+#[cfg(windows)]
+pub(super) fn hide(window: &WebviewWindow) -> tauri::Result<()> {
+    use windows::Win32::{
+        Foundation::HWND,
+        UI::WindowsAndMessaging::{ShowWindow, SW_HIDE},
+    };
+    let handle = window.hwnd()?;
+    // SAFETY: this is the live widget HWND. The result is its prior visibility.
+    unsafe {
+        let _ = ShowWindow(HWND(handle.0), SW_HIDE);
+    }
+    Ok(())
+}
+
+#[cfg(not(windows))]
+pub(super) fn hide(window: &WebviewWindow) -> tauri::Result<()> {
+    window.hide()
+}
+
 #[cfg(windows)]
 fn apply(window: &WebviewWindow, top: bool, show: bool) -> Result<(), String> {
     use windows::Win32::{

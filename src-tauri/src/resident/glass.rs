@@ -38,7 +38,8 @@ pub(super) fn sync(app: &AppHandle, glass: bool, clarity: u8) {
     let mut unavailable = false;
     for label in ["main", "quick"] {
         let Some(window) = app.get_webview_window(label) else {
-            return;
+            // The desktop surface is created only on first use.
+            continue;
         };
         let Ok(handle) = window.hwnd() else {
             return;

@@ -74,6 +74,7 @@ type Resident = Mutex<State>;
 #[derive(Default)]
 struct State {
     main_visible: bool,
+    widget: Widget,
     float_height: Option<u16>,
     layer: layer::Layer,
     root: Option<PathBuf>,
@@ -89,6 +90,16 @@ struct State {
 }
 
 impl State {
+    fn wants_widget(&self) -> bool {
+        !self.main_visible && !self.paused() && self.saved.prefs.floating
+    }
+
+    fn needs_recovery(&self, now: Instant) -> bool {
+        self.wants_widget()
+            && matches!(self.widget, Widget::Loading { since, .. }
+                if now.duration_since(since) >= Duration::from_secs(6))
+    }
+
     fn dismiss_on_blur(&self) -> bool {
         // Only the transient capture editor is focus-bound. The daily widget
         // and its clock remain where the user left them, including expansion.
@@ -250,7 +261,7 @@ fn refresh(app: &AppHandle, previous: Option<View>, retry: bool) -> View {
             let _ = crate::dismiss(app);
         }
         Overlay::ShowCapsule => {
-            let _ = set_mode(app, Mode::Capsule);
+            collapse(app);
         }
         Overlay::Keep => {
             if let Some(window) = app.get_webview_window("quick") {
@@ -275,6 +286,11 @@ pub(crate) fn tick(app: &AppHandle) {
         let sample = game::sample(&old.prefs);
         with(&ui, |s| s.detector.update(sample));
         let view = refresh(&ui, Some(old), false);
+        // A page that never completes its handshake must not strand a user
+        // with neither window. A late ready signal rechecks main_visible.
+        if with(&ui, |s| s.needs_recovery(Instant::now())) {
+            let _ = crate::open_main(ui.clone(), None);
+        }
         let moving = with(&ui, |s| {
             if s.dragging
                 .is_some_and(|t| t.elapsed() < Duration::from_millis(500))
@@ -307,17 +323,134 @@ fn position(window: &WebviewWindow, mode: Mode) -> Result<(), String> {
     Ok(())
 }
 
+// The WebView can report ready before the builder's owner-thread callback.
+// A second close while loading must not create a second renderer. Recheck
+// visibility and do-not-disturb at delivery, not only at the original click.
+#[derive(Default, PartialEq, Debug, Clone, Copy)]
+enum Widget {
+    #[default]
+    Absent,
+    Loading {
+        attached: bool,
+        ready: bool,
+        since: Instant,
+    },
+    Live,
+}
+
+impl Widget {
+    fn signal(&mut self, native: bool) -> bool {
+        if let Self::Loading {
+            attached, ready, ..
+        } = self
+        {
+            if native {
+                *attached = true;
+            } else {
+                *ready = true;
+            }
+            if *attached && *ready {
+                *self = Self::Live;
+                return true;
+            }
+        }
+        false
+    }
+}
+
+fn create_widget(app: &AppHandle) -> tauri::Result<WebviewWindow> {
+    let config = app
+        .config()
+        .app
+        .windows
+        .iter()
+        .find(|config| config.label == "quick")
+        .expect("bundled desktop window");
+    tauri::WebviewWindowBuilder::from_config(app, config)?
+        .visible(false)
+        .data_directory(app.state::<crate::Desktop>().webview_dir.clone())
+        .build()
+}
+
+fn launch_widget(app: AppHandle) {
+    // WebView2 creation from a synchronous IPC handler can deadlock. Build
+    // off-thread, then subclass and position the HWND on its owning thread.
+    std::thread::spawn(move || {
+        let result = create_widget(&app);
+        let ui = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            let Ok(window) = result else {
+                with(&ui, |s| s.widget = Widget::Absent);
+                if with(&ui, |s| s.wants_widget()) {
+                    let _ = crate::open_main(ui, None);
+                }
+                return;
+            };
+            #[cfg(windows)]
+            {
+                if let Ok(handle) = window.hwnd() {
+                    let _ = crate::platform::chrome::attach(
+                        windows::Win32::Foundation::HWND(handle.0),
+                        true,
+                    );
+                }
+                let prefs = with(&ui, |s| {
+                    s.blur = None;
+                    s.saved.prefs.clone()
+                });
+                glass::sync(&ui, prefs.glass, prefs.clarity);
+            }
+            finish_widget(&ui, true);
+        });
+    });
+}
+
+pub(crate) fn widget_ready(app: &AppHandle) {
+    finish_widget(app, false);
+}
+
+fn finish_widget(app: &AppHandle, native: bool) {
+    if !with(app, |s| s.widget.signal(native)) {
+        return;
+    }
+    if with(app, |s| s.wants_widget()) {
+        if set_mode(app, Mode::Capsule).is_err() {
+            let _ = crate::open_main(app.clone(), None);
+        }
+    } else if let Some(window) = app.get_webview_window("quick") {
+        crate::background_memory(&window, true);
+    }
+}
+
+pub(crate) fn hide_widget(window: &WebviewWindow) -> tauri::Result<()> {
+    layer::hide(window)
+}
+
 pub(crate) fn collapse(app: &AppHandle) -> bool {
     let Some(state) = app.try_state::<Resident>() else {
         return false;
     };
-    let show = {
-        let s = state.lock().unwrap();
-        !s.main_visible && !s.paused() && s.saved.prefs.floating
-    };
-    if show {
-        return set_mode(app, Mode::Capsule).is_ok();
+    let mut s = state.lock().unwrap();
+    if s.wants_widget() {
+        match s.widget {
+            Widget::Absent => {
+                s.widget = Widget::Loading {
+                    attached: false,
+                    ready: false,
+                    since: Instant::now(),
+                };
+                drop(s);
+                launch_widget(app.clone());
+                return true;
+            }
+            Widget::Loading { .. } => return true,
+            Widget::Live => {
+                drop(s);
+                return set_mode(app, Mode::Capsule).is_ok();
+            }
+        }
     }
+    drop(s);
     with(app, |s| s.layer.reset());
     notify_mode(app, Mode::Capsule);
     false
@@ -419,6 +552,41 @@ pub(crate) fn move_event(app: &AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn creation_handles_both_callback_orders_and_late_cancellation() {
+        for native_first in [true, false] {
+            let mut s = State {
+                widget: Widget::Loading {
+                    attached: false,
+                    ready: false,
+                    since: Instant::now(),
+                },
+                ..Default::default()
+            };
+            assert!(s.wants_widget());
+            assert!(!s.widget.signal(native_first));
+            assert!(!s.widget.signal(native_first));
+            let later = Instant::now() + Duration::from_secs(7);
+            assert!(s.needs_recovery(later));
+            s.saved.prefs.manual = true;
+            assert!(!s.needs_recovery(later));
+            s.saved.prefs.manual = false;
+            s.main_visible = true;
+            assert!(!s.needs_recovery(later));
+            assert!(s.widget.signal(!native_first));
+            assert!(!s.wants_widget());
+            assert!(!s.widget.signal(native_first));
+            s.main_visible = false;
+            s.detector.update(Activity::Hide);
+            assert!(!s.wants_widget());
+            s.detector.update(Activity::Normal);
+            s.detector.update(Activity::Normal);
+            assert!(s.wants_widget());
+            s.saved.prefs.floating = false;
+            assert!(!s.wants_widget());
+        }
+    }
 
     #[test]
     fn desktop_click_only_dismisses_unpinned_capture() {
