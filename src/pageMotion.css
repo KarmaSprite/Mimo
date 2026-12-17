@@ -1,0 +1,107 @@
+/* Treat a page change as a handoff within one stationary window. */
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion=reduced]) .desktop-shell:not([data-arriving]) > :is(.schedule-view,.main-workspace,.understanding-settings) {
+    animation: page-enter 205ms var(--ease-settle);
+  }
+  :root:not([data-motion=reduced]) .desktop-shell .preferences-pane:not([hidden]) {
+    animation: preference-enter 165ms var(--ease-settle);
+  }
+  :root:not([data-motion=reduced]) .desktop-shell .main-workspace .sidebar-items > .memo-list,
+  :root:not([data-motion=reduced]) .desktop-shell .main-workspace .sidebar-items > .list-empty {
+    animation: preference-enter 155ms var(--ease-settle);
+  }
+  :root:not([data-motion=reduced]) .mimo-nav button:not(.nav-toggle) span {
+    white-space: nowrap;
+    transition: opacity 130ms 55ms, translate 195ms var(--ease-settle);
+  }
+  :root:not([data-motion=reduced]) [data-narrow=true] .mimo-nav button:not(.nav-toggle) span {
+    display: inline;
+    opacity: 0;
+    translate: -5px 0;
+    transition-delay: 0ms;
+    transition-duration: 90ms;
+  }
+  :root:not([data-motion=reduced]) .mimo-nav button:not(.nav-toggle) { overflow: clip; }
+  :root:not([data-motion=reduced]) .nav-track[data-jump]::before {
+    transition: none;
+    animation: pick-destination 175ms var(--ease-settle);
+  }
+  :root:not([data-motion=reduced]) .shelf-trigger svg:last-child { transition: rotate 190ms var(--ease-settle); }
+  :root:not([data-motion=reduced]) .desktop-shell .shelf-panel[data-surface] {
+    animation: none;
+    transform-origin: 85% 100%;
+  }
+  :root:not([data-motion=reduced]) .shelf-panel[data-surface=closing] { translate: 0 5px; }
+  @starting-style {
+    :root:not([data-motion=reduced]) .shelf-panel[data-surface=open] { translate: 0 6px; }
+  }
+}
+.shelf-trigger[aria-expanded=true] svg:last-child { rotate: 180deg; }
+@keyframes page-enter { from { opacity: .64; translate: 0 4px; } }
+@keyframes preference-enter { from { opacity: .66; translate: 4px 0; } }
+@keyframes pick-destination { from { opacity: .42; scale: .96; } }
+
+:root .main-window.desktop-shell .schedule-view.agenda {
+  --memo-column: max(310px, 42.5532%);
+  grid-template-columns: minmax(0,1fr) var(--memo-column);
+  overflow: clip;
+}
+@media (max-width: 945px) {
+  :root .main-window.desktop-shell .schedule-view.agenda { --memo-column: max(280px, 44.843%); }
+}
+:root .main-window.desktop-shell .schedule-view.agenda[data-collapsed=true] {
+  grid-template-columns: minmax(0,1fr) 0px;
+}
+:root .desktop-shell .agenda[data-collapsed=true] .agenda-right {
+  display: flex;
+  visibility: hidden;
+  pointer-events: none;
+  opacity: 0;
+}
+:root .main-window.desktop-shell .agenda-right { min-width: 280px; }
+.clock-disclosure { display: grid; min-width: 0; grid-template-rows: 1fr; }
+.clock-disclosure > div { min-height: 0; }
+.clock-disclosure[data-folded] { grid-template-rows: 0fr; opacity: 0; }
+.clock-disclosure[data-folded] > div { overflow: clip; }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion=reduced]) .desktop-shell .schedule-view.agenda {
+    transition: grid-template-columns 235ms var(--ease-settle);
+  }
+  :root:not([data-motion=reduced]) .desktop-shell .agenda-right {
+    transition: opacity 155ms 45ms ease-out, translate 215ms var(--ease-settle), visibility 0s;
+  }
+  :root:not([data-motion=reduced]) .desktop-shell .agenda[data-collapsed=true] .agenda-right {
+    transition: opacity 105ms ease-out, translate 150ms ease-in, visibility 0s 150ms;
+    translate: 10px 0;
+  }
+  :root:not([data-motion=reduced]) .clock-disclosure {
+    transition: grid-template-rows 165ms var(--ease-settle), opacity 125ms;
+  }
+  @starting-style {
+    :root:not([data-motion=reduced]) .clock-disclosure { grid-template-rows: 0fr; opacity: 0; }
+  }
+  :root:not([data-motion=reduced]) .clock-disclosure .clock-fields { animation: none; }
+  :root:not([data-motion=reduced]) .clock-panel .focus-dial {
+    transition: width 170ms var(--ease-settle), height 170ms var(--ease-settle);
+  }
+  :root:not([data-motion=reduced]) .agenda .schedule-timeline .schedule-timed-row[data-history] {
+    interpolate-size: allow-keywords;
+    transition: height 165ms var(--ease-settle), opacity 120ms, padding-block 155ms, margin-block 155ms;
+  }
+  :root:not([data-motion=reduced]) .agenda .agenda-left .schedule-timeline .schedule-timed-row[data-history=closing] {
+    height: 0;
+    min-height: 0;
+    margin-block: 0;
+    padding-block: 0;
+    opacity: 0;
+    overflow: clip;
+  }
+  @starting-style {
+    :root:not([data-motion=reduced]) .agenda .agenda-left .schedule-timeline .schedule-timed-row[data-history=open] {
+      height: 0;
+      margin-block: 0;
+      padding-block: 0;
+      opacity: 0;
+    }
+  }
+}

@@ -1,3 +1,4 @@
+import { useSurface } from './useSurface';
 import { TimeDigits } from './TimeDigits';
 import { Choice } from './Choice';
 import { Bell, ChevronDown, Pause, Play, Plus, SlidersHorizontal, Square, Timer } from 'lucide-react';
@@ -52,6 +53,7 @@ export function ClockPanel({ clock, stamp, onClose }: { clock: Clock; stamp: num
   const [minutes, setMinutes] = useState('25');
   const [task, setTask] = useState(state?.focus?.taskId ?? '');
   const [expanded, setExpanded] = useState(false);
+  const fields = useSurface(expanded ? true : null);
   const day = localDay();
   const schedule = useDayItems(expanded || task ? day : '', stamp);
   const options = schedule.items.filter((item) => !item.done);
@@ -91,7 +93,8 @@ export function ClockPanel({ clock, stamp, onClose }: { clock: Clock; stamp: num
         event.preventDefault();
         if (canStart && (!active || expanded)) void request({ action: 'start', minutes: +minutes, ...(selected ? { taskId: selected.id } : {}) });
       }}>
-        {expanded && <div className="clock-fields">
+        {fields.shown && <div className="clock-disclosure" inert={!expanded} data-folded={!expanded || undefined}>
+          <div><div className="clock-fields">
           <label>关联事项
             <Choice aria-label="关联事项" value={selected?.id ?? ''} onChange={(event) => setTask(event.target.value)} disabled={busy || schedule.loading}>
               <option value="">自由专注</option>
@@ -100,10 +103,11 @@ export function ClockPanel({ clock, stamp, onClose }: { clock: Clock; stamp: num
           </label>
           <label>时长（分钟）
             <input type="text" inputMode="numeric" aria-label="专注分钟数" maxLength={4} value={minutes}
-              aria-invalid={!validDuration} required disabled={busy} onChange={(event) => setMinutes(event.target.value.trim())} />
+              aria-invalid={!validDuration} required disabled={busy || !expanded} onChange={(event) => setMinutes(event.target.value.trim())} />
           </label>
           {!validDuration && <p role="alert">请输入 1 到 1440 的整数。</p>}
           {active && <p>切换事项会结束本轮，保留已专注的时间。</p>}
+          </div></div>
         </div>}
         {(!focus || expanded) && <button type="submit" className="button primary start-focus" data-initial-focus disabled={!canStart}>
           <Play size={15} fill="currentColor" />{active ? '切换专注' : '开始专注'}

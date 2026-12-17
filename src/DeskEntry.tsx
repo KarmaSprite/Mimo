@@ -1,3 +1,4 @@
+import { useSurface } from './useSurface';
 import { Archive, ArchiveRestore, ChevronUp, CornerDownLeft, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { FilePicker, PendingImages, type useComposer } from './Composer';
@@ -99,7 +100,8 @@ export function ArchiveShelf({ onChange, onRead }: { onChange: () => void; onRea
   const [busy, setBusy] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
-  const collection = useMemoCollection('archived', '', open, useCallback(() => {}, []));
+  const { shown, surface, dismissNow } = useSurface(open ? true : null);
+  const collection = useMemoCollection('archived', '', !!shown, useCallback(() => {}, []));
   useEffect(() => {
     if (!open) return;
     function outside(e: PointerEvent) {
@@ -111,7 +113,7 @@ export function ArchiveShelf({ onChange, onRead }: { onChange: () => void; onRea
       setOpen(false);
       trigger.current?.focus();
     }
-    function close() { setOpen(false); }
+    function close() { dismissNow(); setOpen(false); }
     const panel = root.current?.querySelector<HTMLElement>('.shelf-panel');
     function fit() {
       if (panel && trigger.current) panel.style.maxHeight = Math.max(90, trigger.current.getBoundingClientRect().top - 16) + 'px';
@@ -130,7 +132,7 @@ export function ArchiveShelf({ onChange, onRead }: { onChange: () => void; onRea
       document.removeEventListener('pointerdown', outside);
       document.removeEventListener('keydown', escape);
     };
-  }, [open]);
+  }, [open, dismissNow]);
 
   // Enter the first archived row once. Leave focus alone during subsequent refreshes.
   const entering = useRef(false);
@@ -165,7 +167,7 @@ export function ArchiveShelf({ onChange, onRead }: { onChange: () => void; onRea
       onClick={() => { setOpen(!open); setError(''); }}>
       <Archive size={15} />归档<ChevronUp size={14} />
     </button>
-    {open && <section className="shelf-panel" id="archived-notes" aria-label="已归档">
+    {shown && <section {...surface} className="shelf-panel" id="archived-notes" aria-label="已归档">
       <header><h3>归档</h3><button className="icon-button" type="button" aria-label="关闭归档" onClick={() => { setOpen(false); trigger.current?.focus(); }}><X size={17}/></button></header>
       {error && <p role="alert">{error}</p>}
       {!collection.memos.length && <p>{collection.error ? '无法读取归档' : collection.ready ? '暂无归档' : '读取中…'}</p>}

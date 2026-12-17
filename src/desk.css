@@ -198,7 +198,6 @@
     transition: background-color 160ms ease-out, border-color 160ms ease-out,
       box-shadow 160ms ease-out, transform 220ms var(--ease-settle);
   }
-  :root:not([data-motion=reduced]) :is(.main-workspace,.preferences-pane) { animation: desk-in 175ms ease-out; }
   :root:not([data-motion=reduced]) :is(.capture-label,.entry-area .file-chip) { animation: entry-appear 175ms var(--ease-settle); }
   :root:not([data-motion=reduced]) .entry-area[data-ready=true] .entry button[type=submit] svg { animation: entry-appear 160ms ease-out; }
 }

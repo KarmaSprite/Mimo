@@ -1,3 +1,4 @@
+import { useSurface } from './useSurface';
 import { Greeting } from './Greetings';
 import './greetings.css';
 import { CurrentTime } from './Today';
@@ -126,6 +127,19 @@ function errorText(reason: unknown, fallback: string) {
 
 export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, archive, suggestionEntry = 0, todayEntry = 0, onTodayShown, onDayState, countdownMinutes = 10 }: ScheduleViewProps) {
   const [collapsed, setCollapsed] = useState(false);
+  const restoreButton = useRef<HTMLButtonElement>(null);
+  const memoPane = useRef<HTMLElement>(null);
+  const returnPaneFocus = useRef(false);
+  function toggleMemos() {
+    returnPaneFocus.current = true;
+    setCollapsed(value => !value);
+  }
+  useLayoutEffect(() => {
+    if (!returnPaneFocus.current) return;
+    returnPaneFocus.current = false;
+    const target = collapsed ? restoreButton.current : memoPane.current?.querySelector<HTMLElement>('.day-tools .menu-toggle');
+    target?.focus({ preventScroll: true });
+  }, [collapsed]);
   useEffect(() => {
     const show = () => setCollapsed(false);
     window.addEventListener('mimo:reveal-entry', show);
@@ -498,6 +512,8 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
   const pastEvents = new Set(isToday && primary ? timed.filter((entry) => !entry.conflict && !entry.conflictWith.length &&
     entry.startMs !== null && (entry.endMs ?? entry.startMs) <= now && !before(entry.id).length) : []);
   const folded = historyDay !== day && pastEvents.size > 0;
+  const history = useSurface(!folded && pastEvents.size ? day : null, visible && !!view && pastEvents.size > 0);
+  const hidingPast = folded && history.shown === day;
   const assigned = new Set(timed.filter((item) => item.kind === 'block').map((item) => item.parentId));
   const suggestedItems = (visible && recommend && suggestions?.key === key ? suggestions.items ?? [] : [])
     .filter((item) => canPlace(item) && item.bucket !== 'note' && !assigned.has(item.id) && (item.dueMs === null || item.dueMs > now));
@@ -961,7 +977,10 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
               {ongoing && upcoming === item && <li className="coming-label">接下来</li>}
               {before(item.id).map((task) => memoCard(task, { next: item }))}
               <li className={'schedule-timed-row' + (primary === item ? ' is-current' : '')}
-                hidden={folded && pastEvents.has(item)} data-future={item.startMs !== null && item.startMs > now && primary !== item || undefined}
+                hidden={folded && !hidingPast && pastEvents.has(item)}
+                inert={hidingPast && pastEvents.has(item)}
+                data-history={pastEvents.has(item) ? folded ? 'closing' : 'open' : undefined}
+                data-future={item.startMs !== null && item.startMs > now && primary !== item || undefined}
                 {...dropArea('timeline', item, timed[index + 1])}>
                 {primary === item && <CurrentTime item={item} running={!!ongoing}
                   threshold={countdownMinutes} onBoundary={setNow} />}
@@ -995,7 +1014,7 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
         <header className="agenda-title">
           <h1 id="schedule-title">{isToday ? '今天' : day === shiftDay(today, 1) ? '明天' : day === shiftDay(today, -1) ? '昨天' : '日程'}</h1>
           <MainClock stamp={refreshStamp} />
-          {collapsed && <button type="button" className="icon-button day-restore" title="展开备忘" aria-label="展开备忘" onClick={() => setCollapsed(false)}><PanelRight size={18}/></button>}
+          {collapsed && <button type="button" className="icon-button day-restore" ref={restoreButton} title="展开备忘" aria-label="展开备忘" aria-expanded={false} onClick={toggleMemos}><PanelRight size={18}/></button>}
         </header>
         <div className="agenda-date">
           <DayPicker day={day} today={today} disabled={busy} onChange={pickDay} />
@@ -1039,14 +1058,14 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
         </footer>
       </section>
 
-      <section className="agenda-right" aria-labelledby="schedule-memos" {...dropArea('memo')}>
+      <section className="agenda-right" ref={memoPane} inert={collapsed} aria-labelledby="schedule-memos" {...dropArea('memo')}>
         <header className="agenda-title">
           <h2 id="schedule-memos">备忘</h2>
           <WindowOptions className="day-tools" label="备忘与排程选项">
             <div className="schedule-section-heading">
               <span className="sr-only">未排备忘</span>
               <div className="planner-heading-actions">
-                <button type="button" className="button subtle" onClick={() => setCollapsed(true)}><PanelRight size={16} />收起备忘</button>
+                <button type="button" className="button subtle" onClick={toggleMemos}><PanelRight size={16} />收起备忘</button>
                 {canPlan && <button type="button" className="button subtle" disabled={busy || !view} onClick={() => openPlacement()}>选择事项</button>}
                 {view && orderedIds.length > 0 && <button type="button" className="button subtle" disabled={busy} onClick={() => applyOrder([])}>
                   <RotateCcw size={14} />恢复自动排序

@@ -1,5 +1,5 @@
 import { TimeDigits } from './TimeDigits';
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { CalendarDays, ChartNoAxesColumn, House, NotebookPen, PanelLeft, Settings, Timer } from 'lucide-react';
 import { clockDuration } from './clock';
 import type { ScheduleItem } from './schedule';
@@ -15,6 +15,17 @@ export function Navigation({ current, narrow, toggle, choose, unread }: {
   current: Destination; narrow: boolean; toggle: () => void; choose: (next: Destination) => void;
 }) {
   const index = links.findIndex(([id]) => id === current);
+  const track = useRef<HTMLDivElement>(null);
+  const last = useRef(index);
+  useLayoutEffect(() => {
+    const element = track.current;
+    const from = last.current;
+    last.current = index;
+    if (!element || from === index) return;
+    // Never sweep the highlight through unrelated destinations or the settings gap.
+    const jump = Math.abs(index - from) > 1 || Math.max(index, from) === links.length - 1;
+    element.toggleAttribute('data-jump', jump);
+  }, [index]);
   return <nav className="mimo-nav" aria-label="主导航" onKeyDown={event => {
     if (event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing || event.keyCode === 229) return;
     if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return;
@@ -26,7 +37,7 @@ export function Navigation({ current, narrow, toggle, choose, unread }: {
       (at + (event.key === 'ArrowUp' ? -1 : 1) + items.length) % items.length;
     items[next].focus({ preventScroll: true });
   }}>
-    <div aria-hidden="true" className="nav-track" data-pinned={current === 'settings' || undefined}
+    <div ref={track} aria-hidden="true" className="nav-track" data-pinned={current === 'settings' || undefined}
       style={{ '--nav-index': index } as CSSProperties} />
     <button type="button" className="nav-toggle" title={narrow ? '展开导航' : '收起导航'}
       aria-label={narrow ? '展开导航' : '收起导航'} aria-expanded={!narrow} onClick={toggle}>

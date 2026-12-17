@@ -92,6 +92,7 @@ export function UnderstandingSettings({ onBack, onChanged }: { onBack: () => voi
         <h1 id="settings-title">设置</h1>
       </header>
       <nav className="preferences-nav" aria-label="设置类别" onKeyDown={(event) => {
+        if (event.nativeEvent.isComposing || event.keyCode === 229 || event.ctrlKey || event.altKey || event.metaKey) return;
         if (!['ArrowLeft','ArrowRight','ArrowDown','ArrowUp','Home','End'].includes(event.key)) return;
         event.preventDefault();
         const entries = [...event.currentTarget.querySelectorAll('button')];

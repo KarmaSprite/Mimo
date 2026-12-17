@@ -552,7 +552,6 @@
   }
   :root:not([data-motion=reduced]) .agenda .agenda-row .agenda-grip,
   :root:not([data-motion=reduced]) .agenda .agenda-more > summary { transition: opacity var(--motion-hover), background-color var(--motion-hover); }
-  :root:not([data-motion=reduced]) .day-history[aria-expanded=true] + .schedule-timeline .schedule-timed-row:has(.is-past) { animation: mimo-arrive var(--motion-pop) var(--ease-settle); }
 }
 :root .desktop-shell .agenda .entry { gap: 4px; padding: 6px 7px; }
 :root .desktop-shell .entry textarea { color: var(--ink); min-width: 0; padding-inline: 3px; }
