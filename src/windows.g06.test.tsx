@@ -312,6 +312,36 @@ describe('G06 悬浮窗', () => {
     expect(host.querySelectorAll('[aria-label="未安排待办"] .float-note')).toHaveLength(3);
   });
 
+  it('统计慢读期间可以离开，返回后忽略上一次的结果，刷新期间保留正在看的内容', async () => {
+    const original = vi.mocked(invoke).getMockImplementation()!;
+    const reads: ((value: unknown) => void)[] = [];
+    vi.mocked(invoke).mockImplementation((name, args) => {
+      if (name !== 'activity_summary') return original(name, args);
+      return new Promise<never>(resolve => reads.push(value => resolve(value as never)));
+    });
+    const summary = (completed: number) => ({
+      days: [{ day: event.day, completed, recorded: 3, focusMs: 0 }], pins: {},
+    });
+    await act(async () => root.render(<MainWindow desktop initialPage="schedule" />));
+    await click('统计');
+    expect(find('.activity-page').getAttribute('aria-busy')).toBe('true');
+    expect(host.querySelector('.activity-totals')).toBeNull();
+    await click('今天');
+    expect(host.querySelector('.activity-page')).toBeNull();
+    await click('统计');
+    await act(async () => { reads[1](summary(2)); await vi.dynamicImportSettled(); });
+    expect(find('.activity-page').getAttribute('aria-busy')).toBe('false');
+    await act(async () => reads[0](summary(1)));
+    expect(find('.activity-totals strong').textContent).toBe('2');
+    await click('月');
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    expect(find('.activity-totals strong').textContent).toBe('2');
+    expect(host.querySelectorAll('.bar-plot button')).toHaveLength(31);
+    await act(async () => reads[2](summary(3)));
+    expect(find('.activity-totals strong').textContent).toBe('3');
+    expect(host.querySelectorAll('.bar-plot button')).toHaveLength(31);
+  });
+
   it('新勋章轻提示支持直接查看与一次关闭，切回后不重播，输入时只标记导航', async () => {
     vi.spyOn(document, 'hasFocus').mockReturnValue(true);
     await import('./ActivityPage');

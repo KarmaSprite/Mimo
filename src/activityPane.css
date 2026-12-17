@@ -1,0 +1,77 @@
+.activity-page {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  container: activity / inline-size;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  font-variant-numeric: tabular-nums;
+  background: var(--canvas);
+  color: var(--ink);
+}
+
+/* This layer is in the shell bundle so the first paint uses the final bounds. */
+.activity-wait {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  visibility: hidden;
+  opacity: 0;
+}
+.activity-wait[data-visible] {
+  visibility: visible;
+  opacity: 1;
+}
+:root .desktop-shell .activity-wait .brand-mark {
+  width: 54px;
+  height: 29px;
+  background-color: var(--brand-mark);
+}
+.activity-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.activity-error {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 12px var(--gutter);
+  color: var(--secondary);
+  font-size: 14px;
+}
+.activity-error:last-child { min-height: 100%; }
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion=reduced]) .activity-wait {
+    transition: opacity 105ms ease-out, visibility 0s 105ms;
+  }
+  :root:not([data-motion=reduced]) .activity-wait[data-visible] {
+    transition: opacity 140ms ease-out;
+  }
+  :root:not([data-motion=reduced]) .activity-wait[data-visible] .brand-mark {
+    background-image: linear-gradient(105deg, transparent 34%, var(--accent) 50%, transparent 66%);
+    background-size: 320% 100%;
+    animation: mimo-ink 1.65s ease-in-out infinite;
+  }
+  :root:not([data-motion=reduced]) .activity-page > :is(.activity-inner, .activity-error) {
+    animation: activity-enter var(--motion-pop) var(--ease-settle);
+  }
+}
+@keyframes mimo-ink {
+  0% { background-position: 100% 0; opacity: .55; }
+  40% { opacity: 1; }
+  82%, 100% { background-position: 0 0; opacity: .55; }
+}
+@keyframes activity-enter {
+  from { opacity: 0; transform: translateY(4px); }
+}
+@media (forced-colors: active) {
+  :root:not([data-motion=reduced]) .activity-wait[data-visible] .brand-mark { background-image: none; }
+}

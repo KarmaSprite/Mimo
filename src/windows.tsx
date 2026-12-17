@@ -8,7 +8,8 @@ import { useTimePrompt } from './TimePrompt';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { Archive, ArrowLeft, ArchiveRestore, FileText, Search, PanelBottomClose, Plus, Settings, SquarePen, Trash2 } from 'lucide-react';
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ActivityPane } from './ActivityPane';
 import { WindowOptions } from './WindowOptions';
 import { FloatingWindow, useFloatMode } from './FloatingWindow';
 import { useResident } from './resident';
@@ -125,8 +126,6 @@ function RailFocus({ stamp, close }: { stamp: number; close: () => void }) {
   const clock = useClock(stamp);
   return <ClockPanel stamp={stamp} clock={clock} onClose={close} />;
 }
-
-const ActivityPage = lazy(() => import('./ActivityPage'));
 
 export function MainWindow({ desktop, initialPage }: {
   desktop: boolean;
@@ -395,9 +394,8 @@ export function MainWindow({ desktop, initialPage }: {
           }
         }} />
       {utility === 'focus' && <RailFocus stamp={refreshStamp} close={() => setUtility(null)} />}
-      {inStats && !settingsOpen && <Suspense fallback={<p className="activity-page" role="status">正在读取统计…</p>}>
-        <ActivityPage revision={refreshStamp} initialPin={page.pin} onInspect={() => setPage({ kind: 'stats' })} />
-      </Suspense>}
+      {inStats && !settingsOpen && <ActivityPane revision={refreshStamp} initialPin={page.pin}
+        onInspect={() => setPage({ kind: 'stats' })} />}
       <header className="desk-bar" data-tauri-drag-region>
         <WindowOptions label="Mimo 菜单" icon={<><Mark /><span className="nav-name">Mimo</span></>} className="desk-menu">
           <button type="button" disabled={busy} onClick={() => { setSettingsOpen(false); navigate({ kind: 'compose' }, 'active'); }}><SquarePen size={16} />新建长备忘</button>

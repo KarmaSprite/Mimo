@@ -1,11 +1,3 @@
-.activity-page {
-  container: activity / inline-size;
-  overflow: auto;
-  scrollbar-gutter: stable;
-  font-variant-numeric: tabular-nums;
-  background: var(--canvas);
-  color: var(--ink);
-}
 .activity-inner { max-width: 1120px; margin: 0 auto; padding: 9px var(--gutter) 38px; }
 .activity-inner :is(h1,h2,h3,dd,dl) { margin: 0; }
 .activity-inner header, .pins-heading, .trend-head, .trend-readout, .trend-readout > div,

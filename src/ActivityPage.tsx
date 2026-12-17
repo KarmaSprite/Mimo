@@ -1,8 +1,6 @@
-import { invoke, isTauri } from '@tauri-apps/api/core';
-import { listen } from '@tauri-apps/api/event';
 import { ChevronLeft, ChevronRight, Info } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { dayLabel, localDay, shiftDay, stamp } from './dates';
+import { dayLabel } from './dates';
 import { ScheduleDialog } from './ScheduleEditor';
 import { count, emptyDay, families, metrics, periodView, pins, type Activity, type Metric, type Period, type Pin } from './activity';
 import { Medal } from './Medal';
@@ -133,82 +131,41 @@ function PinCollection({ data, pin, inspect }: { data: Activity; pin: Pin | null
   </section>;
 }
 
-export default function ActivityPage({ revision, initialPin, onInspect }: {
-  revision: number; initialPin?: string; onInspect?: () => void;
+export default function ActivityPage({ data, today, initialPin, onInspect }: {
+  data: Activity; today: string; initialPin?: string; onInspect: () => void;
 }) {
   const [pin, inspect] = useState<Pin | null>(null);
-  const [data, setData] = useState<Activity>();
-  const [failed, fail] = useState(false);
-  const [retry, refresh] = useState(0);
   const [info, explain] = useState(false);
-  const [today, setDay] = useState(() => localDay());
   useEffect(() => {
-    if (!initialPin || !data) return;
+    if (!initialPin) return;
     if (data.pins[initialPin]) inspect(pins.find(p => p.code === initialPin) ?? null);
-    onInspect?.();
+    onInspect();
   }, [initialPin, data, onInspect]);
-  useEffect(() => {
-    let generation = 0;
-    let disposed = false;
-    let timer: number;
-    function read() {
-      if (disposed || document.hidden) return;
-      const now = localDay();
-      setDay(now);
-      window.clearTimeout(timer);
-      timer = window.setTimeout(read, Math.max(100, stamp(shiftDay(now, 1), '00:00') - Date.now()));
-      const token = ++generation;
-      void invoke<Activity>('activity_summary').then(value => {
-        if (token !== generation || disposed) return;
-        setData(value);
-        fail(false);
-      }, () => { if (!disposed && token === generation) fail(true); });
-    }
-    read();
-    const sub = isTauri() ? listen('clock-changed', read) : undefined;
-    void sub?.catch(() => undefined);
-    window.addEventListener('focus', read);
-    window.addEventListener('pageshow', read);
-    document.addEventListener('visibilitychange', read);
-    return () => {
-      disposed = true;
-      window.clearTimeout(timer);
-      void sub?.then(stop => stop()).catch(() => undefined);
-      window.removeEventListener('focus', read);
-      window.removeEventListener('pageshow', read);
-      document.removeEventListener('visibilitychange', read);
-    };
-  }, [revision, retry]);
-  const current = data?.days.find(d => d.day === today) ?? emptyDay;
-  const total = data?.days.reduce((sum, d) => sum + d.completed, 0) ?? 0;
-  return <section className="activity-page" aria-labelledby="activity-heading">
-    <div className="activity-inner">
-      <header><h1 id="activity-heading">统计</h1>
-        <button type="button" className="icon-button" aria-label="统计说明" title="统计说明" onClick={() => explain(true)}><Info size={17}/></button>
-      </header>
-      {failed ? <div role="alert">暂时无法读取统计。<button className="button" type="button" onClick={() => refresh(retry + 1)}>重试</button></div>
-        : !data ? <p role="status">正在读取统计…</p> : <>
-        <div className="activity-overview">
-          <div className="activity-totals">
-            <h2>累计完成</h2>
-            <div><strong>{total.toLocaleString('zh-CN')}</strong> 项</div>
-            <h3>今天</h3>
-            <dl>{(Object.keys(metrics) as Metric[]).map(m => <div key={m} data-metric={m}>
-              <dt>{metrics[m]}</dt><dd>{count(current[m], m)}</dd>
-            </div>)}</dl>
-          </div>
-          <Trends data={data} today={today} inspect={inspect} />
-        </div>
-        <PinCollection data={data} pin={pin} inspect={inspect} />
-      </>}
-      {info && <ScheduleDialog title="统计说明" busy={false} dismissOutside onClose={() => explain(false)}>
-        <div className="activity-info">
-          <p>完成只计算新版里勾选的待办。普通归档和旧版归档不计。恢复为待办会扣回，已获得的勋章仍保留。</p>
-          <p>记录按新建日期统计，编辑不重复计算。彻底删除后会移除该记录，已经完成的次数匿名保留。</p>
-          <p>专注按结束当天的实际用时计入，暂停时间不计。所有日期按北京时间划分。</p>
-          <p>统计只在本机处理，页面只接收每日合计和获章日期。</p>
-        </div>
-      </ScheduleDialog>}
+  const current = data.days.find(d => d.day === today) ?? emptyDay;
+  const total = data.days.reduce((sum, d) => sum + d.completed, 0);
+  return <div className="activity-inner">
+    <header><h1 id="activity-heading">统计</h1>
+      <button type="button" className="icon-button" aria-label="统计说明" title="统计说明" onClick={() => explain(true)}><Info size={17}/></button>
+    </header>
+    <div className="activity-overview">
+      <div className="activity-totals">
+        <h2>累计完成</h2>
+        <div><strong>{total.toLocaleString('zh-CN')}</strong> 项</div>
+        <h3>今天</h3>
+        <dl>{(Object.keys(metrics) as Metric[]).map(m => <div key={m} data-metric={m}>
+          <dt>{metrics[m]}</dt><dd>{count(current[m], m)}</dd>
+        </div>)}</dl>
+      </div>
+      <Trends data={data} today={today} inspect={inspect} />
     </div>
-  </section>;
+    <PinCollection data={data} pin={pin} inspect={inspect} />
+    {info && <ScheduleDialog title="统计说明" busy={false} dismissOutside onClose={() => explain(false)}>
+      <div className="activity-info">
+        <p>完成只计算新版里勾选的待办。普通归档和旧版归档不计。恢复为待办会扣回，已获得的勋章仍保留。</p>
+        <p>记录按新建日期统计，编辑不重复计算。彻底删除后会移除该记录，已经完成的次数匿名保留。</p>
+        <p>专注按结束当天的实际用时计入，暂停时间不计。所有日期按北京时间划分。</p>
+        <p>统计只在本机处理，页面只接收每日合计和获章日期。</p>
+      </div>
+    </ScheduleDialog>}
+  </div>;
 }
