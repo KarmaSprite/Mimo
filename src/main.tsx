@@ -28,4 +28,4 @@ if (desktop) {
   document.documentElement.classList.add(quick ? 'acrylic' : 'workspace');
   connectResident();
 }
-createRoot(container).render(quick ? <QuickWindow /> : <><MainWindow desktop={desktop} />{desktop && <Frame />}</>);
+createRoot(container).render(quick ? <QuickWindow initialMode="capsule" /> : <><MainWindow desktop={desktop} />{desktop && <Frame />}</>);

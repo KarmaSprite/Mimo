@@ -86,6 +86,33 @@ afterEach(async () => {
 });
 
 describe('G06 悬浮窗', () => {
+  it('小窗首次打开直接显示日程，隐藏时跳过列表读取，恢复后重新获取记录和专注', async () => {
+    vi.useFakeTimers();
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    await act(async () => root.render(<QuickWindow initialMode="capsule" />));
+    await act(async () => vi.advanceTimersByTimeAsync(20));
+    expect(host.textContent).toContain('排练');
+    expect(find<HTMLElement>('.float-body').hidden).toBe(true);
+    hidden.mockReturnValue(true);
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    vi.mocked(invoke).mockClear();
+    state.focus = focus;
+    entries = [{ ...event, title: '实验报告讨论' }];
+    await emit('memo-changed', { id: 'm1', rev: 3, masked: true, source: 'main' });
+    await emit('clock-changed');
+    await act(async () => vi.advanceTimersByTimeAsync(1500));
+    const reads = () => vi.mocked(invoke).mock.calls.map(([name]) => name);
+    expect(reads()).not.toContain('memo_list');
+    expect(reads()).not.toContain('schedule_day');
+    expect(reads()).not.toContain('clock_read');
+    hidden.mockReturnValue(false);
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    await act(async () => vi.advanceTimersByTimeAsync(20));
+    expect(reads()).toContain('memo_list');
+    expect(host.textContent).toContain('实验报告讨论');
+    expect(host.textContent).toContain('专注中');
+  });
+
   it('主窗划词进入右侧，保留原草稿，输入法确认不发送，回车成功才切回', async () => {
     const original = vi.mocked(invoke).getMockImplementation()!;
     vi.mocked(invoke).mockImplementation(async (cmd, args) => {

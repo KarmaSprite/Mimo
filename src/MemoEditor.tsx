@@ -1,13 +1,15 @@
 import { Archive, ArchiveRestore, ArrowLeft, Ellipsis, Eye, EyeOff, Pin, PinOff, RotateCcw, Sparkles, Trash2 } from 'lucide-react';
-import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import { Attachments } from './Attachments';
 import { CopyDraft, FilePicker, PendingImages } from './Composer';
 import { ReferenceDate, ReviewPanel, validReference, type ReviewController } from './Interpretation';
 import type { MemoChange } from './MemoList';
 import { addImages, maskPreview, memoError } from './memoUi';
 import { changeMemo, getMemo, type Action, type Memo } from './memos';
-import { RichText } from './RichText';
 import { useMemoDraft, type DraftReview, type MemoDraft } from './useMemoDraft';
+
+// Keep the editing engine out of startup, including the desktop widget.
+const RichText = lazy(() => import('./RichText').then(({ RichText }) => ({ default: RichText })));
 
 export interface MemoEditorHandle {
   flush(): Promise<boolean>;
@@ -70,7 +72,9 @@ function EditingSurface({ memo, busy, recovering, onSaved, onReload, onDirty, su
         onCompositionStart={() => setComposing(true)} onCompositionEnd={() => setComposing(false)}
         onChange={(event) => revise({ title: event.currentTarget.value })}
       />
-      <RichText initialBody={draft.body} editable={editable} onUpdate={(body, plain) => revise({ body, plain })} onFiles={add} onMaterial={() => revise({ selected: true })} onComposition={setComposing} />
+      <Suspense fallback={<div role="status">正在打开正文…</div>}>
+        <RichText initialBody={draft.body} editable={editable} onUpdate={(body, plain) => revise({ body, plain })} onFiles={add} onMaterial={() => revise({ selected: true })} onComposition={setComposing} />
+      </Suspense>
       <Attachments memoId={memo.id} items={memo.attachments} />
       <PendingImages images={draft.images} disabled={busy || status === 'saving'} onRemove={(index) => {
         setFileError('');

@@ -42,21 +42,27 @@ export function useMemoCollection(scope: Scope, query: string, enabled: boolean,
       }
     }).catch(() => { /* A focus refresh also covers a temporarily unavailable listener. */ });
 
-    window.addEventListener('focus', refresh);
+    const wake = () => { if (!document.hidden) refresh(); };
+    document.addEventListener('visibilitychange', wake);
+    window.addEventListener('focus', wake);
     return () => {
       disposed = true;
       stop?.();
-      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', wake);
+      window.removeEventListener('focus', wake);
     };
   }, [enabled, refresh]);
 
   useEffect(() => {
-    if (!enabled) return;
+    // Keep the masking subscription and editor invalidation active even
+    // when the host is hidden. Only the full collection read can wait.
+    if (!enabled || document.hidden) return;
     const attempt = ++generation.current;
     const timer = window.setTimeout(async () => {
+      if (document.hidden) return;
       try {
         const memos = await listMemos(scope, query);
-        if (attempt !== generation.current) return;
+        if (attempt !== generation.current || document.hidden) return;
         setResult({ scope, query, memos, error: false });
       } catch {
         if (attempt !== generation.current) return;

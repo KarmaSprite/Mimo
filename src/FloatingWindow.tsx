@@ -18,8 +18,8 @@ import './floating.css';
 
 type Mode = 'capsule' | 'next' | 'wide' | 'quick';
 
-export function useFloatMode(onChange: () => void) {
-  const [mode, setMode] = useState<Mode>('quick');
+export function useFloatMode(onChange: () => void, initialMode: 'capsule' | 'quick') {
+  const [mode, setMode] = useState<Mode>(initialMode);
   const [error, setError] = useState('');
   const [clockOpen, setClockOpen] = useState(false);
 

@@ -495,7 +495,7 @@ export function MainWindow({ desktop, initialPage }: {
   );
 }
 
-export function QuickWindow() {
+export function QuickWindow({ initialMode = 'quick' }: { initialMode?: 'capsule' | 'quick' }) {
   const [session, setSession] = useState<{ kind: Capture['kind']; retained: boolean } | null>(null);
   const [listenerError, setListenerError] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -510,7 +510,7 @@ export function QuickWindow() {
     editor.current?.revoke();
     setPreviewActive(true);
   }, []);
-  const view = useFloatMode(modeChanged);
+  const view = useFloatMode(modeChanged, initialMode);
   const { setClockOpen } = view;
   const memoChanged = useCallback((change: MemoChange) => {
     changed(change);
