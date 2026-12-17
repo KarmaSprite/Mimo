@@ -109,7 +109,7 @@ function CourseTime({ item, minutes }: { item: TimedItem; minutes: number }) {
       const nextSecond = until % 1000 || 1000;
       const delay = details
         ? Math.min(nextSecond, 1000 - (time - item.startMs) % 1000)
-        : until <= threshold ? nextSecond : Math.min(active ? 10_000 : 60_000, until - threshold);
+        : until <= threshold ? nextSecond : Math.min(time >= item.startMs ? 10_000 : 60_000, until - threshold);
       timer = window.setTimeout(update, delay);
     };
     update();

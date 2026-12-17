@@ -1,0 +1,114 @@
+.activity-page {
+  container: activity / inline-size;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  font-variant-numeric: tabular-nums;
+  background: var(--canvas);
+  color: var(--ink);
+}
+.activity-inner { max-width: 1120px; margin: 0 auto; padding: 9px var(--gutter) 38px; }
+.activity-inner :is(h1,h2,h3,dd,dl) { margin: 0; }
+.activity-inner header, .pins-heading, .trend-head, .trend-readout, .trend-readout > div,
+.metric-tabs, .pin-filter, .activity-totals dl > div { display: flex; align-items: center; }
+.activity-inner header { gap: 8px; margin-bottom: 17px; }
+.activity-inner h1 { font-size: var(--type-title); font-weight: 650; line-height: 1.3; }
+.activity-inner header button { color: var(--secondary); }
+.activity-inner button { cursor: pointer; }
+.activity-inner button:disabled { cursor: default; }
+.activity-overview { display: grid; grid-template-columns: minmax(174px, 29%) minmax(0, 1fr); gap: clamp(24px, 4cqi, 52px); }
+.activity-overview [data-metric=completed] { --metric-color: #24b68a; }
+.activity-overview [data-metric=recorded] { --metric-color: #9980e0; }
+.activity-overview [data-metric=focusMs] { --metric-color: #548dec; }
+.activity-totals { padding-right: clamp(16px, 3cqi, 38px); border-right: 1px solid var(--rule); }
+.activity-totals :is(h2,h3) { color: var(--secondary); font-size: 14px; font-weight: 500; }
+.activity-totals > div { line-height: 1.15; margin: 2px 0 16px; font-size: 16px; }
+.activity-totals strong { font-size: clamp(40px, 6cqi, 59px); letter-spacing: -.035em; font-weight: 600; }
+.activity-totals dl { margin-top: 5px; }
+.activity-totals dl > div { font-size: 14px; min-height: 28px; justify-content: space-between; gap: 8px; }
+.activity-totals dt { display: flex; align-items: center; gap: 8px; flex: none; }
+.activity-totals dt::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--metric-color); }
+.activity-totals dd { text-align: right; font-weight: 550; }
+.trends { display: flex; flex-direction: column; min-width: 0; }
+.trend-head, .trend-readout, .pins-heading { justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+.metric-tabs, .pin-filter { gap: clamp(12px, 2.5cqi, 28px); }
+.activity-inner :is(.metric-tabs,.pin-filter,.trend-readout,.pin-shelf) button, .pin-inspect button {
+  font: inherit; color: var(--secondary); border: 0; background: transparent; padding: 4px 0; border-radius: 6px;
+}
+.activity-inner :is(.metric-tabs,.pin-filter) button { position: relative; font-weight: 500; padding: 7px 1px; }
+.activity-inner :is(.metric-tabs,.pin-filter) button[aria-pressed=true] { color: var(--ink); font-weight: 650; }
+.activity-inner .metric-tabs button[aria-pressed=true]::after {
+  content: ''; height: 3px; position: absolute; inset: auto 1px 0; border-radius: 2px; background: var(--metric-color);
+}
+.activity-inner :is(.metric-tabs,.pin-filter,.trend-readout) button:enabled:hover { color: var(--accent); }
+.trend-readout { margin: 10px 0; color: var(--secondary); font-size: 13px; }
+.trend-readout b { font-size: 15px; color: var(--ink); font-weight: 600; }
+.trend-readout > div { gap: 6px; }
+.activity-inner .trend-readout .icon-button { width: 26px; height: 26px; padding: 0; }
+.activity-inner .trend-readout .icon-button:enabled:hover { background: var(--hover); }
+.bar-plot { position: relative; display: flex; min-height: 114px; flex: 1; isolation: isolate; }
+.bar-plot::before {
+  content: ''; position: absolute; inset: 0 0 25px; z-index: -1;
+  border-block: 1px solid var(--rule);
+  background: linear-gradient(var(--rule),var(--rule)) center / 100% 1px no-repeat;
+}
+.bar-plot button {
+  display: flex; flex-direction: column; flex: 1; align-items: center; min-width: 0; padding: 0; border: none;
+  color: var(--secondary); background: transparent; font-size: 13px; border-radius: 5px;
+}
+.bar-plot button[data-current] { color: var(--accent); font-weight: 650; }
+.bar-plot button:disabled { color: var(--secondary); opacity: .8; }
+.bar-plot button small { font: inherit; line-height: 19px; height: 25px; padding-top: 6px; }
+.bar-plot button span { flex: 1; display: flex; align-items: end; width: 55%; max-width: 32px; }
+.bar-plot button span i { display: block; background: var(--metric-color); border-radius: 6px 6px 2px 2px; width: 100%; transform-origin: bottom; }
+.bar-plot button:enabled:is(:hover,:focus-visible,[data-picked]) { background: var(--hover); }
+.bar-plot button[data-picked] i { background: color-mix(in srgb, var(--metric-color) 80%,var(--ink)); }
+.quiet-period { position: absolute; top: 26%; left: 50%; transform: translateX(-50%); color: var(--secondary);
+  background: var(--canvas); font-size: 13px; padding: 6px 12px; white-space: nowrap; pointer-events: none; }
+.pin-collection { margin-top: 25px; padding-top: 20px; border-top: 1px solid var(--rule); }
+.pins-heading h2 { font-size: 21px; font-weight: 620; }
+.pins-heading h2 span { font-size: 15px; color: var(--secondary); font-weight: 500; margin-left: 4px; }
+.pins-heading > span { font-size: 13px; color: var(--secondary); }
+.pin-filter { margin: 9px 0 14px; font-size: 14px; flex-wrap: wrap; row-gap: 0; }
+.pin-shelf { display: grid; grid-template-columns: repeat(auto-fill,minmax(102px,1fr)); gap: 14px 7px; }
+.activity-inner .pin-shelf button {
+  display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; padding: 8px 3px 10px;
+  border-radius: 14px; background: none; border: 0;
+}
+.pin-shelf strong { font-size: 15px; color: var(--ink); font-weight: 560; }
+.pin-shelf small, .no-pins { color: var(--secondary); font-size: 13px; }
+.mimo-medal { display: block; width: 82px; max-width: 100%; margin-bottom: 4px; filter: drop-shadow(0 4px 4px #19254e26); }
+.mimo-medal[data-earned=false] { filter: saturate(.59); opacity: .74; }
+.pin-shelf .mimo-medal[data-earned=true] { transform: scale(1.07); }
+.activity-page::-webkit-scrollbar { width: 8px; }
+.activity-page::-webkit-scrollbar-thumb { border-radius: 8px; background: color-mix(in srgb, var(--secondary) 38%,transparent); }
+.activity-page::-webkit-scrollbar-track { background: transparent; }
+.activity-inner .pin-shelf button:hover { background: var(--hover); }
+.pin-inspect { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 10px 0 18px; text-align: center; }
+.pin-inspect .mimo-medal { width: min(170px,34vh); margin-bottom: 12px; }
+.pin-inspect span, .activity-info p { font-size: 14px; line-height: 1.7; color: var(--secondary); }
+.pin-inspect strong { font-size: 18px; font-weight: 600; }
+.pin-inspect button { display: inline-flex; align-items: center; gap: 3px; color: var(--accent); margin-top: 7px; cursor: pointer; }
+@media (prefers-reduced-motion:no-preference) {
+  :root:not([data-motion=reduced]) .bar-plot i { animation: rise-bar .34s var(--ease-settle); }
+  :root:not([data-motion=reduced]) .pin-shelf .mimo-medal { transition: transform .21s var(--ease-settle); }
+  :root:not([data-motion=reduced]) .pin-shelf button:hover .mimo-medal { transform: translateY(-3px) rotate(-3deg); }
+  :root:not([data-motion=reduced]) .pin-shelf button:active .mimo-medal { transform: scale(.95); }
+  :root:not([data-motion=reduced]) .pin-inspect .mimo-medal { animation: settle-pin .36s var(--ease-settle); }
+}
+@keyframes rise-bar { from { transform: scaleY(.1); } }
+@keyframes settle-pin { from { transform: perspective(420px) rotateY(-31deg) scale(.81); } 72% { transform: scale(1.035); } }
+@container activity (max-width: 606px) {
+  .activity-overview { grid-template-columns: 1fr; gap: 17px; }
+  .activity-totals { display: grid; grid-template-columns: 1fr 1.25fr; border-right: none; padding: 0; }
+  .activity-totals > div { grid-row: 2; }
+  .activity-totals dl { grid-area: 2 / 2; }
+  .activity-totals dl > div { min-height: 23px; }
+  .pin-shelf { grid-template-columns: repeat(auto-fill,minmax(88px,1fr)); }
+  .mimo-medal { width: 72px; }
+  .trend-head .mimo-segments button { padding-inline: 9px; }
+}
+@media (forced-colors: active) {
+  .bar-plot button i, .activity-totals dt::before { background: Highlight; forced-color-adjust: none; }
+  .activity-inner button[aria-pressed=true] { outline: 2px solid Highlight; }
+  .mimo-medal { forced-color-adjust: none; }
+}

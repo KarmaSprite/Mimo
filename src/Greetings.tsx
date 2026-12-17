@@ -1,5 +1,5 @@
 import { useState, useSyncExternalStore } from 'react';
-import { localDay, localTime } from './dates';
+import { localDay, localTime, stamp } from './dates';
 
 const key = 'mimo.greeting.v1';
 const signal = 'mimo:greeting-change';
@@ -67,6 +67,7 @@ export function Greeting({ now }: { now: number }) {
 export function GreetingSettings() {
   const prefs = usePrefs();
   const [preview, refresh] = useState(Date.now);
+  const [example, choose] = useState('');
   const [draft, write] = useState(prefs.name);
   const [error, warn] = useState(false);
   function update(fields: Partial<Prefs>) {
@@ -85,11 +86,16 @@ export function GreetingSettings() {
         onBlur={() => write(cleanName(draft))}
         onChange={e => { write(e.target.value); update({ name: cleanName(e.target.value) }); }} /></label>
       <label>在问候中使用昵称<input type="checkbox" checked={prefs.named} onChange={e => update({ named: e.target.checked })} /></label>
-      <div className="mimo-segments" role="group" aria-label="问候风格">
+      <div className="greeting-row">问候风格<div className="mimo-segments" role="group" aria-label="问候风格">
         {styles.map(style => <button key={style} type="button" aria-pressed={prefs.style === style}
           onClick={() => update({ style })}>{style}</button>)}
-      </div>
-      <p>现在的问候　{greeting(preview, prefs)}</p>
+      </div></div>
+      <div className="greeting-row">预览<div role="group" aria-label="预览时段">
+        {[['', '现在'], ['06:30', '清晨'], ['20:00', '晚上'], ['23:45', '深夜']].map(([time, label]) =>
+          <button key={time} type="button" aria-pressed={example === time}
+            onClick={() => { choose(time); refresh(Date.now()); }}>{label}</button>)}
+      </div></div>
+      <p aria-live="polite">{greeting(example ? stamp(localDay(preview), example) : preview, prefs)}</p>
     </>}
     {error && <p role="alert">未能保存问候设置，请检查本地存储。</p>}
   </fieldset>;

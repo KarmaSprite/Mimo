@@ -62,6 +62,9 @@ beforeEach(() => {
     if (name === 'float_mode') events.get('float-mode')?.((args as { mode: string }).mode);
     if (name === 'schedule_day') return { items: entries } as never;
     if (name === 'memo_list') return [] as never;
+    if (name === 'activity_summary') return {
+      days: [{ day: event.day, completed: 1, recorded: 3, focusMs: 900_000 }], pins: { 'done-1': event.day },
+    } as never;
     if (name === 'memo_change') {
       entries = entries.filter((item) => item !== note);
       return { id: note.sourceId, archived: true } as never;
@@ -279,7 +282,7 @@ describe('G06 悬浮窗', () => {
     await act(async () => find<HTMLInputElement>('.float-note input').click());
     expect(invoke).toHaveBeenCalledWith('memo_get', { id: 'm1', reveal: false });
     expect(invoke).toHaveBeenCalledWith('memo_change', {
-      input: { id: 'm1', expectedRevision: 2, action: 'archive', requestId: expect.any(String) },
+      input: { id: 'm1', expectedRevision: 2, action: 'complete', requestId: expect.any(String) },
     });
     expect(host.querySelector('.float-note,.memo-editor')).toBeNull();
   });
@@ -307,6 +310,52 @@ describe('G06 悬浮窗', () => {
     expect(find('.float-fold').getAttribute('title')).toBe('另有 1 项');
     await click('展开日程');
     expect(host.querySelectorAll('[aria-label="未安排待办"] .float-note')).toHaveLength(3);
+  });
+
+  it('独立统计页加载失败可以重试，空库不展示虚构的勋章和完成数据', async () => {
+    await import('./ActivityPage');
+    let attempts = 0;
+    vi.mocked(invoke).mockImplementation(async (name) => {
+      if (name === 'activity_summary') {
+        if (!attempts++) throw 'unavailable';
+        return { days: [], pins: {} } as never;
+      }
+      if (name === 'memo_list') return [] as never;
+      if (name === 'clock_read') return state as never;
+      if (name === 'schedule_day') return { items: [] } as never;
+      return undefined as never;
+    });
+    await act(async () => root.render(<MainWindow desktop initialPage="schedule" />));
+    await click('统计');
+    expect(find('.activity-page [role=alert]').textContent).toContain('无法读取');
+    await click('重试');
+    expect(find('.activity-totals strong').textContent).toBe('0');
+    expect(find('.pins-heading').textContent).toContain('已获得 0 / 22');
+    expect(host.querySelector('.mimo-medal[data-earned=true]')).toBeNull();
+  });
+
+  it('统计独立导航，能回顾当日完成和勋章，返回时保留未发送的草稿', async () => {
+    await import('./ActivityPage');
+    await act(async () => root.render(<MainWindow desktop initialPage="schedule" />));
+    const input = find<HTMLTextAreaElement>('[aria-label="随手记"]');
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input, '周六晚上上班');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await click('统计');
+    expect(find('.nav-stats').getAttribute('aria-current')).toBe('page');
+    expect(host.querySelector('.schedule-view')).toBeNull();
+    expect(find('.activity-totals').textContent).toContain('累计完成1 项');
+    expect(find('.activity-totals').textContent).toContain('15 分钟');
+    await click('月');
+    expect(host.querySelectorAll('.bar-plot button')).toHaveLength(31);
+    await click('已获得');
+    expect(host.querySelectorAll('.pin-shelf button')).toHaveLength(1);
+    await click('第一步，已获得');
+    expect(find('.pin-inspect').textContent).toContain('2026.12.14 获得');
+    await act(async () => find<HTMLButtonElement>('.schedule-dialog button[aria-label="关闭"]').click());
+    await click('今天');
+    expect(find<HTMLTextAreaElement>('[aria-label="随手记"]').value).toBe('周六晚上上班');
   });
 
   it('两节课同日交接，课间可勾选，下一课开始后仅留一份灰色待办，跨日回到主窗', async () => {

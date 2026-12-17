@@ -119,7 +119,7 @@
   color: var(--ink);
 }
 :root .desktop-shell[data-narrow=true] { --rail: 64px; }
-:root .desktop-shell > :is(.agenda,.understanding-settings,.main-workspace) {
+:root .desktop-shell > :is(.agenda,.understanding-settings,.main-workspace,.activity-page) {
   grid-area: 2 / 2;
   min-width: 0;
   margin: 0;
@@ -206,9 +206,6 @@
 [data-narrow=true] .mimo-nav button:not(.nav-toggle) { padding-inline: 10px; }
 [data-narrow=true] .mimo-nav .nav-toggle { right: -41px; }
 [data-narrow=true] :is(.nav-name,.mimo-nav span) { display: none; }
-.summary-lines { margin: 10px 0 0; }
-.summary-lines div { display: flex; justify-content: space-between; padding: 13px 2px; border-top: 1px solid var(--rule); }
-.summary-lines dd { margin: 0; font-weight: 600; }
 :root .main-window.desktop-shell .schedule-view.agenda {
   --agenda-pad: var(--gutter);
   --agenda-row: var(--type-item);

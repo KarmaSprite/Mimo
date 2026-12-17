@@ -9,8 +9,30 @@
   flex: none;
 }
 .greeting-prefs p { overflow-wrap: anywhere; color: var(--secondary); margin: 5px 0 0; }
-.preferences-pane .greeting-prefs { margin-bottom: 24px; }
-.greeting-prefs .mimo-segments { margin-block: 10px 5px; }
+.preferences-pane .greeting-prefs { margin-bottom: 5px; }
+.greeting-row {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  align-items: center;
+  font-size: 14px;
+  padding: 7px 0;
+  border-top: 1px solid var(--rule);
+}
+.greeting-row > div:not(.mimo-segments) button {
+  font-size: 13px;
+  background: transparent;
+  color: var(--secondary);
+  border: 0;
+  border-radius: 6px;
+  padding: 5px 9px;
+  cursor: pointer;
+}
+.greeting-row > div:not(.mimo-segments) button:is(:hover, [aria-pressed=true]) {
+  color: var(--accent);
+  background: var(--hover);
+}
+.greeting-prefs p[aria-live] { padding: 7px 0 0; text-align: right; font-size: 14px; }
 .greeting-prefs label input[type=text] { min-width: 0; width: min(50%, 182px); }
 .greeting-prefs p[role=alert] { color: var(--coral); }
 .mimo-segments {

@@ -1,15 +1,13 @@
 import { Navigation } from './Today';
 import { ClockPanel } from './ClockControl';
-import { useClock, useDayItems } from './clock';
-import { localDay } from './dates';
-import { ScheduleDialog } from './ScheduleEditor';
+import { useClock } from './clock';
 import { localCompletion } from './useCompletion';
 import { DeskEntry, ArchiveShelf } from './DeskEntry';
 import { useTimePrompt } from './TimePrompt';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { Archive, ArrowLeft, ArchiveRestore, FileText, Search, PanelBottomClose, Plus, Settings, SquarePen, Trash2 } from 'lucide-react';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { WindowOptions } from './WindowOptions';
 import { FloatingWindow, useFloatMode } from './FloatingWindow';
 import { useResident } from './resident';
@@ -42,7 +40,7 @@ const actionFailures = {
 };
 
 type Page =
-  | { kind: 'list' | 'compose' }
+  | { kind: 'list' | 'compose' | 'stats' }
   | { kind: 'schedule'; suggestionEntry?: number }
   | { kind: 'memo'; id: string; fromSchedule?: boolean };
 
@@ -126,21 +124,7 @@ function RailFocus({ stamp, close }: { stamp: number; close: () => void }) {
   return <ClockPanel stamp={stamp} clock={clock} onClose={close} />;
 }
 
-function DaySummary({ stamp, close }: { stamp: number; close: () => void }) {
-  const { items, loading, failed, refresh } = useDayItems(localDay(), stamp);
-  const fixed = items.filter((item) => item.startMs != null && ['course','block','fixed'].includes(item.kind));
-  const courses = fixed.filter((item) => item.kind === 'course');
-  const elapsed = fixed.filter((item) => item.endMs && item.endMs <= Date.now());
-  return <ScheduleDialog title="今日统计" onClose={close} busy={false} dismissOutside>
-    {failed ? <button type="button" className="button subtle" onClick={refresh}>重新读取</button> :
-      loading ? <p role="status">正在读取…</p> : <dl className="summary-lines">
-        <div><dt>当天安排</dt><dd>{fixed.length} 项</dd></div>
-        <div><dt>其中课程</dt><dd>{courses.length} 节</dd></div>
-        <div><dt>已结束的时段</dt><dd>{elapsed.length} 个</dd></div>
-        <div><dt>尚未开始</dt><dd>{fixed.filter((item) => item.startMs! > Date.now()).length} 项</dd></div>
-      </dl>}
-  </ScheduleDialog>;
-}
+const ActivityPage = lazy(() => import('./ActivityPage'));
 
 export function MainWindow({ desktop, initialPage }: {
   desktop: boolean;
@@ -157,7 +141,7 @@ export function MainWindow({ desktop, initialPage }: {
   const [startupWarning, setStartupWarning] = useState('');
   const [hotkeyAvailable, setHotkeyAvailable] = useState<boolean | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [utility, setUtility] = useState<'focus' | 'stats' | null>(null);
+  const [utility, setUtility] = useState<'focus' | null>(null);
   const [narrow, setNarrow] = useState(() => (window.innerWidth || 1000) < 900);
   const [todayEntry, setTodayEntry] = useState(0);
   const consumeToday = useCallback(() => setTodayEntry(0), []);
@@ -377,6 +361,7 @@ export function MainWindow({ desktop, initialPage }: {
   const selectedId = page.kind === 'memo' ? page.id : null;
   const panelOpen = page.kind !== 'list';
   const inSchedule = page.kind === 'schedule';
+  const inStats = page.kind === 'stats';
   const fromSchedule = page.kind === 'memo' && page.fromSchedule;
   const openSource = (id: string) => navigate({ kind: 'memo', id });
 
@@ -384,12 +369,13 @@ export function MainWindow({ desktop, initialPage }: {
     <main className="main-window desktop-shell" data-arriving={fromWelcome || undefined}
       onAnimationEnd={fromWelcome ? (event) => {
         if (event.target === event.currentTarget && event.animationName === 'welcome-arrival') setFromWelcome(false);
-      } : undefined} data-narrow={narrow} data-screen={settingsOpen ? 'settings' : inSchedule ? 'day' : 'notes'}>
+      } : undefined} data-narrow={narrow} data-screen={settingsOpen ? 'settings' : inStats ? 'stats' : inSchedule ? 'day' : 'notes'}>
       <Navigation narrow={narrow} toggle={() => setNarrow(!narrow)}
-        current={utility ?? (settingsOpen ? 'settings' : inSchedule ? todaySelected ? 'today' : 'schedule' : 'notes')}
+        current={utility ?? (settingsOpen ? 'settings' : inStats ? 'stats' : inSchedule ? todaySelected ? 'today' : 'schedule' : 'notes')}
         choose={(next) => {
           if (window.innerWidth < 850) setNarrow(true);
-          if (next === 'stats' || next === 'focus') { setUtility(next); return; }
+          if (next === 'focus') { setUtility(next); return; }
+          if (next === 'stats') { setSettingsOpen(false); navigate({ kind: 'stats' }); return; }
           if (next === 'settings') { reset(); setSettingsOpen(true); return; }
           setSettingsOpen(false);
           if (next === 'notes') { navigate({ kind: 'list' }, 'active'); return; }
@@ -403,13 +389,15 @@ export function MainWindow({ desktop, initialPage }: {
           }
         }} />
       {utility === 'focus' && <RailFocus stamp={refreshStamp} close={() => setUtility(null)} />}
-      {utility === 'stats' && <DaySummary stamp={refreshStamp} close={() => setUtility(null)} />}
+      {inStats && !settingsOpen && <Suspense fallback={<p className="activity-page" role="status">正在读取统计…</p>}>
+        <ActivityPage revision={refreshStamp} />
+      </Suspense>}
       <header className="desk-bar" data-tauri-drag-region>
         <WindowOptions label="Mimo 菜单" icon={<><Mark /><span className="nav-name">Mimo</span></>} className="desk-menu">
           <button type="button" disabled={busy} onClick={() => { setSettingsOpen(false); navigate({ kind: 'compose' }, 'active'); }}><SquarePen size={16} />新建长备忘</button>
           <button type="button" disabled={busy} onClick={() => run('hide_window')}><PanelBottomClose size={16} />收起主窗</button>
         </WindowOptions>
-        {!inSchedule && !settingsOpen && <button type="button" className="desk-back" onClick={() => navigate({ kind: 'schedule' }, 'active')}><ArrowLeft size={16} />日程</button>}
+        {!inSchedule && !inStats && !settingsOpen && <button type="button" className="desk-back" onClick={() => navigate({ kind: 'schedule' }, 'active')}><ArrowLeft size={16} />日程</button>}
         {resident.paused && <span role="status">免打扰</span>}
         {hotkey === false && resident.shortcut && !resident.paused && !settingsOpen && <span role="status">
           <button className="desk-back" type="button" onClick={() => setSettingsOpen(true)} title="更改划词快捷键">
@@ -446,7 +434,7 @@ export function MainWindow({ desktop, initialPage }: {
           onSource={(id) => navigate({ kind: 'memo', id, fromSchedule: true }, 'active')}
           onCompose={() => navigate({ kind: 'compose' }, 'active')} />
       )}
-      {!inSchedule && <div className="main-workspace" data-panel-open={panelOpen} hidden={settingsOpen}>
+      {!inSchedule && !inStats && <div className="main-workspace" data-panel-open={panelOpen} hidden={settingsOpen}>
         <aside className="sidebar" aria-label="备忘列表">
           <div className="sidebar-header">
             <div className="sidebar-heading"><h1>{scopeInfo[scope].label}</h1>
