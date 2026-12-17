@@ -133,6 +133,10 @@ function CourseTime({ item, minutes }: { item: TimedItem; minutes: number }) {
     window.clearTimeout(reset.current);
     if (details) reset.current = window.setTimeout(() => setDetails(false), 3000);
   };
+  const closeDetails = () => {
+    window.clearTimeout(reset.current);
+    setDetails(false);
+  };
   return <>
     {item.endMs && item.endMs > item.startMs && <div className="float-progress" aria-hidden="true"><i style={{
       transform: 'scaleX(' + Math.min(1, Math.max(0, (now - item.startMs) / (item.endMs - item.startMs))) + ')',
@@ -140,6 +144,12 @@ function CourseTime({ item, minutes }: { item: TimedItem; minutes: number }) {
     <button type="button" className="course-time" aria-label={label} aria-pressed={details} title={label}
     onPointerEnter={() => window.clearTimeout(reset.current)} onPointerLeave={leave}
     onFocus={() => window.clearTimeout(reset.current)} onBlur={leave}
+    onKeyDown={event => {
+      if (!details || event.key !== 'Escape' || event.nativeEvent.isComposing || event.keyCode === 229 || event.repeat) return;
+      event.stopPropagation();
+      event.preventDefault();
+      closeDetails();
+    }}
     onClick={() => { window.clearTimeout(reset.current); setDetails(!details); }}>
     {details ? <span key="details" className="course-detail">
       <span>已过 <time><TimeDigits value={clockDuration(Math.floor((now - item.startMs) / 1000) * 1000)} /></time></span>
@@ -278,7 +288,11 @@ function DailyWidget({ view, stamp, onMain, clock, openClock, error }: {
     collapse();
   }}>
     <div className="float-content" ref={content} data-closing={closing || undefined}>
-      <header className="float-bar" onPointerDown={drag}>
+      <header className="float-bar" onPointerDown={drag} onDoubleClick={event => {
+        if (event.button || (event.target as Element).closest('button') || (!expanded && !hiddenCount)) return;
+        if (expanded) collapse();
+        else resize('next');
+      }}>
         <button type="button" className="icon-button float-home" onClick={onMain} aria-label="打开主窗" title="打开主窗">
           <span aria-hidden="true" className="brand-mark" />
         </button>
@@ -287,7 +301,7 @@ function DailyWidget({ view, stamp, onMain, clock, openClock, error }: {
         {(expanded || hiddenCount > 0) && <button type="button" className="icon-button float-fold" ref={foldButton}
           title={foldHint} data-due={!!hiddenDue && !expanded || undefined} aria-label={fold} aria-description={expanded ? undefined : foldHint}
           aria-expanded={expanded} onClick={() => expanded ? collapse() : resize('next')}>
-          {!expanded && <span aria-hidden="true">{hiddenCount > 99 ? '99+' : hiddenCount}</span>}
+          <span aria-hidden="true">{expanded ? '' : hiddenCount > 99 ? '99+' : hiddenCount}</span>
           <ChevronDown size={17} />
         </button>}
       </header>

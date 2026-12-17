@@ -71,7 +71,10 @@ export function useWidgetLayout(mode: Mode | 'wide' | 'quick', loading: boolean,
     const finish = () => {
       if (frame) cancelAnimationFrame(frame);
       frame = 0;
-      if (target) report(target);
+      if (target) {
+        report(target);
+        if (layout.current) layout.current.target = target;
+      }
       if (!expanded) scroll.scrollTop = 0;
       delete scroll.dataset.moving;
       setRetain(expanded);
@@ -90,8 +93,13 @@ export function useWidgetLayout(mode: Mode | 'wide' | 'quick', loading: boolean,
       if (height === target) return;
       target = height;
       const previous = layout.current;
-      if (!previous || previous.mode === mode || previous.height === height
-        || reduced || media?.matches || document.hidden || typeof requestAnimationFrame !== 'function') {
+      // Follow a row already animating its own height without a second easing pass.
+      // A discrete insert, focus strip or late measurement still moves the native edge.
+      const sameMode = previous?.mode === mode;
+      const flowing = sameMode && (!!node.querySelector('.float-note:has(input:checked)') ||
+        Math.abs(height - previous.height) < 5);
+      if (!previous || flowing || previous.height === height || reduced || media?.matches ||
+          document.hidden || typeof requestAnimationFrame !== 'function') {
         finish();
         return;
       }
@@ -99,7 +107,7 @@ export function useWidgetLayout(mode: Mode | 'wide' | 'quick', loading: boolean,
       // than a full one, even after several changes of direction.
       const distance = Math.abs(height - previous.height);
       const span = Math.max(distance, Math.abs(height - previous.target));
-      const duration = widgetDuration(node) * Math.sqrt(distance / span);
+      const duration = widgetDuration(node) * (sameMode ? .66 : Math.sqrt(distance / span));
       if (!duration) { finish(); return; }
       if (frame) cancelAnimationFrame(frame);
       const start = performance.now();
@@ -115,6 +123,11 @@ export function useWidgetLayout(mode: Mode | 'wide' | 'quick', loading: boolean,
       frame = requestAnimationFrame(tick);
     };
     const settle = () => { if (document.hidden || media?.matches) finish(); };
+    const onScrollIntent = () => {
+      // Release the wheel to the user as soon as they start reading the longer list.
+      if (expanded && frame) finish();
+    };
+    scroll.addEventListener('wheel', onScrollIntent, { passive: true });
     sync();
     const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(sync) : null;
     observer?.observe(node);
@@ -124,6 +137,7 @@ export function useWidgetLayout(mode: Mode | 'wide' | 'quick', loading: boolean,
       disposed = true;
       if (frame) cancelAnimationFrame(frame);
       delete scroll.dataset.moving;
+      scroll.removeEventListener('wheel', onScrollIntent);
       observer?.disconnect();
       media?.removeEventListener?.('change', settle);
       document.removeEventListener('visibilitychange', settle);

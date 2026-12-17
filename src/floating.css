@@ -334,7 +334,7 @@
   .quick-window :is(.float-next, .float-follow) { transition: background-color 130ms ease-out; }
   .quick-window :is(.float-follow,.float-focus,.float-note) { animation: float-in 190ms var(--ease-settle); }
   .quick-window .float-next { animation: course-in 210ms var(--ease-settle); }
-  .quick-window .course-time > *, .quick-window .float-fold span { animation: course-time-in 165ms ease-out; }
+  .quick-window .course-time > * { animation: course-time-in 165ms ease-out; }
   /* Reverse the same transition when a partial fold is interrupted. */
   :root:not([data-motion=reduced]) .float-content [data-extra] {
     animation: none;
@@ -359,4 +359,28 @@
   .quick-window[data-mode] { border: 1px solid CanvasText; }
   .float-next::before, .float-follow::before { background: Highlight; forced-color-adjust: none; }
   .quick-window .float-content :is(button, .float-note):hover { outline: 1px dashed Highlight; }
+}
+
+/* The arrow keeps its hit target when the count disappears. */
+:root .quick-window .float-bar .icon-button.float-fold {
+  flex: 0 0 46px;
+  width: 46px;
+  justify-content: flex-end;
+  gap: 2px;
+  padding-inline: 0 4px;
+  font-size: 12px;
+}
+:root .quick-window .float-bar .float-fold span { min-width: 0; text-align: right; }
+:root .quick-window .float-bar .float-fold[aria-expanded=true] span { opacity: 0; }
+:root .quick-window .float-bar .float-fold:focus-visible { outline-offset: -2px; }
+:root .quick-window .float-content .float-note:has(input:focus-visible) { background: var(--selected); }
+:root .quick-window .float-scroll[data-moving] { scrollbar-width: none; }
+:root .quick-window .float-scroll .float-note { scroll-margin-block: 5px; }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion=reduced]) .quick-window .float-fold span { transition: opacity 135ms ease-out; }
+  :root:not([data-motion=reduced]) .quick-window .float-fold[aria-expanded=false] span { animation: course-time-in 160ms ease-out; }
+  :root:not([data-motion=reduced]) .float-content[data-closing] [data-extra] { transition-duration: 115ms; }
+  :root:not([data-motion=reduced]) .float-scroll[data-moving] .float-content:not([data-closing]) [data-extra] {
+    transition-delay: 35ms, 35ms, 0ms;
+  }
 }

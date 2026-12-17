@@ -129,6 +129,12 @@ describe('G06 悬浮窗', () => {
       field.dispatchEvent(new Event('input', { bubbles: true }));
     });
     await click('收起备忘');
+    expect(document.activeElement).toBe(find('.day-restore'));
+    expect(field.closest('[inert]')).not.toBeNull();
+    await click('展开备忘');
+    expect(document.activeElement).toBe(find('.day-tools .menu-toggle'));
+    expect(field.value).toBe('原来的草稿');
+    await click('收起备忘');
     await emit('capture', { kind: 'selected', text: '买洗衣液', captureId: 14 });
     expect(find('.agenda').getAttribute('data-collapsed')).toBe('false');
     expect(field.value).toBe('买洗衣液');
@@ -601,6 +607,28 @@ describe('G06 悬浮窗', () => {
     expect(heights().at(-1)).toBe(108);
     expect(host.querySelectorAll('.float-note')).toHaveLength(2);
     expect(invoke).not.toHaveBeenCalledWith('hide_window');
+  });
+
+  it('小窗展开时滚轮优先，立即完成剩余高度并交还滚动', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return new DOMRect(0, 0, 320, this.querySelector('[aria-expanded=true]') ? 680 : 108);
+    });
+    entries = ['买洗衣液', '拿快递', '交报告', '学 Rust'].map((title, i) =>
+      ({ ...note, title, id: 'memo:' + i, sourceId: String(i) }));
+    await act(async () => root.render(<QuickWindow />));
+    await emit('float-mode', 'capsule');
+    await click('展开日程');
+    await act(async () => vi.advanceTimersByTimeAsync(48));
+    const area = find<HTMLElement>('.float-scroll');
+    expect(area.hasAttribute('data-moving')).toBe(true);
+    await act(async () => { area.dispatchEvent(new WheelEvent('wheel', { deltaY: 35 })); });
+    expect(area.hasAttribute('data-moving')).toBe(false);
+    await act(async () => vi.advanceTimersByTimeAsync(300));
+    const heights = vi.mocked(invoke).mock.calls.flatMap(([name, args]) =>
+      name === 'float_layout' ? [(args as {height: number}).height] : []);
+    expect(heights.at(-1)).toBe(500);
+    expect(heights.filter(height => height === 500)).toHaveLength(1);
   });
 
   it('收展中途启用减少动态，立刻到位并取消尚未送出的动画', async () => {
