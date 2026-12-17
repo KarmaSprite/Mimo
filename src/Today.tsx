@@ -45,15 +45,19 @@ export function CurrentTime({ item, running, threshold, onBoundary }: {
       const now = Date.now();
       if (now >= end) { onBoundary(now); return; }
       setTime(now);
-      const interval = running || (threshold && end - now <= threshold * 60_000) ? 1000 : 60_000;
       const untilThreshold = end - now - threshold * 60_000;
+      const interval = running || (threshold && untilThreshold <= 0) ? 1000 : 60_000;
       timer = window.setTimeout(update, Math.min((end - now) % interval || interval, end - now, untilThreshold > 0 ? untilThreshold : Infinity));
     }
     update();
     document.addEventListener('visibilitychange', update);
+    window.addEventListener('focus', update);
+    window.addEventListener('pageshow', update);
     return () => {
       window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', update);
+      window.removeEventListener('focus', update);
+      window.removeEventListener('pageshow', update);
     };
   }, [running, threshold, end, onBoundary]);
   const progress = Math.min(1, Math.max(0, (time - start) / Math.max(1, end - start)));

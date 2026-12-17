@@ -1,3 +1,5 @@
+import { Greeting } from './Greetings';
+import './greetings.css';
 import { CurrentTime } from './Today';
 import {
   AlertTriangle, ArrowDown, ArrowUp, Bell, CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, Ellipsis,
@@ -999,6 +1001,7 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
   return (
     <section className="schedule-view agenda" aria-labelledby="schedule-title" data-collapsed={collapsed}>
       <section className="agenda-left">
+        {isToday && <Greeting now={now} />}
         <header className="agenda-title">
           <h1 id="schedule-title">{isToday ? '今天' : day === shiftDay(today, 1) ? '明天' : day === shiftDay(today, -1) ? '昨天' : '日程'}</h1>
           <MainClock stamp={refreshStamp} />

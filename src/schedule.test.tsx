@@ -229,10 +229,13 @@ describe('G04 日程页 DOM 交互', () => {
   it('跨午夜唤醒跟随今天，主动翻到的日期在恢复时保持不动', async () => {
     await render();
     await click(button('今天'));
+    expect(find('.time-greeting').textContent).not.toContain('夜深了');
     vi.setSystemTime(time(tomorrow, '00:02'));
     await act(async () => window.dispatchEvent(new Event('pageshow')));
     expect(currentDay()).toBe(tomorrow);
+    expect(find('.time-greeting').textContent).toContain('夜深了');
     await pickDate('2026-12-24');
+    expect(document.querySelector('.time-greeting')).toBeNull();
     vi.setSystemTime(time('2026-12-19', '09:00'));
     await act(async () => window.dispatchEvent(new Event('focus')));
     expect(currentDay()).toBe('2026-12-24');

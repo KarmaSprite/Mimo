@@ -109,7 +109,7 @@ function CourseTime({ item, minutes }: { item: TimedItem; minutes: number }) {
       const nextSecond = until % 1000 || 1000;
       const delay = details
         ? Math.min(nextSecond, 1000 - (time - item.startMs) % 1000)
-        : until <= threshold ? nextSecond : Math.min(60_000, until - threshold);
+        : until <= threshold ? nextSecond : Math.min(active ? 10_000 : 60_000, until - threshold);
       timer = window.setTimeout(update, delay);
     };
     update();
@@ -133,7 +133,11 @@ function CourseTime({ item, minutes }: { item: TimedItem; minutes: number }) {
     window.clearTimeout(reset.current);
     if (details) reset.current = window.setTimeout(() => setDetails(false), 3000);
   };
-  return <button type="button" className="course-time" aria-label={label} aria-pressed={details} title={label}
+  return <>
+    {item.endMs && item.endMs > item.startMs && <div className="float-progress" aria-hidden="true"><i style={{
+      transform: 'scaleX(' + Math.min(1, Math.max(0, (now - item.startMs) / (item.endMs - item.startMs))) + ')',
+    }} /></div>}
+    <button type="button" className="course-time" aria-label={label} aria-pressed={details} title={label}
     onPointerEnter={() => window.clearTimeout(reset.current)} onPointerLeave={leave}
     onFocus={() => window.clearTimeout(reset.current)} onBlur={leave}
     onClick={() => { window.clearTimeout(reset.current); setDetails(!details); }}>
@@ -142,7 +146,8 @@ function CourseTime({ item, minutes }: { item: TimedItem; minutes: number }) {
       <span>剩余 <time><TimeDigits value={clockDuration(remaining)} /></time></span>
     </span> : near ? <time key="end" className="course-end" aria-label="距结束"><TimeDigits value={clockDuration(remaining)} /></time>
       : <span key="active" className="course-active">进行中</span>}
-  </button>;
+    </button>
+  </>;
 }
 
 function previewTasks(items: ScheduleItem[], today: string) {
@@ -316,10 +321,6 @@ function DailyWidget({ view, stamp, onMain, clock, openClock, error }: {
             {!!index && <time>{expanded ? timeRange(item, day) : localTime(item.startMs)}</time>}
           </button>
           {!index && <CourseTime key={item.startMs} item={item} minutes={countdownMinutes} />}
-          {!index && item.startMs <= now && item.endMs && item.endMs > item.startMs &&
-            <div className="float-progress" aria-hidden="true"><i style={{
-              transform: 'scaleX(' + Math.min(1, Math.max(0, (now - item.startMs) / (item.endMs - item.startMs))) + ')',
-            }} /></div>}
         </div>
       </Fragment>)}
       {!loading && visible.length === events.length && gap(null, previewCount < events.length)}

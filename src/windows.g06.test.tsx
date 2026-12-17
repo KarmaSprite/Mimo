@@ -309,6 +309,28 @@ describe('G06 悬浮窗', () => {
     expect(host.querySelectorAll('[aria-label="未安排待办"] .float-note')).toHaveLength(3);
   });
 
+  it('两节课同日交接，课间可勾选，下一课开始后仅留一份灰色待办，跨日回到主窗', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(now);
+    localStorage.setItem('mimo.agenda.v1', JSON.stringify([
+      { id: 'm1', slot: { day: event.day, before: event.id, until: now + 120_000 } },
+    ]));
+    entries = [note, { ...event, kind: 'course', startMs: now + 120_000, endMs: now + 600_000 },
+      { ...event, kind: 'course', title: '上节课', id: 'earlier', startMs: now - 600_000, endMs: now + 60_000 }];
+    await act(async () => root.render(<QuickWindow />));
+    await emit('float-mode', 'capsule');
+    expect(find('.float-next').textContent).toContain('上节课');
+    await act(async () => vi.advanceTimersByTimeAsync(60_000));
+    expect(find('.float-next').textContent).toContain('排练');
+    expect(find('[aria-label="间隔待办"]').textContent).toBe('交报告');
+    await act(async () => vi.advanceTimersByTimeAsync(60_000));
+    expect(host.querySelectorAll('.float-note')).toHaveLength(1);
+    expect(find('.float-note[data-missed=true]').textContent).toBe('交报告');
+    vi.setSystemTime(now + 86_400_000);
+    await act(async () => window.dispatchEvent(new Event('pageshow')));
+    expect(host.querySelector('.float-note')).toBeNull();
+  });
+
   it('上课和下课按秒衔接，点击显示已过和剩余，再点或移出三秒复原', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(now);

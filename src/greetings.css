@@ -1,0 +1,42 @@
+.time-greeting {
+  margin: 5px var(--agenda-pad) -4px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--secondary);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  flex: none;
+}
+.greeting-prefs p { overflow-wrap: anywhere; color: var(--secondary); margin: 5px 0 0; }
+.preferences-pane .greeting-prefs { margin-bottom: 24px; }
+.greeting-prefs .mimo-segments { margin-block: 10px 5px; }
+.greeting-prefs label input[type=text] { min-width: 0; width: min(50%, 182px); }
+.greeting-prefs p[role=alert] { color: var(--coral); }
+.mimo-segments {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--hover);
+  align-self: start;
+}
+.mimo-segments button {
+  background: transparent;
+  color: var(--secondary);
+  padding: 4px 13px;
+  border: none;
+  border-radius: 7px;
+  font-size: 13px; font-weight: 500; line-height: 20px;
+  cursor: pointer;
+}
+.mimo-segments button:hover { color: var(--ink); }
+.mimo-segments button[aria-pressed=true] {
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 1px 3px #171a3221;
+}
+@media (forced-colors: active) {
+  .mimo-segments button[aria-pressed=true] { outline: 2px solid Highlight; }
+}
+@media (max-height: 495px) { .time-greeting { display: none; } }

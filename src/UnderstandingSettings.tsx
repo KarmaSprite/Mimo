@@ -3,6 +3,7 @@ import { BackupSettings } from './BackupSettings';
 import { CourseImportSettings } from './CourseImportSettings';
 import { HomeSettings } from './Welcome';
 import { ResidentSettings } from './ResidentSettings';
+import { GreetingSettings } from './Greetings';
 import { ArrowLeft, ShieldCheck, SlidersHorizontal, CalendarDays, HardDrive, Home, Sparkles } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { readPolicy, writePolicy, type Policy, type PolicyInfo } from './understanding';
@@ -105,7 +106,10 @@ export function UnderstandingSettings({ onBack, onChanged }: { onBack: () => voi
           aria-current={section === key ? 'page' : undefined} aria-controls={'settings-' + key}
           onClick={() => setSection(key)}><Icon size={17} />{label}</button>)}
       </nav>
-      <div id="settings-appearance" className="preferences-pane" hidden={section !== 'appearance'}><ResidentSettings /></div>
+      <div id="settings-appearance" className="preferences-pane" hidden={section !== 'appearance'}>
+        <GreetingSettings />
+        <ResidentSettings />
+      </div>
       <div id="settings-home" className="preferences-pane" hidden={section !== 'home'}><HomeSettings /></div>
       <div id="settings-courses" className="preferences-pane" hidden={section !== 'courses'}><CourseImportSettings /></div>
       <div id="settings-backups" className="preferences-pane" hidden={section !== 'backups'}><BackupSettings /></div>
