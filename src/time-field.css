@@ -82,11 +82,48 @@
 .time-values [aria-selected=true] { background: var(--selected); color: var(--accent); font-weight: 650; }
 .time-picker [data-active=true] [aria-selected=true] { color: var(--paper); background: var(--accent); }
 @media (prefers-reduced-motion: no-preference) {
-  .time-picker:popover-open { animation: time-appear 150ms cubic-bezier(.16,1,.3,1); }
+  :root:not([data-motion=reduced]) .time-picker:popover-open { animation: time-appear 150ms cubic-bezier(.16,1,.3,1); }
   .time-field > input { transition: border-color 140ms, background-color 140ms; }
 }
 @keyframes time-appear { from { opacity: .6; transform: scale(.97); } }
 @media (forced-colors: active) {
   .time-picker, :root .time-field > input { background: Canvas; border: 1px solid CanvasText; }
   :root .time-field > input:focus, .time-picker [aria-selected=true] { outline: 2px solid Highlight; outline-offset: -2px; }
+}
+
+/* One continuous focus edge on the field itself. */
+@media (forced-colors: none) {
+  :root :is(.main-window,.quick-window) :is(.schedule-dialog,.preferences-pane,.time-prompt-controls)
+    :is(.schedule-form input:not([type=checkbox],[type=radio]),.clock-fields input,.choice-button):focus-visible,
+  :root :is(.main-window,.quick-window) .time-field > input:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+    box-shadow: none;
+  }
+  :root :is(.main-window,.quick-window) .time-field > input:user-invalid:focus-visible {
+    outline-color: var(--danger);
+  }
+  :root .time-picker [data-active=true] [aria-selected=true] {
+    color: var(--on-accent);
+  }
+  :root .time-picker .time-values {
+    scrollbar-width: none;
+    overscroll-behavior: contain;
+    scroll-padding-block: 5px;
+  }
+  :root .time-picker .time-values [role=option] {
+    border-radius: 9px;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+  }
+  :root .time-picker .time-values [role=option]:hover:not([aria-selected=true]) { background: var(--hover); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion=reduced]) :is(.time-picker,.choice-list) [role=option]:not([aria-disabled=true]) {
+    transition: background-color 95ms ease-out, color 95ms ease-out, scale 145ms var(--ease-settle);
+  }
+  :root:not([data-motion=reduced]) :is(.time-picker,.choice-list) [role=option]:not([aria-disabled=true]):active:hover {
+    scale: .974;
+    transition-duration: 45ms;
+  }
 }

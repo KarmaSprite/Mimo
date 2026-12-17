@@ -875,6 +875,14 @@ describe('G06 番茄钟和提醒', () => {
     expect(find('dialog[open]').textContent).toContain('测试提醒');
   });
 
+  it('暂停在非整秒时只显示已用的完整秒，已用与剩余之和仍等于总时长', async () => {
+    state = { focus: { ...focus, running: false, elapsedMs: 30_750, remainingMs: 89_250 }, reminders: [] };
+    await act(async () => root.render(<QuickWindow initialMode="capsule" />));
+    await click('专注详情');
+    expect(find('.clock-session').textContent).toContain('已专注 00:30');
+    expect(find('.clock-session [role=timer]').textContent).toBe('01:30');
+  });
+
   it('胶囊展开启动独立计时，支持关联事项、暂停、继续、加时与结束，不改任务完成状态', async () => {
     await act(async () => root.render(<QuickWindow />));
     await emit('float-mode', 'capsule');

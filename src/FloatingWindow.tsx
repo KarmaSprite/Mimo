@@ -293,6 +293,7 @@ function DailyWidget({ view, stamp, onMain, clock, openClock, error }: {
   }, 0);
   const foldHint = expanded ? fold : !hiddenCount ? '展开查看完整安排' : '另有 ' + hiddenCount + ' 项' + (hiddenDue ? '，其中 ' + hiddenDue + ' 项今天截止' : '');
   const focus = clock.state?.focus;
+  const focusStatus = focus?.finished ? '本轮已结束' : focus?.running ? '专注中' : '已暂停';
   const clockButton = <ClockButton compact={expanded || !!focus} icon="tomato" clock={clock} onOpen={openClock} />;
   function collapse() {
     foldButton.current?.focus({ preventScroll: true });
@@ -327,12 +328,13 @@ function DailyWidget({ view, stamp, onMain, clock, openClock, error }: {
         </button>}
       </header>
       {focus && <div className="float-focus" role="group" aria-label="番茄专注" data-running={focus.running || undefined}>
-        <button type="button" onClick={openClock} title="专注详情" aria-haspopup="dialog">
+        <button type="button" onClick={openClock} title="专注详情" aria-label="专注详情"
+          aria-description={[focusStatus, focus.title].filter(Boolean).join('，')} aria-haspopup="dialog">
           <svg className="focus-trace" aria-hidden="true" viewBox="0 0 20 20">
             <circle cx="10" cy="10" r="8" />
             <circle cx="10" cy="10" r="8" pathLength="1" strokeDasharray="1" strokeDashoffset={1 - clock.progress} />
           </svg>
-          <span>{focus.finished ? '本轮已结束' : focus.running ? '专注中' : '已暂停'}</span>
+          <span>{focusStatus}</span>
           {focus.title && <strong>{focus.title}</strong>}
         </button>
         {clockButton}

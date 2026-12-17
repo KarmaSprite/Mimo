@@ -143,5 +143,7 @@ export function useClock(stamp: number) {
   const elapsed = focus ? focus.elapsedMs + (deadline === null ? 0 : Math.max(0, Math.min(focus.remainingMs, focus.remainingMs - remaining))) : 0;
   const total = elapsed + Math.max(0, remaining);
   const progress = focus?.finished ? 1 : total ? Math.min(1, Math.max(0, elapsed / total)) : 0;
-  return { state: snapshot?.value, countdown: clockDuration(remaining), elapsed: clockDuration(elapsed), progress, request, busy, error };
+  // A displayed second is either spent or still remaining, never both.
+  const spent = Math.floor(elapsed / 1000) * 1000;
+  return { state: snapshot?.value, countdown: clockDuration(remaining), elapsed: clockDuration(spent), progress, request, busy, error };
 }
