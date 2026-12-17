@@ -56,6 +56,13 @@ export function useWidgetLayout(mode: Mode | 'wide' | 'quick', loading: boolean,
     const media = window.matchMedia?.('(prefers-reduced-motion: reduce)');
     let disposed = false;
     let frame = 0;
+    let fallback: number | undefined;
+    function cancelTick() {
+      if (frame) cancelAnimationFrame(frame);
+      window.clearTimeout(fallback);
+      fallback = undefined;
+      frame = 0;
+    }
     let target = 0;
     let last = 0;
 
@@ -69,8 +76,7 @@ export function useWidgetLayout(mode: Mode | 'wide' | 'quick', loading: boolean,
     }
 
     const finish = () => {
-      if (frame) cancelAnimationFrame(frame);
-      frame = 0;
+      cancelTick();
       if (target) {
         report(target);
         if (layout.current) layout.current.target = target;
@@ -109,18 +115,37 @@ export function useWidgetLayout(mode: Mode | 'wide' | 'quick', loading: boolean,
       const span = Math.max(distance, Math.abs(height - previous.target));
       const duration = widgetDuration(node) * (sameMode ? .66 : Math.sqrt(distance / span));
       if (!duration) { finish(); return; }
-      if (frame) cancelAnimationFrame(frame);
+      cancelTick();
+      // The first WebView frame after idle can arrive well after the click.
+      // Move the native edge during measurement and never skip the opening
+      // part of the gesture just because that first callback was late.
       const start = performance.now();
+      let previousTime = start;
+      let elapsed = 0;
       scroll.dataset.moving = '';
       const tick = (time: number) => {
-        const progress = Math.max(0, Math.min(1, (time - start) / duration));
+        const delta = Math.max(0, time - previousTime);
+        previousTime = Math.max(previousTime, time);
+        elapsed += Math.min(delta, 32);
+        const progress = time - start > duration * 2 ? 1 : Math.min(1, elapsed / duration);
         const remaining = (1 - progress) ** 2 * (1 + progress);
         report(Math.round(height + (previous.height - height) * remaining));
         if (!expanded && top) scroll.scrollTop = top * remaining;
-        if (progress < 1) frame = requestAnimationFrame(tick);
-        else finish();
+        if (progress >= 1) { finish(); return; }
+        // During native window resizes Windows can withhold a paint. Only
+        // while moving, allow a delayed clock to substitute for that frame.
+        // Whichever fires first cancels the other before scheduling again.
+        frame = requestAnimationFrame(next => {
+          window.clearTimeout(fallback);
+          fallback = undefined;
+          tick(next);
+        });
+        fallback = window.setTimeout(() => {
+          cancelAnimationFrame(frame);
+          tick(performance.now());
+        }, 32);
       };
-      frame = requestAnimationFrame(tick);
+      tick(start + Math.min(12, duration / 4));
     };
     const settle = () => { if (document.hidden || media?.matches) finish(); };
     const onScrollIntent = () => {
@@ -135,7 +160,7 @@ export function useWidgetLayout(mode: Mode | 'wide' | 'quick', loading: boolean,
     document.addEventListener('visibilitychange', settle);
     return () => {
       disposed = true;
-      if (frame) cancelAnimationFrame(frame);
+      cancelTick();
       delete scroll.dataset.moving;
       scroll.removeEventListener('wheel', onScrollIntent);
       observer?.disconnect();

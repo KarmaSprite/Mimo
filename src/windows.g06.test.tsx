@@ -609,6 +609,40 @@ describe('G06 悬浮窗', () => {
     expect(invoke).not.toHaveBeenCalledWith('hide_window');
   });
 
+  it('初次绘制晚到时先移动一小步，后续帧连续前进，滚动能立即接手', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(now);
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return new DOMRect(0, 0, 320, this.querySelector('[aria-expanded=true]') ? 174 : 114);
+    });
+    entries = ['买洗衣液', '拿快递', '交报告', '学 Rust'].map((title, i) =>
+      ({ ...note, title, id: 'memo:' + i, sourceId: String(i) }));
+    await act(async () => root.render(<QuickWindow initialMode="capsule" />));
+    let draw: FrameRequestCallback | undefined;
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation(callback => {
+      draw = callback;
+      return 1;
+    });
+    const lastHeight = () => vi.mocked(invoke).mock.calls.flatMap(([cmd, args]) =>
+      cmd === 'float_layout' ? [(args as { height: number }).height] : []).at(-1)!;
+    await click('展开日程');
+    const first = lastHeight();
+    expect(first).toBeGreaterThan(114);
+    expect(first).toBeLessThan(123);
+    // A stalled paint must not stall the HWND. Then give control back to rAF.
+    await act(async () => vi.advanceTimersByTimeAsync(64));
+    const midway = lastHeight();
+    expect(midway).toBeGreaterThan(first);
+    expect(midway).toBeLessThan(144);
+    await act(async () => draw?.(performance.now() + 16));
+    expect(lastHeight()).toBeGreaterThan(midway);
+    await act(async () => { find('.float-scroll').dispatchEvent(new WheelEvent('wheel')); });
+    expect(lastHeight()).toBe(174);
+    await act(async () => vi.advanceTimersByTimeAsync(400));
+    expect(lastHeight()).toBe(174);
+    expect(find('.float-scroll').hasAttribute('data-moving')).toBe(false);
+  });
+
   it('小窗展开时滚轮优先，立即完成剩余高度并交还滚动', async () => {
     vi.useFakeTimers();
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
