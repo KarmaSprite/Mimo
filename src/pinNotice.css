@@ -1,0 +1,52 @@
+.pin-notice {
+  position: absolute;
+  z-index: 28;
+  inset: 4px auto auto 50%;
+  translate: -50% 0;
+  display: flex;
+  gap: 3px;
+  align-items: center;
+  padding: 2px 5px;
+  background: var(--paper);
+  border-radius: 18px;
+  box-shadow: var(--shadow);
+  white-space: nowrap;
+}
+.pin-notice button {
+  display: inline-flex;
+  align-items: center;
+  border: 0;
+  border-radius: 13px;
+  background: transparent;
+  font-size: 13px;
+  gap: 8px;
+  color: var(--secondary);
+  padding: 2px 5px;
+  height: 29px;
+  cursor: pointer;
+}
+.pin-notice button:first-child { padding-left: 0; }
+.pin-notice button:hover { background: var(--hover); }
+.pin-notice .mimo-medal { width: 27px; height: 28px; margin: 0; }
+.pin-notice strong { color: var(--ink); margin-left: 3px; font-weight: 600; }
+.mimo-nav .nav-stats[data-unread]::after {
+  content: '';
+  position: absolute;
+  right: 13px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--success);
+}
+[data-narrow=true] .mimo-nav .nav-stats[data-unread]::after { top: 5px; right: 3px; }
+@media (max-width: 620px) { .pin-notice { display: none; } }
+@media (forced-colors: active) {
+  .mimo-nav .nav-stats[data-unread]::after { background: Highlight; }
+  .pin-notice { outline: 1px solid ButtonText; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  :root:not([data-motion=reduced]) .pin-notice { animation: pin-arrive 265ms var(--ease-settle); }
+  :root:not([data-motion=reduced]) .pin-notice .mimo-medal { animation: pin-turn 390ms var(--ease-settle); }
+}
+@keyframes pin-arrive { from { transform: translateY(-7px); opacity: .2; } }
+@keyframes pin-turn { from { transform: perspective(120px) rotateY(-50deg) rotate(-14deg); } }

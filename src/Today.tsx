@@ -10,7 +10,8 @@ const links = [
   ['focus', '专注', Timer], ['stats', '统计', ChartNoAxesColumn], ['settings', '设置', Settings],
 ] as const;
 
-export function Navigation({ current, narrow, toggle, choose }: {
+export function Navigation({ current, narrow, toggle, choose, unread }: {
+  unread?: boolean;
   current: Destination; narrow: boolean; toggle: () => void; choose: (next: Destination) => void;
 }) {
   const index = links.findIndex(([id]) => id === current);
@@ -22,7 +23,9 @@ export function Navigation({ current, narrow, toggle, choose }: {
       <PanelLeft size={17} />
     </button>
     {links.map(([id, name, Icon]) => <button key={id} type="button" className={'nav-' + id}
-      aria-label={name} title={name} aria-current={current === id ? 'page' : undefined}
+      data-unread={id === 'stats' && unread || undefined}
+      aria-description={id === 'stats' && unread ? '有新勋章' : undefined}
+      aria-label={name} title={id === 'stats' && unread ? '统计 · 有新勋章' : name} aria-current={current === id ? 'page' : undefined}
       onClick={() => choose(id)}>
       <Icon size={19} /><span>{name}</span>
     </button>)}

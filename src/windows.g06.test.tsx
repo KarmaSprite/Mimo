@@ -312,6 +312,53 @@ describe('G06 悬浮窗', () => {
     expect(host.querySelectorAll('[aria-label="未安排待办"] .float-note')).toHaveLength(3);
   });
 
+  it('新勋章轻提示支持直接查看与一次关闭，切回后不重播，输入时只标记导航', async () => {
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    await import('./ActivityPage');
+    await act(async () => root.render(<MainWindow desktop initialPage="schedule" />));
+    await emit('pins-earned', ['done-1', 'night', 'unknown-code']);
+    expect(find('.pin-notice').textContent).toContain('等 2 枚');
+    await click('查看新勋章 第一步');
+    expect(find('.pin-inspect').textContent).toContain('累计勾选完成 1 项');
+    await act(async () => find<HTMLButtonElement>('dialog button[aria-label="关闭"]').click());
+    await click('今天');
+    expect(host.querySelector('.pin-notice')).toBeNull();
+    const field = find<HTMLTextAreaElement>('.agenda-right textarea');
+    await act(async () => field.focus());
+    await emit('pins-earned', ['record-10']);
+    expect(document.activeElement).toBe(field);
+    expect(host.querySelector('.pin-notice')).toBeNull();
+    expect(find('.nav-stats').hasAttribute('data-unread')).toBe(true);
+    await act(async () => field.blur());
+    await emit('pins-earned', ['daily-3']);
+    await click('关闭勋章提示');
+    expect(host.querySelector('.nav-stats[data-unread]')).toBeNull();
+  });
+
+  it('关闭轻提示仍能看到获章，年到月再定位某天，切换指标保留回顾', async () => {
+    localStorage.setItem('mimo.pinNotices.v1', 'off');
+    await import('./ActivityPage');
+    await act(async () => root.render(<MainWindow desktop initialPage="schedule" />));
+    expect(events.has('pins-earned')).toBe(false);
+    await click('统计');
+    await click('年');
+    await click('12月 1 项');
+    expect(host.querySelectorAll('.bar-plot button')).toHaveLength(31);
+    await click('12月14日 1 项');
+    expect(find('.day-recap').textContent).toContain('记录3 条');
+    expect(find('.day-recap').textContent).toContain('专注15 分钟');
+    await click('记录');
+    expect(find('.day-recap').textContent).toContain('完成1 项');
+    await click('第一步');
+    expect(find('.pin-inspect').textContent).toContain('2026.12.14 获得');
+    await act(async () => find<HTMLButtonElement>('dialog button[aria-label="关闭"]').click());
+    await act(async () => {
+      find('button[aria-pressed=true][data-current]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(host.querySelector('.day-recap')).toBeNull();
+    expect(find('.pins-heading').textContent).toContain('已获得 1 / 22');
+  });
+
   it('独立统计页加载失败可以重试，空库不展示虚构的勋章和完成数据', async () => {
     await import('./ActivityPage');
     let attempts = 0;

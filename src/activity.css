@@ -62,6 +62,36 @@
 .bar-plot button span i { display: block; background: var(--metric-color); border-radius: 6px 6px 2px 2px; width: 100%; transform-origin: bottom; }
 .bar-plot button:enabled:is(:hover,:focus-visible,[data-picked]) { background: var(--hover); }
 .bar-plot button[data-picked] i { background: color-mix(in srgb, var(--metric-color) 80%,var(--ink)); }
+.bar-plot button[aria-pressed=true] small { color: var(--ink); font-weight: 650; }
+.day-recap {
+  margin-top: 11px;
+  padding: 12px 16px;
+  background: var(--soft);
+  color: var(--ink);
+  border-radius: 14px;
+  font-size: 14px;
+}
+.day-recap :is(.recap-head, dl, .recap-pins, button) { display: flex; align-items: center; }
+.recap-head { justify-content: space-between; }
+.day-recap button {
+  border: 0;
+  padding: 4px 7px;
+  color: var(--accent);
+  border-radius: 7px;
+  background: transparent;
+  gap: 6px;
+  font-size: 13px;
+}
+.day-recap button:hover { background: var(--hover); }
+.day-recap dl { gap: 12px 24px; flex-wrap: wrap; margin-top: 5px; }
+.day-recap dt { font-size: 13px; color: var(--secondary); }
+.day-recap dd { font-size: 16px; font-weight: 600; }
+.day-recap .recap-pins { gap: 4px; margin-top: 9px; flex-wrap: wrap; }
+.day-recap .mimo-medal { width: 29px; margin: 0; }
+@media (prefers-reduced-motion:no-preference) {
+  :root:not([data-motion=reduced]) .day-recap { animation: recap-reveal .2s var(--ease-settle); }
+}
+@keyframes recap-reveal { from { opacity: .2; transform: translateY(-4px); } }
 .quiet-period { position: absolute; top: 26%; left: 50%; transform: translateX(-50%); color: var(--secondary);
   background: var(--canvas); font-size: 13px; padding: 6px 12px; white-space: nowrap; pointer-events: none; }
 .pin-collection { margin-top: 25px; padding-top: 20px; border-top: 1px solid var(--rule); }

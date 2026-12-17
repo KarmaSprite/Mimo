@@ -2,20 +2,40 @@ import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { ChevronLeft, ChevronRight, Info } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { localDay, shiftDay, stamp } from './dates';
+import { dayLabel, localDay, shiftDay, stamp } from './dates';
 import { ScheduleDialog } from './ScheduleEditor';
-import { count, emptyDay, families, metrics, periodView, pins, type Activity, type Day, type Metric, type Period, type Pin } from './activity';
+import { count, emptyDay, families, metrics, periodView, pins, type Activity, type Metric, type Period, type Pin } from './activity';
 import { Medal } from './Medal';
 import './activity.css';
 
-function Trends({ days, today }: { days: Day[]; today: string }) {
+function Trends({ data, today, inspect }: { data: Activity; today: string; inspect: (pin: Pin) => void }) {
+  const { days } = data;
+  const [picked, pick] = useState('');
   const [period, periodTo] = useState<Period>('周');
   const [metric, metricTo] = useState<Metric>('completed');
   const [offset, move] = useState(0);
   const [selected, select] = useState('');
   const { label, bars, sum, start } = useMemo(
     () => periodView(today, period, offset, days, metric), [today, period, offset, days, metric]);
-  const active = bars.find(b => b.key === selected);
+  const chosen = bars.find(b => b.key === picked);
+  const active = bars.find(b => b.key === selected) ?? chosen;
+  const recap = chosen && days.find(d => d.day === chosen.key);
+  const awards = chosen ? pins.filter(p => data.pins[p.code] === chosen.key) : [];
+  function changePeriod(p: Period, position = 0) {
+    periodTo(p);
+    move(position);
+    select('');
+    pick('');
+  }
+  function toggle(key: string) {
+    if (period === '年') {
+      const [y, m] = key.split('-').map(Number);
+      const [thisYear, thisMonth] = today.split('-').map(Number);
+      changePeriod('月', (y - thisYear) * 12 + m - thisMonth);
+      return;
+    }
+    pick(current => current === key ? '' : key);
+  }
   const max = Math.max(1, ...bars.map(b => b.value));
   const first = days[0]?.day ?? today;
   return <section className="trends" aria-label="趋势" data-metric={metric}>
@@ -26,36 +46,58 @@ function Trends({ days, today }: { days: Day[]; today: string }) {
       </div>
       <div className="mimo-segments" role="group" aria-label="趋势范围">
         {(['周', '月', '年'] as const).map(p => <button key={p} type="button" aria-pressed={period === p}
-          onClick={() => { periodTo(p); move(0); select(''); }}>{p}</button>)}
+          onClick={() => changePeriod(p)}>{p}</button>)}
       </div>
     </div>
     <div className="trend-readout">
       <span aria-live="polite">{active ? active.date : label} <b>{count(active?.value ?? sum, metric)}</b></span>
       <div>
-        {offset < 0 && <button type="button" onClick={() => { move(0); select(''); }}>本{period}</button>}
+        {offset < 0 && <button type="button" onClick={() => changePeriod(period)}>本{period}</button>}
         <button type="button" className="icon-button" aria-label={'上一' + period} disabled={first >= start}
-          onClick={() => { move(offset - 1); select(''); }}><ChevronLeft size={16}/></button>
+          onClick={() => changePeriod(period, offset - 1)}><ChevronLeft size={16}/></button>
         <button type="button" className="icon-button" aria-label={'下一' + period} disabled={!offset}
-          onClick={() => { move(offset + 1); select(''); }}><ChevronRight size={16}/></button>
+          onClick={() => changePeriod(period, offset + 1)}><ChevronRight size={16}/></button>
       </div>
     </div>
     <div className="bar-plot" key={period + metric + start} role="group" aria-label={label + ' ' + metrics[metric]}
-      onPointerLeave={() => select('')} onBlur={() => select('')}>
+      onPointerLeave={() => select('')} onBlur={() => select('')}
+      onKeyDown={e => {
+        if (e.key === 'Escape') { pick(''); select(''); return; }
+        if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) return;
+        const entries = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('button:enabled'));
+        const current = entries.indexOf(e.target as HTMLButtonElement);
+        const target = e.key === 'Home' ? 0 : e.key === 'End' ? entries.length - 1 :
+          current + (e.key === 'ArrowRight' ? 1 : -1);
+        e.preventDefault();
+        entries[target]?.focus();
+      }}>
       {bars.map(b => <button type="button" key={b.key} disabled={b.future}
         aria-label={b.date + ' ' + (b.future ? '尚未到来' : count(b.value, metric))}
         onPointerEnter={() => select(b.future ? '' : b.key)} onFocus={() => select(b.key)}
-        onClick={() => select(b.key)} onKeyDown={e => { if (e.key === 'Escape') select(''); }}
-        data-current={b.current || undefined} data-picked={b === active || undefined}>
+        aria-pressed={period === '年' ? undefined : b === chosen}
+        title={b.future ? undefined : period === '年' ? '查看' + b.date : b === chosen ? '收起当天回顾' : '查看当天回顾'}
+        onClick={() => toggle(b.key)} data-current={b.current || undefined} data-picked={b === active || undefined}>
         <span><i style={{ height: b.value ? 100 * b.value / max + '%' : 0, minHeight: b.value ? '2px' : 0 }} /></span>
         <small>{b.name}</small>
       </button>)}
       {!sum && <span className="quiet-period">这段时间还没有{metric === 'completed' ? '勾选的待办' : metric === 'focusMs' ? '结束的专注' : '新记录'}</span>}
     </div>
+    {chosen && <div className="day-recap" key={chosen.key} role="region" aria-label="当天回顾">
+      <div className="recap-head"><strong>{dayLabel(chosen.key)}</strong>
+        <button type="button" onClick={() => { pick(''); select(''); }}>收起</button>
+      </div>
+      <dl>{(Object.keys(metrics) as Metric[]).map(m => <div key={m} data-metric={m}>
+        <dt>{metrics[m]}</dt><dd>{count(recap?.[m] ?? 0, m)}</dd>
+      </div>)}</dl>
+      {!!awards.length && <div className="recap-pins">{awards.map(p =>
+        <button key={p.code} type="button" aria-haspopup="dialog" onClick={() => inspect(p)}>
+          <Medal pin={p} earned />{p.name}
+        </button>)}</div>}
+    </div>}
   </section>;
 }
 
-function PinCollection({ data }: { data: Activity }) {
-  const [pin, inspect] = useState<Pin | null>(null);
+function PinCollection({ data, pin, inspect }: { data: Activity; pin: Pin | null; inspect: (pin: Pin | null) => void }) {
   const [filter, choose] = useState('全部');
   const earned = pins.filter(p => data.pins[p.code]).sort((a, b) => data.pins[b.code].localeCompare(data.pins[a.code]));
   const remaining = pins.filter(p => !data.pins[p.code]);
@@ -91,12 +133,20 @@ function PinCollection({ data }: { data: Activity }) {
   </section>;
 }
 
-export default function ActivityPage({ revision }: { revision: number }) {
+export default function ActivityPage({ revision, initialPin, onInspect }: {
+  revision: number; initialPin?: string; onInspect?: () => void;
+}) {
+  const [pin, inspect] = useState<Pin | null>(null);
   const [data, setData] = useState<Activity>();
   const [failed, fail] = useState(false);
   const [retry, refresh] = useState(0);
   const [info, explain] = useState(false);
   const [today, setDay] = useState(() => localDay());
+  useEffect(() => {
+    if (!initialPin || !data) return;
+    if (data.pins[initialPin]) inspect(pins.find(p => p.code === initialPin) ?? null);
+    onInspect?.();
+  }, [initialPin, data, onInspect]);
   useEffect(() => {
     let generation = 0;
     let disposed = false;
@@ -147,9 +197,9 @@ export default function ActivityPage({ revision }: { revision: number }) {
               <dt>{metrics[m]}</dt><dd>{count(current[m], m)}</dd>
             </div>)}</dl>
           </div>
-          <Trends days={data.days} today={today} />
+          <Trends data={data} today={today} inspect={inspect} />
         </div>
-        <PinCollection data={data} />
+        <PinCollection data={data} pin={pin} inspect={inspect} />
       </>}
       {info && <ScheduleDialog title="统计说明" busy={false} dismissOutside onClose={() => explain(false)}>
         <div className="activity-info">

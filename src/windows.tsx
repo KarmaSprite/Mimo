@@ -1,4 +1,5 @@
 import { Navigation } from './Today';
+import { PinNotice, usePinNotice } from './PinNotice';
 import { ClockPanel } from './ClockControl';
 import { useClock } from './clock';
 import { localCompletion } from './useCompletion';
@@ -40,7 +41,8 @@ const actionFailures = {
 };
 
 type Page =
-  | { kind: 'list' | 'compose' | 'stats' }
+  | { kind: 'list' | 'compose' }
+  | { kind: 'stats'; pin?: string }
   | { kind: 'schedule'; suggestionEntry?: number }
   | { kind: 'memo'; id: string; fromSchedule?: boolean };
 
@@ -236,6 +238,8 @@ export function MainWindow({ desktop, initialPage }: {
     });
   }, interpretation.clear);
   const entry = capture ? captureComposer : composer;
+  const { notice, hold, dismiss } = usePinNotice(desktop && startup === 'ready',
+    resident.paused || resident.silent || !!utility || !!capture, page.kind === 'stats' && !settingsOpen);
   useExitGuard(editor, composer.draft, captureComposer.draft);
   const handleCapture = useRef<(value: Capture) => void>(() => {});
   useLayoutEffect(() => {
@@ -370,7 +374,9 @@ export function MainWindow({ desktop, initialPage }: {
       onAnimationEnd={fromWelcome ? (event) => {
         if (event.target === event.currentTarget && event.animationName === 'welcome-arrival') setFromWelcome(false);
       } : undefined} data-narrow={narrow} data-screen={settingsOpen ? 'settings' : inStats ? 'stats' : inSchedule ? 'day' : 'notes'}>
-      <Navigation narrow={narrow} toggle={() => setNarrow(!narrow)}
+      {notice && !notice.compact && <PinNotice list={notice.list} hold={hold} dismiss={dismiss}
+        open={pin => { setSettingsOpen(false); navigate({ kind: 'stats', pin }); }} />}
+      <Navigation narrow={narrow} unread={!!notice} toggle={() => setNarrow(!narrow)}
         current={utility ?? (settingsOpen ? 'settings' : inStats ? 'stats' : inSchedule ? todaySelected ? 'today' : 'schedule' : 'notes')}
         choose={(next) => {
           if (window.innerWidth < 850) setNarrow(true);
@@ -390,7 +396,7 @@ export function MainWindow({ desktop, initialPage }: {
         }} />
       {utility === 'focus' && <RailFocus stamp={refreshStamp} close={() => setUtility(null)} />}
       {inStats && !settingsOpen && <Suspense fallback={<p className="activity-page" role="status">正在读取统计…</p>}>
-        <ActivityPage revision={refreshStamp} />
+        <ActivityPage revision={refreshStamp} initialPin={page.pin} onInspect={() => setPage({ kind: 'stats' })} />
       </Suspense>}
       <header className="desk-bar" data-tauri-drag-region>
         <WindowOptions label="Mimo 菜单" icon={<><Mark /><span className="nav-name">Mimo</span></>} className="desk-menu">

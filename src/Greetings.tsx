@@ -1,3 +1,4 @@
+import { PinPreference } from './PinNotice';
 import { useState, useSyncExternalStore } from 'react';
 import { localDay, localTime, stamp } from './dates';
 
@@ -97,6 +98,7 @@ export function GreetingSettings() {
       </div></div>
       <p aria-live="polite">{greeting(example ? stamp(localDay(preview), example) : preview, prefs)}</p>
     </>}
+    <PinPreference />
     {error && <p role="alert">未能保存问候设置，请检查本地存储。</p>}
   </fieldset>;
 }
