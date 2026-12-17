@@ -155,6 +155,17 @@ pub(crate) async fn memo_save<R: tauri::Runtime>(
 }
 
 #[tauri::command]
+pub(crate) async fn activity_summary<R: tauri::Runtime>(
+    window: WebviewWindow<R>,
+    db: State<'_, MemoDb>,
+) -> Result<deskplan_storage::activity::Activity, String> {
+    if window.label() != "main" {
+        return Err("main_only".into());
+    }
+    db.with(Store::activity)
+}
+
+#[tauri::command]
 pub(crate) async fn memo_change<R: tauri::Runtime>(
     window: WebviewWindow<R>,
     db: State<'_, MemoDb>,

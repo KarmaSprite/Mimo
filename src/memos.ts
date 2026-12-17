@@ -54,7 +54,7 @@ export async function saveMemo({ images, ...input }: Save) {
   return invoke<Memo>('memo_save', { input: { ...input, images: await Promise.all(images.map(encodeImage)) } });
 }
 
-export function changeMemo(memo: Memo, action: Action, requestId: string = crypto.randomUUID()) {
+export function changeMemo(memo: Memo, action: Action | 'complete', requestId: string = crypto.randomUUID()) {
   return invoke<Memo>('memo_change', {
     input: { id: memo.id, expectedRevision: memo.rev, action, requestId },
   });

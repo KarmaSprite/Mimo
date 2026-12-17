@@ -164,7 +164,7 @@ beforeEach(() => {
     if (command === 'memo_change') {
       const { input } = args as { input: { id: string; action: string; expectedRevision: number } };
       const record = entries.find((entry) => entry.id === 'memo:' + input.id);
-      if (input.action !== 'archive' || !record || input.expectedRevision !== record.sourceRev) throw 'stale_revision';
+      if (input.action !== 'complete' || !record || input.expectedRevision !== record.sourceRev) throw 'stale_revision';
       entries = entries.filter((entry) => entry !== record);
       return { id: input.id, rev: input.expectedRevision + 1, archived: true } as never;
     }
@@ -369,7 +369,7 @@ describe('G04 日程页 DOM 交互', () => {
     const action = find<HTMLInputElement>('[data-memo-id="memo:laundry"] input[type=checkbox]');
     await click(action);
     expect(invoke).toHaveBeenCalledWith('memo_change', { input: {
-      id: 'laundry', expectedRevision: 7, action: 'archive', requestId: expect.any(String),
+      id: 'laundry', expectedRevision: 7, action: 'complete', requestId: expect.any(String),
     } });
     expect(container.querySelector('[data-memo-id="memo:laundry"]')).toBeNull();
 

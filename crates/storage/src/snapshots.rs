@@ -203,7 +203,8 @@ impl Store {
             .query_row(
                 "SELECT EXISTS(SELECT 1 FROM notes) OR EXISTS(SELECT 1 FROM schedule_entries)
              OR EXISTS(SELECT 1 FROM course_instances) OR EXISTS(SELECT 1 FROM focus_sessions)
-             OR EXISTS(SELECT 1 FROM clock_reminders)",
+             OR EXISTS(SELECT 1 FROM clock_reminders) OR EXISTS(SELECT 1 FROM activity_pins)
+             OR EXISTS(SELECT 1 FROM activity_checkoffs)",
                 [],
                 |r| r.get(0),
             )

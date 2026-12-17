@@ -120,7 +120,7 @@ export function returnToMemos(item: ScheduleItem) {
 
 export async function complete(item: ScheduleItem) {
   const memo = await currentMemo(item);
-  const result = await changeMemo(memo, 'archive');
+  const result = await changeMemo(memo, 'complete');
   if (!result.archived || result.id !== memo.id) throw 'stale_revision';
 }
 

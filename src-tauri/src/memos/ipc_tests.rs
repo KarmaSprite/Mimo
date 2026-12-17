@@ -110,6 +110,7 @@ fn two_webviews_share_camel_case_commands_and_enforce_privacy() {
             memo_save,
             memo_list,
             memo_change,
+            activity_summary,
             memo_get,
             memo_image
         ])
@@ -129,6 +130,13 @@ fn two_webviews_share_camel_case_commands_and_enforce_privacy() {
         "body":{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":text}]}]}
     }});
     let first = invoke(&quick, "memo_save", create.clone()).unwrap();
+    assert_eq!(
+        invoke(&quick, "activity_summary", json!({})).unwrap_err(),
+        "main_only"
+    );
+    let stats = invoke(&main, "activity_summary", json!({})).unwrap();
+    assert_eq!(stats["days"][0]["recorded"], 1);
+    assert!(!stats.to_string().contains(text));
     let id = first["id"].as_str().unwrap();
     assert_eq!(
         invoke(&quick, "memo_save", create.clone()).unwrap()["id"],

@@ -44,8 +44,15 @@ fn check(db: &Connection) -> Result<(), String> {
     }
     let mut local = Connection::open_in_memory().map_err(crate::unavailable)?;
     migrations::upgrade(&mut local, Path::new(""), false)?;
-    if schema(db).map_err(|_| INVALID)? != schema(&local).map_err(crate::unavailable)? {
-        return Err(INVALID.into());
+    // Accept exactly the original v5 or its complete local Activity extension.
+    let incoming = schema(db).map_err(|_| INVALID)?;
+    if incoming != schema(&local).map_err(crate::unavailable)? {
+        local
+            .execute_batch(include_str!("../activity.sql"))
+            .map_err(crate::unavailable)?;
+        if incoming != schema(&local).map_err(crate::unavailable)? {
+            return Err(INVALID.into());
+        }
     }
     let integrity: String = db
         .query_row("PRAGMA integrity_check", [], |r| r.get(0))

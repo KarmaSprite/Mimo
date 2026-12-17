@@ -48,6 +48,130 @@ fn change_input(request: &str, memo: &Memo, action: &str) -> Change {
     }
 }
 
+#[test]
+fn activity_credits_only_explicit_completion_and_keeps_awards() {
+    let dir = tempdir().unwrap();
+    let mut db = Store::open(dir.path()).unwrap();
+    let stats = |db: &mut Store| serde_json::to_value(db.activity().unwrap()).unwrap();
+    assert_eq!(stats(&mut db)["days"], json!([]));
+    let memo = db.save(save_input("first", "只在本机")).unwrap();
+    let edited = db.save(edit_input("second", &memo, "私密内容")).unwrap();
+    let archived = db
+        .change(change_input("ordinary", &edited, "archive"))
+        .unwrap();
+    assert!(db
+        .change(change_input("reject", &archived, "complete"))
+        .is_err());
+    let initial = stats(&mut db);
+    assert_eq!(initial["days"][0]["completed"], 0);
+    assert_eq!(initial["days"][0]["recorded"], 1);
+    assert!(!initial.to_string().contains("私密内容"));
+    let active = db
+        .change(change_input("put-back", &archived, "unarchive"))
+        .unwrap();
+    let masked = db.change(change_input("hide", &active, "mask")).unwrap();
+    assert!(db
+        .change(change_input("blocked", &masked, "complete"))
+        .is_err());
+    let current = db
+        .change(change_input("reveal", &masked, "unmask"))
+        .unwrap();
+    assert!(db
+        .change(change_input("stale", &active, "complete"))
+        .is_err());
+    let input = change_input("check", &current, "complete");
+    let done = db.change(input.clone()).unwrap();
+    db.change(input).unwrap();
+    let first = stats(&mut db);
+    assert_eq!(first["days"][0]["completed"], 1);
+    assert_eq!(first["pins"]["done-1"], first["days"][0]["day"]);
+    drop(db);
+    let mut db = Store::open(dir.path()).unwrap();
+    assert_eq!(stats(&mut db), first);
+    let active = db.change(change_input("back", &done, "unarchive")).unwrap();
+    assert_eq!(stats(&mut db)["days"][0]["completed"], 0);
+    assert_eq!(stats(&mut db)["pins"], first["pins"]);
+    let done = db
+        .change(change_input("again", &active, "complete"))
+        .unwrap();
+    let deleted = db.change(change_input("delete", &done, "trash")).unwrap();
+    db.change(change_input("purge", &deleted, "purge")).unwrap();
+    let after = stats(&mut db);
+    assert_eq!(after["days"][0]["completed"], 1);
+    assert_eq!(after["days"][0]["recorded"], 0);
+    assert_eq!(
+        db.connection
+            .query_row("SELECT count(note_id) FROM activity_checkoffs", [], |r| r
+                .get::<_, i64>(
+                0
+            ))
+            .unwrap(),
+        0
+    );
+}
+
+#[test]
+fn activity_groups_by_beijing_midnight_and_keeps_the_first_milestone_day() {
+    let dir = tempdir().unwrap();
+    let mut db = Store::open(dir.path()).unwrap();
+    for i in 0..10 {
+        let memo = db
+            .save(save_input(&format!("create-{i}"), "合成记录"))
+            .unwrap();
+        db.change(change_input(&format!("done-{i}"), &memo, "complete"))
+            .unwrap();
+    }
+    db.connection.execute_batch(
+        "INSERT INTO focus_sessions(state,started_ms,checkpoint_ms,elapsed_ms,target_ms,ended_ms,current)
+        VALUES ('finished',0,57599000,1800000,1800000,57599000,0),
+               ('stopped',0,57600000,1800000,3600000,57600000,0),
+               ('paused',0,57600000,3600000,3600000,NULL,1);"
+    ).unwrap();
+    let view = serde_json::to_value(db.activity().unwrap()).unwrap();
+    assert_eq!(view["days"][0]["day"], "1970-01-01");
+    assert_eq!(view["days"][1]["day"], "1970-01-02");
+    assert_eq!(view["days"][1]["focusMs"], 1_800_000);
+    assert_eq!(view["pins"]["focus-1"], "1970-01-02");
+    for key in ["done-10", "daily-10", "record-10"] {
+        assert_eq!(view["pins"][key], view["days"][2]["day"]);
+    }
+    assert!(view["pins"]["done-50"].is_null());
+}
+
+#[test]
+fn activity_reopens_legacy_v5_and_survives_backup_restore() {
+    let dir = tempdir().unwrap();
+    let mut db = Store::open(dir.path()).unwrap();
+    let memo = db.save(save_input("old", "合成旧记录")).unwrap();
+    db.connection
+        .execute_batch(
+            "DROP TRIGGER undo_checkoff; DROP TABLE activity_checkoffs; DROP TABLE activity_pins;",
+        )
+        .unwrap();
+    db.connection
+        .execute_batch("DROP INDEX activity_created;")
+        .unwrap();
+    let original = tempdir().unwrap();
+    let old = db.snapshot(original.path(), now_ms()).unwrap();
+    let restored_dir = tempdir().unwrap();
+    let legacy = restored_dir.path().join("legacy");
+    snapshots::restore(original.path(), &old.id, &legacy).unwrap();
+    drop(db);
+    let mut db = Store::open(&legacy).unwrap();
+    assert_eq!(db.get(&memo.id, false).unwrap().plain, "合成旧记录");
+    db.change(change_input("new", &memo, "complete")).unwrap();
+    let expected = serde_json::to_value(db.activity().unwrap()).unwrap();
+    let vault = tempdir().unwrap();
+    let snapshot = db.snapshot(vault.path(), now_ms()).unwrap();
+    let target = dir.path().join("restored");
+    snapshots::restore(vault.path(), &snapshot.id, &target).unwrap();
+    let mut restored = Store::open(&target).unwrap();
+    assert_eq!(
+        serde_json::to_value(restored.activity().unwrap()).unwrap(),
+        expected
+    );
+}
+
 fn png() -> Vec<u8> {
     let mut bytes = Cursor::new(Vec::new());
     DynamicImage::new_rgba8(1, 1)

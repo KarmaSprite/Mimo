@@ -1,3 +1,4 @@
+pub mod activity;
 mod agenda;
 pub mod blocks;
 pub mod clock;
@@ -93,6 +94,9 @@ impl Store {
             .pragma_update(None, "secure_delete", true)
             .map_err(unavailable)?;
         migrations::upgrade(&mut connection, root, existing)?;
+        connection
+            .execute_batch(include_str!("activity.sql"))
+            .map_err(unavailable)?;
         expire_trash(&mut connection, now_ms())?;
         let _ = clean_retired_images(&connection, root, None);
 
@@ -356,6 +360,9 @@ impl Store {
                     )
                     .map_err(write_failed)?;
                 check_updated(changed)?;
+                if action == Action::Complete {
+                    activity::complete(&transaction, &input.id, now)?;
+                }
                 snapshot(&transaction, &input.id)?;
             }
             record_request(
@@ -469,6 +476,7 @@ enum Action {
     Pin,
     Unpin,
     Archive,
+    Complete,
     Unarchive,
     Trash,
     Restore,
@@ -483,6 +491,7 @@ impl Action {
             "pin" => Ok(Self::Pin),
             "unpin" => Ok(Self::Unpin),
             "archive" => Ok(Self::Archive),
+            "complete" => Ok(Self::Complete),
             "unarchive" => Ok(Self::Unarchive),
             "trash" => Ok(Self::Trash),
             "restore" => Ok(Self::Restore),
@@ -515,6 +524,9 @@ impl NoteState {
             Action::Pin if self.deleted_ms.is_none() => self.pinned = true,
             Action::Unpin if self.deleted_ms.is_none() => self.pinned = false,
             Action::Archive if self.deleted_ms.is_none() => self.archived = true,
+            Action::Complete if self.deleted_ms.is_none() && !self.archived && !self.masked => {
+                self.archived = true;
+            }
             Action::Unarchive if self.deleted_ms.is_none() => self.archived = false,
             _ => return Err("invalid_input".into()),
         }

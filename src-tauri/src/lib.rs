@@ -450,6 +450,7 @@ pub fn run() {
             memos::memo_get,
             memos::memo_save,
             memos::memo_change,
+            memos::activity_summary,
             memos::memo_image,
             understanding::interpret_preview,
             understanding::interpret_memo,
