@@ -312,6 +312,44 @@ describe('G06 悬浮窗', () => {
     expect(host.querySelectorAll('[aria-label="未安排待办"] .float-note')).toHaveLength(3);
   });
 
+  it('有草稿退出时主窗只询问一次，取消保留内容，旧请求不能触发新一轮退出', async () => {
+    await act(async () => root.render(<MainWindow desktop initialPage="schedule" />));
+    const field = find<HTMLTextAreaElement>('.entry textarea');
+    await act(async () => {
+      field.focus();
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, '交报告');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await emit('prepare-exit', 8);
+    expect(invoke).toHaveBeenCalledWith('exit_result', { token: 8, ready: false, dirty: true });
+    await emit('exit-drafts', [8, 3]);
+    expect(find('[role=alertdialog]').textContent).toContain('主窗口和悬浮窗');
+    expect(document.activeElement?.textContent).toBe('暂不退出');
+    await act(async () => {
+      document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    });
+    expect(invoke).toHaveBeenCalledWith('exit_decision', { token: 8, discard: false });
+    expect(field.value).toBe('交报告');
+    expect(document.activeElement).toBe(field);
+    await emit('prepare-exit', 9);
+    await emit('exit-drafts', [8, 3]);
+    expect(host.querySelector('[role=alertdialog]')).toBeNull();
+    await emit('exit-drafts', [9, 1]);
+    await click('放弃并退出');
+    expect(invoke).toHaveBeenCalledWith('exit_decision', { token: 9, discard: true });
+  });
+
+  it('无草稿直接通过，只有图片的草稿仍需要确认', async () => {
+    await act(async () => root.render(<MainWindow desktop initialPage="schedule" />));
+    await emit('prepare-exit', 11);
+    expect(invoke).toHaveBeenCalledWith('exit_result', { token: 11, ready: true, dirty: false });
+    const paste = new Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(paste, 'clipboardData', { value: { files: [new File(['data'], 'sample.png', { type: 'image/png' })] } });
+    await act(async () => { find('.entry textarea').dispatchEvent(paste); });
+    await emit('prepare-exit', 12);
+    expect(invoke).toHaveBeenCalledWith('exit_result', { token: 12, ready: false, dirty: true });
+  });
+
   it('统计慢读期间可以离开，返回后忽略上一次的结果，刷新期间保留正在看的内容', async () => {
     const original = vi.mocked(invoke).getMockImplementation()!;
     const reads: ((value: unknown) => void)[] = [];

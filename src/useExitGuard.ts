@@ -1,39 +1,61 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { useEffect, useRef, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import type { MemoEditorHandle } from './MemoEditor';
 
-// A tray exit can arrive during the editor's autosave delay, even for a hidden window.
 type Draft = { status: string; text: string; images: File[] };
+type Decision = { token: number; sources: number };
 
-export function useExitGuard(editor: RefObject<MemoEditorHandle | null>, ...drafts: Draft[]) {
+export function useExitGuard(editor: RefObject<MemoEditorHandle | null>, main: boolean, ...drafts: Draft[]) {
   const latest = useRef(drafts);
-  useEffect(() => { latest.current = drafts; });
+  const [question, ask] = useState<Decision>();
+  useLayoutEffect(() => { latest.current = drafts; });
 
   useEffect(() => {
     if (!isTauri()) return;
     let disposed = false;
-    const subscription = listen<number>('prepare-exit', async ({ payload: token }) => {
+    let attempt: number | undefined;
+    const responses = main ? listen<[number, number]>('exit-drafts', ({ payload: [token, sources] }) => {
+      if (!disposed && attempt === token) ask({ token, sources });
+    }) : undefined;
+    const requests = listen<number>('prepare-exit', async ({ payload: token }) => {
       if (disposed) return;
+      attempt = token;
+      ask(undefined);
       let ready = false;
+      let dirty = false;
       try {
         editor.current?.revoke();
         const saved = await (editor.current?.flush() ?? true);
         const current = latest.current;
-        if (!current.some((draft) => draft.status === 'saving')) {
-          ready = (saved && current.every(({ status, text, images }) => status !== 'failed' && !text && !images.length)) ||
-            window.confirm('仍有未保存的内容。确定放弃未保存的文字和图片并退出吗？取消后可复制草稿或重试。');
+        if (!current.some(draft => draft.status === 'saving')) {
+          dirty = !saved || current.some(({ status, text, images }) =>
+            status === 'failed' || !!text || images.length > 0);
+          ready = !dirty;
         }
-      } finally {
-        await invoke('exit_result', { token, ready });
+      } catch {
+        // A write still in flight or an unexpected save error must veto exit.
       }
+      if (disposed || attempt !== token) return;
+      await invoke('exit_result', { token, ready, dirty }).catch(() => undefined);
     });
-    void subscription.then(() => {
+    void Promise.all([requests, responses]).then(() => {
       if (!disposed) return invoke('exit_ready');
     }).catch(() => undefined);
     return () => {
       disposed = true;
-      void subscription.then((stop) => stop()).catch(() => undefined);
+      for (const sub of [requests, responses]) void sub?.then(stop => stop()).catch(() => undefined);
     };
-  }, [editor]);
+  }, [editor, main]);
+
+  if (!question) return;
+  const { token, sources } = question;
+  return {
+    token, sources,
+    decide: async (discard: boolean) => {
+      if (!discard) ask(old => old?.token === token ? undefined : old);
+      await invoke('exit_decision', { token, discard });
+      ask(old => old?.token === token ? undefined : old);
+    },
+  };
 }

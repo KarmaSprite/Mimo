@@ -11,6 +11,9 @@ export default tseslint.config(
     files: ['src/**/*.ts', 'src/**/*.tsx'],
     languageOptions: { globals: globals.browser },
     plugins: { 'react-hooks': reactHooks },
-    rules: reactHooks.configs.recommended.rules,
+    rules: {
+      ...reactHooks.configs.recommended.rules,
+      'no-alert': 'error',
+    },
   },
 );

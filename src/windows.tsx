@@ -24,6 +24,7 @@ import { UnderstandingSettings } from './UnderstandingSettings';
 import { Welcome } from './Welcome';
 import { readProfile } from './welcomeProfile';
 import { useExitGuard } from './useExitGuard';
+import { ExitDialog } from './ExitDialog';
 
 const quickStatus: Record<Capture['kind'], string> = {
   selected: '已载入选区，可以编辑后保存。',
@@ -239,7 +240,7 @@ export function MainWindow({ desktop, initialPage }: {
   const entry = capture ? captureComposer : composer;
   const { notice, hold, dismiss } = usePinNotice(desktop && startup === 'ready',
     resident.paused || resident.silent || !!utility || !!capture, page.kind === 'stats' && !settingsOpen);
-  useExitGuard(editor, composer.draft, captureComposer.draft);
+  const exit = useExitGuard(editor, true, composer.draft, captureComposer.draft);
   const handleCapture = useRef<(value: Capture) => void>(() => {});
   useLayoutEffect(() => {
     handleCapture.current = (value) => {
@@ -373,6 +374,7 @@ export function MainWindow({ desktop, initialPage }: {
       onAnimationEnd={fromWelcome ? (event) => {
         if (event.target === event.currentTarget && event.animationName === 'welcome-arrival') setFromWelcome(false);
       } : undefined} data-narrow={narrow} data-screen={settingsOpen ? 'settings' : inStats ? 'stats' : inSchedule ? 'day' : 'notes'}>
+      {exit && <ExitDialog key={exit.token} sources={exit.sources} decide={exit.decide} />}
       {notice && !notice.compact && <PinNotice list={notice.list} hold={hold} dismiss={dismiss}
         open={pin => { setSettingsOpen(false); navigate({ kind: 'stats', pin }); }} />}
       <Navigation narrow={narrow} unread={!!notice} toggle={() => setNarrow(!narrow)}
@@ -517,7 +519,7 @@ export function QuickWindow({ initialMode = 'quick' }: { initialMode?: 'capsule'
     });
   }, interpretation.clear);
   const { loadPreview } = composer;
-  useExitGuard(editor, composer.draft);
+  useExitGuard(editor, false, composer.draft);
 
   const displayComposer = useCallback((capture: Capture | null) => {
     const attempt = ++navigation.current;

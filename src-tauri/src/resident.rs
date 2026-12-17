@@ -392,6 +392,7 @@ fn launch_widget(app: AppHandle) {
             };
             #[cfg(windows)]
             {
+                crate::configure_desktop_input(&window);
                 if let Ok(handle) = window.hwnd() {
                     let _ = crate::platform::chrome::attach(
                         windows::Win32::Foundation::HWND(handle.0),

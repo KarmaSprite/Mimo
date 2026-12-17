@@ -138,7 +138,8 @@ export function MemoList({ memos, selectedId, onSelect, empty, compact = false }
         const snippet = memo.masked ? '' : memo.plain.trim().slice(0, 120);
         return (
           <li key={memo.id}>
-            <button type="button" className="memo-row" aria-current={memo.id === selectedId || undefined} onClick={() => onSelect(memo)}>
+            <button type="button" className="memo-row" data-masked={memo.masked || undefined}
+              aria-current={memo.id === selectedId || undefined} onClick={() => onSelect(memo)}>
               <span className="row-symbol" aria-hidden="true">
                 {memo.pinned ? <Pin size={15} /> : memo.attachments.length > 0 ? <FileImage size={16} /> : <FileText size={16} />}
               </span>

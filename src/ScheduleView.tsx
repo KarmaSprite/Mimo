@@ -846,16 +846,6 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
     };
     return (
       <li key={item.id} data-memo-id={item.id} tabIndex={-1} data-saving={saving || undefined}
-        onContextMenu={(event) => {
-          if ((event.target as Element).closest('details')) return;
-          event.preventDefault();
-          const menu = event.currentTarget.querySelector('details');
-          if (menu) {
-            menu.open = true;
-            menu.querySelector<HTMLElement>('summary')?.focus({ preventScroll: true });
-            menu.scrollIntoView?.({ block: 'nearest' });
-          }
-        }}
         onPointerDown={draggable ? (event) => pointer(event, item, timeline) : undefined}
         className={'agenda-row' + (timeline ? ' agenda-gap' : '') + (item.missed ? ' is-missed' : '')}
         {...dragProps} {...dropArea(timeline ? 'timeline' : 'memo', item, gap?.next)}>

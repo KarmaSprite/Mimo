@@ -128,6 +128,18 @@ fn quick_ready(window: WebviewWindow, state: tauri::State<'_, Desktop>) -> tauri
     Ok(())
 }
 
+#[cfg(windows)]
+fn configure_desktop_input(window: &WebviewWindow) {
+    let _ = window.with_webview(|webview| unsafe {
+        let Ok(settings) = webview.controller().CoreWebView2().and_then(|core| core.Settings())
+        else {
+            return;
+        };
+        let _ = settings.SetAreDefaultContextMenusEnabled(false);
+        let _ = settings.SetAreDefaultScriptDialogsEnabled(false);
+    });
+}
+
 // Hide the controller and hint at lower memory use without suspending the
 // event bridge needed for drafts, masked memos, exit and hotkey capture.
 fn background_memory(window: &WebviewWindow, hidden: bool) {
@@ -362,6 +374,8 @@ pub fn run() {
                 let builder = builder.visible(false);
                 let built = builder.data_directory(paths.webview.clone()).build()?;
                 #[cfg(windows)]
+                configure_desktop_input(&built);
+                #[cfg(windows)]
                 if !config.decorations {
                     platform::chrome::attach(
                         windows::Win32::Foundation::HWND(built.hwnd()?.0),
@@ -446,6 +460,7 @@ pub fn run() {
             exit::request_exit,
             exit::exit_ready,
             exit::exit_result,
+            exit::exit_decision,
             memos::memo_list,
             memos::memo_get,
             memos::memo_save,

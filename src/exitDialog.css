@@ -1,0 +1,45 @@
+.exit-dialog {
+  margin: auto;
+  width: min(346px, calc(100vw - 32px));
+  max-height: calc(100vh - 28px);
+  overflow: auto;
+  padding: 25px 26px 21px;
+  border: 0;
+  border-radius: 19px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 15px 50px #050c2033, 0 2px 10px #050c2017;
+  text-align: center;
+  user-select: none;
+}
+.exit-dialog::backdrop { background: rgb(9 17 34 / 32%); backdrop-filter: blur(5px); }
+.exit-dialog .brand-mark { display: block; width: 46px; margin: 0 auto 15px; }
+.exit-dialog h2 { margin: 0 0 8px; font-size: 18px; font-weight: 650; line-height: 1.4; }
+.exit-dialog p { margin: 0; color: var(--secondary); font-size: 14px; line-height: 1.6; text-wrap: pretty; }
+.exit-dialog [role=alert] { margin-top: 6px; color: var(--danger); }
+.exit-dialog > div { display: flex; flex-direction: row-reverse; gap: 10px; margin-top: 22px; }
+.exit-dialog button {
+  flex: 1;
+  min-height: 36px;
+  border: 0;
+  border-radius: 10px;
+  padding: 6px 8px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 550;
+  color: var(--on-accent);
+  background: var(--accent);
+}
+.exit-dialog button:first-child:hover { background: var(--accent-hover); }
+.exit-dialog button:last-child { background: var(--soft); color: var(--danger); }
+.exit-dialog button:last-child:hover { background: var(--danger-fill); }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion=reduced]) .exit-dialog[open] { animation: exit-arrive 190ms var(--ease-settle); }
+  :root:not([data-motion=reduced]) .exit-dialog::backdrop { animation: exit-dim 145ms ease-out; }
+}
+@keyframes exit-arrive { from { transform: translateY(4px) scale(.974); opacity: .2; } }
+@keyframes exit-dim { from { opacity: 0; } }
+@media (forced-colors: active) {
+  .exit-dialog, .exit-dialog button { border: 1px solid ButtonText; }
+  .exit-dialog::backdrop { backdrop-filter: none; }
+}

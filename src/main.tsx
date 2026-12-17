@@ -2,6 +2,7 @@ import { isTauri } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { createRoot } from 'react-dom/client';
 import { MainWindow, QuickWindow } from './windows';
+import { ContextMenu } from './ContextMenu';
 import './styles.css';
 import './navigation.css';
 import './glass.css';
@@ -28,4 +29,7 @@ if (desktop) {
   document.documentElement.classList.add(quick ? 'acrylic' : 'workspace');
   connectResident();
 }
-createRoot(container).render(quick ? <QuickWindow initialMode="capsule" /> : <><MainWindow desktop={desktop} />{desktop && <Frame />}</>);
+createRoot(container).render(<>
+  {quick ? <QuickWindow initialMode="capsule" /> : <><MainWindow desktop={desktop} />{desktop && <Frame />}</>}
+  {desktop && <ContextMenu />}
+</>);
