@@ -18,7 +18,7 @@ impl Layer {
         self.raised = None;
     }
 
-    fn update(
+    pub(super) fn update(
         &mut self,
         prefs: &Preferences,
         allow: bool,
@@ -94,13 +94,17 @@ pub(super) fn sync(window: &WebviewWindow, show: bool) -> Result<(), String> {
 
 #[cfg(windows)]
 fn keep_above_shell(window: &WebviewWindow) {
-    use windows::Win32::{
-        Foundation::HWND,
-        UI::WindowsAndMessaging::{
-            GetClassNameW, GetForegroundWindow, GetShellWindow, GetWindow, GetWindowLongW,
-            SetWindowPos, GWL_EXSTYLE, GW_HWNDNEXT, GW_HWNDPREV, HWND_NOTOPMOST, SWP_NOACTIVATE,
-            SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, WS_EX_TOPMOST,
-        },
+    if let Ok(handle) = window.hwnd() {
+        keep_hwnd_above_shell(windows::Win32::Foundation::HWND(handle.0));
+    }
+}
+
+#[cfg(windows)]
+pub(super) fn keep_hwnd_above_shell(hwnd: windows::Win32::Foundation::HWND) {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetClassNameW, GetForegroundWindow, GetShellWindow, GetWindow, GetWindowLongW,
+        SetWindowPos, GWL_EXSTYLE, GW_HWNDNEXT, GW_HWNDPREV, HWND_NOTOPMOST, SWP_NOACTIVATE,
+        SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, WS_EX_TOPMOST,
     };
     // Explorer can place its desktop above HWND_BOTTOM. Only correct this
     // when the desktop itself is active, and keep all ordinary apps above us.
@@ -119,8 +123,6 @@ fn keep_above_shell(window: &WebviewWindow) {
                 return;
             }
         }
-        let Ok(handle) = window.hwnd() else { return };
-        let hwnd = HWND(handle.0);
         let mut cursor = desktop;
         // Bound the walk even if Explorer recreates a window during the check.
         for _ in 0..32 {

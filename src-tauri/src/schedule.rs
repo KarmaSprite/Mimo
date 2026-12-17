@@ -281,6 +281,57 @@ fn sorted_notes(store: &Store, day: &str) -> Result<Vec<ScheduleItem>, String> {
         .collect())
 }
 
+// Export only display fields from the same redacted projection as the main window.
+#[cfg(all(windows, feature = "native-widget"))]
+pub(crate) fn widget_rows(
+    store: &Store,
+    now: i64,
+    hints: &HashMap<String, (String, Option<String>)>,
+) -> Result<Vec<(String, Option<String>, i64, i64)>, String> {
+    let day = local_day(now)?;
+    let items = project(store, day.clone())?.items;
+    let linked: std::collections::HashSet<_> = items
+        .iter()
+        .filter(|i| i.kind != "unassigned")
+        .filter_map(|i| i.source_id.clone())
+        .collect();
+    Ok(items
+        .into_iter()
+        .filter(|i| !i.done)
+        .filter_map(|i| match i.kind {
+            "fixed" | "course" | "block" => {
+                let start = i.start_ms?;
+                let end = i.end_ms.unwrap_or(start);
+                if end <= now {
+                    return None;
+                }
+                if i.source_label == "忙碌" {
+                    return Some(("忙碌".into(), None, start, end));
+                }
+                Some((i.title, i.place, start, end))
+            }
+            "unassigned"
+                if i.id.starts_with("memo:")
+                    && i.bucket != Some("goal")
+                    && !i.source_id.as_ref().is_some_and(|id| linked.contains(id)) =>
+            {
+                match hints.get(i.source_id.as_ref()?) {
+                    Some((kind, date))
+                        if kind != "task" || date.as_ref().is_some_and(|d| d > &day) =>
+                    {
+                        return None
+                    }
+                    None if i.bucket == Some("note") => return None,
+                    _ => {}
+                }
+                Some((i.title, None, 0, 0))
+            }
+            _ => None,
+        })
+        .take(10)
+        .collect())
+}
+
 #[tauri::command]
 pub(crate) async fn schedule_day(
     db: State<'_, MemoDb>,

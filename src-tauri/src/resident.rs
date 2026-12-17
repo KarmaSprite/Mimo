@@ -4,6 +4,8 @@ mod geometry;
 mod glass;
 mod keys;
 mod layer;
+#[cfg(all(windows, feature = "native-widget"))]
+pub(crate) mod native;
 mod preferences;
 
 use game::{Activity, Detector};
@@ -286,6 +288,8 @@ pub(crate) fn tick(app: &AppHandle) {
         let sample = game::sample(&old.prefs);
         with(&ui, |s| s.detector.update(sample));
         let view = refresh(&ui, Some(old), false);
+        #[cfg(all(windows, feature = "native-widget"))]
+        native::tick(&ui);
         // A page that never completes its handshake must not strand a user
         // with neither window. A late ready signal rechecks main_visible.
         if with(&ui, |s| s.needs_recovery(Instant::now())) {
@@ -432,6 +436,12 @@ pub(crate) fn collapse(app: &AppHandle) -> bool {
     };
     let mut s = state.lock().unwrap();
     if s.wants_widget() {
+        #[cfg(all(windows, feature = "native-widget"))]
+        if !native::fallback() {
+            drop(s);
+            native::show(app);
+            return true;
+        }
         match s.widget {
             Widget::Absent => {
                 s.widget = Widget::Loading {

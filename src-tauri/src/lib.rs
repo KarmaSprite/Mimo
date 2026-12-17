@@ -162,6 +162,8 @@ fn background_memory(window: &WebviewWindow, hidden: bool) {
 }
 
 fn dismiss(app: &AppHandle) -> tauri::Result<()> {
+    #[cfg(all(windows, feature = "native-widget"))]
+    resident::native::hide(app);
     if let Some(quick) = app.get_webview_window("quick") {
         if !resident::collapse(app) && quick.is_visible()? {
             resident::hide_widget(&quick)?;
@@ -351,6 +353,9 @@ pub fn run() {
                     continue;
                 }
                 let builder = tauri::WebviewWindowBuilder::from_config(app, config)?;
+                #[cfg(all(windows, feature = "native-widget"))]
+                let builder =
+                    builder.initialization_script(include_str!("resident/widget-intents.js"));
                 // Prevent the first legacy frame from remaining underneath
                 // the transparent WebView after native decorations are removed.
                 #[cfg(windows)]
@@ -428,6 +433,8 @@ pub fn run() {
             hotkey_available,
             quick_ready,
             resident::resident_read,
+            #[cfg(all(windows, feature = "native-widget"))]
+            resident::native::widget_intents,
             resident::resident_write,
             resident::float_mode,
             resident::float_layout,

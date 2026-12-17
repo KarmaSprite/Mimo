@@ -22,7 +22,7 @@ pub(super) enum Frost {
     Acrylic = 4,
 }
 
-fn material(glass: bool, clarity: u8) -> Frost {
+pub(super) fn material(glass: bool, clarity: u8) -> Frost {
     match (glass, clarity) {
         (false, _) | (_, 0 | 100..) => Frost::Off,
         (true, 80..) => Frost::Blur,
@@ -94,7 +94,7 @@ struct Attribute {
     size: usize,
 }
 
-fn set_frost(hwnd: HWND, frost: Frost) -> bool {
+pub(super) fn set_frost(hwnd: HWND, frost: Frost) -> bool {
     const WCA_ACCENT_POLICY: u32 = 19;
     type SetAttribute = unsafe extern "system" fn(HWND, *mut Attribute) -> i32;
 
