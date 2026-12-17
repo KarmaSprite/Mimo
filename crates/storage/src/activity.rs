@@ -68,7 +68,74 @@ pub(super) fn complete(db: &Connection, id: &str, ms: i64) -> Result<(), String>
     Ok(())
 }
 
+// Event-time work stays inside the writing transaction. Existing G28
+// awards are immutable. A missing legacy award is dated by the history
+// query, never by the next save or the next focus session.
+pub(super) fn recorded(db: &Connection, ms: i64) -> Result<(), String> {
+    let n: i64 = db
+        .query_row("SELECT count(*) FROM notes", [], |r| r.get(0))
+        .map_err(unavailable)?;
+    if RECORDS.contains(&n) {
+        let day: String = db
+            .query_row("SELECT date(?1/1000,'unixepoch','+8 hours')", [ms], |r| {
+                r.get(0)
+            })
+            .map_err(unavailable)?;
+        award(db, &format!("record-{n}"), &day)?;
+    }
+    Ok(())
+}
+
+const HOUR: i64 = 3_600_000;
+const RECORDS: &[i64] = &[10, 50, 100, 500];
+const HOURS: &[i64] = &[1, 10, 50, 100, 500];
+
+pub(super) fn focused(db: &Connection, elapsed: i64, ended: i64) -> Result<(), String> {
+    if elapsed == 0 {
+        return Ok(());
+    }
+    let (sum, day): (i64, String) = db
+        .query_row(
+            "SELECT coalesce(sum(elapsed_ms),0),date(?1/1000,'unixepoch','+8 hours')
+           FROM focus_sessions WHERE ended_ms IS NOT NULL",
+            [ended],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .map_err(unavailable)?;
+    for n in HOURS {
+        if sum - elapsed < n * HOUR && sum >= n * HOUR {
+            award(db, &format!("focus-{n}"), &day)?;
+        }
+    }
+    Ok(())
+}
+
 impl Store {
+    // The cursor lives only for this serialized write. Nothing to replay
+    // on startup, backup restore, history reconciliation or a failed commit.
+    pub fn pin_cursor(&self) -> Option<i64> {
+        self.connection
+            .query_row(
+                "SELECT coalesce(max(rowid),0) FROM activity_pins",
+                [],
+                |r| r.get(0),
+            )
+            .ok()
+    }
+
+    pub fn new_pins(&self, cursor: i64) -> Vec<String> {
+        let read = || -> rusqlite::Result<Vec<String>> {
+            let mut query = self.connection.prepare(
+                "SELECT code FROM activity_pins WHERE rowid > ?1
+                 AND NOT EXISTS(SELECT 1 FROM focus_sessions WHERE current=1 AND state='running')
+                 ORDER BY rowid LIMIT 22",
+            )?;
+            let rows = query.query_map([cursor], |r| r.get(0))?;
+            rows.collect()
+        };
+        read().unwrap_or_default()
+    }
+
     pub fn activity(&mut self) -> Result<Activity, String> {
         let tx = self.connection.transaction().map_err(unavailable)?;
         // Use creation, never edit time. Count actual elapsed time once on the end day,
@@ -108,17 +175,12 @@ impl Store {
         let mut records = 0;
         let mut focus = 0;
         for day in &days {
-            for (prefix, before, delta, targets) in [
-                ("record", records, day.recorded, &[10, 50, 100, 500][..]),
-                (
-                    "focus",
-                    focus / 3_600_000,
-                    (focus + day.focus_ms) / 3_600_000 - focus / 3_600_000,
-                    &[1, 10, 50, 100, 500][..],
-                ),
+            for (prefix, before, after, targets) in [
+                ("record", records, records + day.recorded, RECORDS),
+                ("focus", focus / HOUR, (focus + day.focus_ms) / HOUR, HOURS),
             ] {
                 for n in targets {
-                    if before < *n && before + delta >= *n {
+                    if before < *n && after >= *n {
                         let code = format!("{prefix}-{n}");
                         if !pins.contains_key(&code) {
                             award(&tx, &code, &day.day)?;

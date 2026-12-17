@@ -150,7 +150,11 @@ impl Session {
                 ],
             )
             .map_err(write_failed)?,
-        )
+        )?;
+        if let Some(end) = self.ended {
+            crate::activity::focused(db, self.elapsed, end)?;
+        }
+        Ok(())
     }
 
     fn close(mut self, db: &Connection, now: i64) -> Result<(), String> {
@@ -212,6 +216,10 @@ fn transition(db: &Connection, action: ClockAction, now: i64) -> Result<(), Stri
             s.checkpoint = now;
         }
         ClockAction::Extend { minutes } => {
+            // Extend may arrive before the worker has persisted the natural end.
+            if s.ended.is_some() {
+                s.write(db, true)?;
+            }
             s.target = s
                 .target
                 .checked_add(duration(minutes, 5)?)

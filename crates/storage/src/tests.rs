@@ -139,6 +139,87 @@ fn activity_groups_by_beijing_midnight_and_keeps_the_first_milestone_day() {
 }
 
 #[test]
+fn pins_do_not_wait_for_stats_or_replay_after_restore_and_retries() {
+    let dir = tempdir().unwrap();
+    let mut db = Store::open(dir.path()).unwrap();
+    let cursor = db.pin_cursor().unwrap();
+    for i in 1..10 {
+        db.save(save_input(&format!("memo-{i}"), "合成")).unwrap();
+    }
+    let retry = save_input("memo-10", "合成");
+    let tenth = db.save(retry.clone()).unwrap();
+    assert_eq!(db.new_pins(cursor), ["record-10"]);
+    let cursor = db.pin_cursor().unwrap();
+    db.save(retry).unwrap();
+    let trashed = db
+        .change(change_input("trash-tenth", &tenth, "trash"))
+        .unwrap();
+    db.change(change_input("purge-tenth", &trashed, "purge"))
+        .unwrap();
+    assert!(db.new_pins(cursor).is_empty());
+    drop(db);
+    let mut db = Store::open(dir.path()).unwrap();
+    let cursor = db.pin_cursor().unwrap();
+    let active = db.save(save_input("replacement", "合成")).unwrap();
+    assert!(db.new_pins(cursor).is_empty());
+    let input = change_input("finish", &active, "complete");
+    db.change(input.clone()).unwrap();
+    assert!(db.new_pins(cursor).contains(&"done-1".to_string()));
+    let cursor = db.pin_cursor().unwrap();
+    db.change(input).unwrap();
+    assert!(db.new_pins(cursor).is_empty());
+}
+
+#[test]
+fn focus_pins_survive_immediate_extension_and_suppress_other_awards_while_running() {
+    use crate::clock::ClockAction::{Extend, Start, Stop};
+    let dir = tempdir().unwrap();
+    let mut db = Store::open(dir.path()).unwrap();
+    let start = 53_999_000;
+    db.clock_action(
+        Start {
+            task_id: None,
+            minutes: Some(60),
+        },
+        start,
+    )
+    .unwrap();
+    let cursor = db.pin_cursor().unwrap();
+    let memo = db.save(save_input("a", "合成")).unwrap();
+    db.change(change_input("done", &memo, "complete")).unwrap();
+    assert!(db.new_pins(cursor).is_empty());
+    db.clock_action(Extend { minutes: Some(5) }, start + 3_601_000)
+        .unwrap();
+    let cursor = db.pin_cursor().unwrap();
+    db.clock_action(Stop, start + 3_603_000).unwrap();
+    assert!(db.new_pins(cursor).is_empty());
+    let view = serde_json::to_value(db.activity().unwrap()).unwrap();
+    assert_eq!(view["pins"]["focus-1"], "1970-01-01");
+    assert_eq!(view["days"][0]["focusMs"], 3_602_000);
+    assert!(view["pins"]["done-1"].is_string());
+}
+
+#[test]
+fn natural_focus_end_creates_one_immediate_award() {
+    let dir = tempdir().unwrap();
+    let mut db = Store::open(dir.path()).unwrap();
+    let cursor = db.pin_cursor().unwrap();
+    db.clock_action(
+        crate::clock::ClockAction::Start {
+            task_id: None,
+            minutes: Some(60),
+        },
+        1000,
+    )
+    .unwrap();
+    db.clock_tick(3_601_000, false, true, |_| true).unwrap();
+    assert_eq!(db.new_pins(cursor), ["focus-1"]);
+    let cursor = db.pin_cursor().unwrap();
+    db.clock_tick(3_603_000, false, true, |_| true).unwrap();
+    assert!(db.new_pins(cursor).is_empty());
+}
+
+#[test]
 fn activity_reopens_legacy_v5_and_survives_backup_restore() {
     let dir = tempdir().unwrap();
     let mut db = Store::open(dir.path()).unwrap();

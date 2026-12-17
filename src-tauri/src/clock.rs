@@ -16,17 +16,25 @@ pub(crate) async fn clock_action<R: tauri::Runtime>(
     app: AppHandle<R>,
     input: ClockAction,
 ) -> Result<ClockView, String> {
-    let view = db.with(|store| store.clock_action(input, Utc::now().timestamp_millis()))?;
+    let view = db.with_pins(&app, |store| {
+        store.clock_action(input, Utc::now().timestamp_millis())
+    })?;
     let _ = app.emit("clock-changed", ());
     Ok(view)
 }
 
 pub(crate) fn tick(app: &AppHandle, silent: bool, foreground: bool) -> Result<(), String> {
-    let changed = app.state::<MemoDb>().with(|store| {
+    let db = app.state::<MemoDb>();
+    let tick = |store: &mut deskplan_storage::Store| {
         store.clock_tick(Utc::now().timestamp_millis(), silent, foreground, |count| {
             crate::notify::deliver(app, count)
         })
-    })?;
+    };
+    let changed = if silent {
+        db.with(tick)?
+    } else {
+        db.with_pins(app, tick)?
+    };
     if changed {
         let _ = app.emit("clock-changed", ());
     }

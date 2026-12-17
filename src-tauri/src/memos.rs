@@ -35,6 +35,23 @@ impl MemoDb {
         }
         call(guard.as_mut().ok_or("storage_unavailable")?)
     }
+
+    pub(crate) fn with_pins<T, R: tauri::Runtime>(
+        &self,
+        app: &tauri::AppHandle<R>,
+        call: impl FnOnce(&mut Store) -> Result<T, String>,
+    ) -> Result<T, String> {
+        let (value, pins) = self.with(|store| {
+            let cursor = store.pin_cursor();
+            let value = call(store)?;
+            let pins = cursor.map(|n| store.new_pins(n)).unwrap_or_default();
+            Ok((value, pins))
+        })?;
+        if !pins.is_empty() {
+            let _ = app.emit_to("main", "pins-earned", pins);
+        }
+        Ok(value)
+    }
 }
 
 #[derive(Deserialize)]
@@ -148,7 +165,13 @@ pub(crate) async fn memo_save<R: tauri::Runtime>(
         crate::understanding::reference(day, 0)?;
     }
     let input = Save::try_from(input)?;
-    let memo = db.with(|store| store.save_dated(input, selected, reference))?;
+    let memo = if input.id.is_none() {
+        db.with_pins(window.app_handle(), |store| {
+            store.save_dated(input, selected, reference)
+        })?
+    } else {
+        db.with(|store| store.save_dated(input, selected, reference))?
+    };
     db.analyst.invalidate(&memo.id);
     notify(&window, &memo);
     Ok(memo)
@@ -174,7 +197,11 @@ pub(crate) async fn memo_change<R: tauri::Runtime>(
     if matches!(input.action.as_str(), "mask" | "unmask") && !active_quick(&window) {
         return Err("quick_inactive".into());
     }
-    let memo = db.with(|store| store.change(input))?;
+    let memo = if input.action == "complete" {
+        db.with_pins(window.app_handle(), |store| store.change(input))?
+    } else {
+        db.with(|store| store.change(input))?
+    };
     db.analyst.invalidate(&memo.id);
     notify(&window, &memo);
     Ok(memo)

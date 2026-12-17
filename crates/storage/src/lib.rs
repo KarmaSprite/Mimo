@@ -243,6 +243,7 @@ impl Store {
                         params![id, input.title, input.plain, body, now, selected, reference],
                     )
                     .map_err(write_failed)?;
+                activity::recorded(&transaction, now)?;
                 id
             }
         };
