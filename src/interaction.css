@@ -46,3 +46,87 @@
   :root:not([data-motion=reduced]) :is(.agenda-check,.float-note):active:hover input:enabled { scale: .88; }
   :root:not([data-motion=reduced]) .context-menu button:enabled:active { transition-duration: 30ms; }
 }
+
+/* Keep menu command labels on one axis, with a fixed column for symbols. */
+:root .desktop-shell .agenda .day-tools > div {
+  width: min(226px, calc(100% - 2 * var(--agenda-pad)));
+  padding: 6px;
+  border-color: var(--rule);
+  border-radius: 13px;
+}
+:root .agenda .day-tools .schedule-section-heading,
+:root .agenda .day-tools .planner-heading-actions { display: grid; grid-template-columns: minmax(0,1fr); gap: 1px; }
+:root .agenda .day-tools :is(.planner-heading-actions .button,.planner-preference) {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  min-height: 34px;
+  padding: 6px 9px;
+  border: 0;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--ink);
+  text-align: left;
+  background: transparent;
+}
+:root .agenda .day-tools .planner-heading-actions .button:not(:has(svg))::before {
+  content: '';
+  flex: 0 0 16px;
+}
+:root .agenda .day-tools .planner-heading-actions svg { width: 16px; color: var(--secondary); }
+:root .agenda .day-tools .planner-preference {
+  margin: 5px 0 0;
+  font-size: 13px;
+  color: var(--secondary);
+}
+:root .agenda .day-tools :is(.planner-heading-actions .button:enabled,.planner-preference):hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+:root .agenda .day-tools .planner-heading-actions .button:focus-visible { outline-offset: -2px; }
+@media (forced-colors: none) {
+  :root :is(.main-window,.quick-window) :is(.planner-check,.schedule-action-check) input[type=checkbox]:not(.mimo-switch) {
+    appearance: none;
+    display: inline-grid;
+    place-content: center;
+    flex: 0 0 16px;
+    width: 16px;
+    height: 16px;
+    padding: 0;
+    margin: 0;
+    color: var(--on-accent);
+    background: transparent;
+    border: 1.5px solid var(--secondary);
+    border-radius: 5px;
+    vertical-align: middle;
+  }
+  :root :is(.main-window,.quick-window) :is(.planner-check,.schedule-action-check) input[type=checkbox]:not(.mimo-switch):checked {
+    background: var(--accent);
+    border-color: var(--accent);
+  }
+  :root :is(.main-window,.quick-window) :is(.planner-check,.schedule-action-check) input[type=checkbox]:not(.mimo-switch)::before {
+    content: '';
+    width: 8px;
+    height: 4px;
+    border: solid currentColor;
+    border-width: 0 0 2px 2px;
+    transform: translateY(-1px) rotate(-45deg);
+    scale: .65;
+    opacity: 0;
+  }
+  :root :is(.main-window,.quick-window) :is(.planner-check,.schedule-action-check) input[type=checkbox]:not(.mimo-switch):checked::before {
+    scale: 1;
+    opacity: 1;
+  }
+  :root :is(.main-window,.quick-window) :is(.planner-check,.schedule-action-check) input[type=checkbox]:disabled { opacity: .5; }
+}
+@media (forced-colors: none) and (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion=reduced]) :is(.planner-check,.schedule-action-check) input[type=checkbox]:not(.mimo-switch),
+  :root:not([data-motion=reduced]) :is(.planner-check,.schedule-action-check) input[type=checkbox]:not(.mimo-switch)::before {
+    transition: scale 145ms var(--ease-settle), opacity 95ms, background-color 105ms, border-color 105ms;
+  }
+  :root:not([data-motion=reduced]) :is(.planner-check,.schedule-action-check):active:hover input[type=checkbox]:enabled:not(.mimo-switch) { scale: .9; }
+}
