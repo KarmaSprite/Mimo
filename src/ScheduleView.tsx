@@ -159,7 +159,7 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
   const [standalone, setStandalone] = useState(false);
   const [undo, setUndo] = useState<Undo | null>(null);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
+  const [message, setMessage] = useState<{ text: string; error?: boolean; undoId?: string | null } | null>(null);
   const [dragTarget, setDragTarget] = useState<{ key: string; id: string; after: boolean } | null>(null);
   const [planningDrag, setPlanningDrag] = useState<{ key: string; item: ScheduleItem } | null>(null);
   const [recommend, setRecommend] = useState(suggestionsEnabled);
@@ -438,7 +438,7 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
       if (!present.current) return;
       setActivePanel(null);
       if (receipt.undoId) setUndo({ id: receipt.undoId, day });
-      setMessage({ text: receipt.duplicate ? '这项变更已应用。' : '已更新日程。' });
+      setMessage({ text: receipt.duplicate ? '这项变更已应用。' : '已更新日程。', undoId: receipt.undoId });
       const movedCourse = data.changes.find(({ after }) => after?.kind === 'course')?.after;
       if (movedCourse && movedCourse.day !== day) pickDay(movedCourse.day);
       else refresh();
@@ -452,7 +452,7 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
       setActivePanel(null);
       setStandalone(false);
       if (receipt.undoId) setUndo({ id: receipt.undoId, day });
-      setMessage({ text: receipt.duplicate ? '安排已存在。' : '已保存固定安排。' });
+      setMessage({ text: receipt.duplicate ? '安排已存在。' : '已保存固定安排。', undoId: receipt.undoId });
       if (day === data.after.day) refresh();
       else pickDay(data.after.day);
     }, '安排未保存，请重新预览后重试。');
@@ -928,6 +928,7 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
     <p className={error ? 'error-text' : 'schedule-feedback'} role={error ? 'alert' : 'status'}>{text}</p>
   );
   const lastDay = useRef<{ revision: number; content: ReactNode } | null>(null);
+  const undoMessage = undo && message?.undoId === undo.id && !panel ? message.text : null;
   let content: ReactNode;
   if (!visible) content = null;
   else if (!loaded) content = keepMemos && lastDay.current?.revision === refreshStamp
@@ -1031,7 +1032,7 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
           position.scrollTop = event.currentTarget.scrollTop;
           pendingScroll.current = position.scrollTop;
         }}>
-          {visible && !panel && message && feedback(message.text, message.error)}
+          {visible && !panel && message && !undoMessage && feedback(message.text, message.error)}
           {visible && view?.cancelledCourseReview && feedback('已停课的课程在来源中有变动。请核对当天课表，本地仍保留停课记录。')}
           {invalidated && !message && feedback(errorText('stale_revision', ''), true)}
           {visible && planningDrag?.key === key && <PlannerDrop item={planningDrag.item} day={day} now={now}
@@ -1041,7 +1042,7 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
               removeFromPlan(planningDrag.item);
             }} />}
           {visible && undo && <div className="schedule-undo">
-            <span>可撤销上次日程变更</span>
+            <span role="status">{undoMessage ?? '上次日程变更'}</span>
             <button type="button" className="button subtle" disabled={busy} onClick={() => revert(undo)}><Undo2 size={15} />撤销</button>
           </div>}
           {visible && view && suggestedItems.length > 0 && <PlannerSuggestions key={day} day={day} items={suggestedItems} busy={busy}
@@ -1051,10 +1052,10 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
         </div>
         <footer className="agenda-actions">
           {!quickNote && <button type="button" className="button subtle" onClick={onCompose}><NotebookPen size={15} />记备忘</button>}
-          {canPlan && <button type="button" className="button subtle" aria-label="调整节奏" disabled={busy || !view} onClick={() => openPanel({ kind: 'plan', intent: { kind: 'adjust' } })}>
+          {canPlan && <button type="button" className="button subtle" aria-label="调整安排" disabled={busy || !view} onClick={() => openPanel({ kind: 'plan', intent: { kind: 'adjust' } })}>
             <Shuffle size={15} />调整安排
           </button>}
-          <button type="button" className="button subtle add-schedule" title="添加固定安排" aria-label="添加固定安排" disabled={busy} onClick={() => openPanel({ kind: 'form' })}><Plus size={18} />添加日程</button>
+          <button type="button" className="button subtle add-schedule" aria-label="添加日程" disabled={busy} onClick={() => openPanel({ kind: 'form' })}><Plus size={18} />添加日程</button>
         </footer>
       </section>
 
@@ -1099,9 +1100,9 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
       {panel && <ScheduleDialog title={
         panel.kind === 'goal' ? '考试日期'
           : panel.kind === 'preview' ? '预览固定安排'
-          : panel.kind === 'form' ? (panel.item?.kind === 'fixed' ? '编辑固定安排' : '添加固定安排')
+          : panel.kind === 'form' ? (panel.item?.kind === 'fixed' ? '编辑固定安排' : '添加日程')
           : panel.data ? '排程预览'
-          : panel.intent?.kind === 'adjust' ? '调整节奏'
+          : panel.intent?.kind === 'adjust' ? '调整安排'
           : panel.intent?.kind === 'course' ? '本次调课'
           : panel.intent ? (panel.intent.item?.kind === 'block' ? '编辑执行时间' : '留执行时间')
           : '排程预览'

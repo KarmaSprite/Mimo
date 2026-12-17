@@ -287,7 +287,8 @@ function DailyWidget({ view, stamp, onMain, clock, openClock, error }: {
     event.stopPropagation();
     collapse();
   }}>
-    <div className="float-content" ref={content} data-closing={closing || undefined}>
+    <div className="float-content" ref={content} data-closing={closing || undefined}
+      data-expanded={expanded || closing || undefined}>
       <header className="float-bar" onPointerDown={drag} onDoubleClick={event => {
         if (event.button || (event.target as Element).closest('button') || (!expanded && !hiddenCount)) return;
         if (expanded) collapse();
@@ -332,7 +333,7 @@ function DailyWidget({ view, stamp, onMain, clock, openClock, error }: {
             <strong>{item.title}</strong>
             {!index && <time>{timeRange(item, day)}</time>}
             {item.place && <span>{item.place}</span>}
-            {!!index && <time>{expanded ? timeRange(item, day) : localTime(item.startMs)}</time>}
+            {!!index && <time>{expanded || closing ? timeRange(item, day) : localTime(item.startMs)}</time>}
           </button>
           {!index && <CourseTime key={item.startMs} item={item} minutes={countdownMinutes} />}
         </div>

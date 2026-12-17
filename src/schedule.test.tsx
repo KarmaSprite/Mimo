@@ -286,7 +286,7 @@ describe('G04 日程页 DOM 交互', () => {
     await click(button('今天'));
 
     async function fill() {
-      await click(button('添加固定安排'));
+      await click(button('添加日程'));
       await setValue(field('标题'), '设计会议');
       await setValue(field('开始时间'), '11:30');
       await setValue(field('结束时间'), '12:30');
@@ -319,7 +319,7 @@ describe('G04 日程页 DOM 交互', () => {
   it('跨日只创建一项，日期跳到开始日，撤销回到申请日', async () => {
     await render();
     await click(button('今天'));
-    await click(button('添加固定安排'));
+    await click(button('添加日程'));
     await setValue(field('标题'), '跨夜维护');
     await setValue(field('开始日期'), tomorrow);
     await setValue(field('开始时间'), '23:30');
@@ -428,7 +428,7 @@ describe('G04 日程页 DOM 交互', () => {
   it('切窗保留编辑现场，真正隐藏后撤回预览并保留独立草稿', async () => {
     await render();
     await click(button('今天'));
-    await click(button('添加固定安排'));
+    await click(button('添加日程'));
     await setValue(field('标题'), '晚到草稿');
     await setValue(field('开始时间'), '11:30');
     await setValue(field('地点'), '西厅');
@@ -474,7 +474,7 @@ describe('G04 日程页 DOM 交互', () => {
     expect(button('前一天').disabled).toBe(true);
     await pickDate('2099-12-31');
     expect(button('后一天').disabled).toBe(true);
-    await click(button('添加固定安排'));
+    await click(button('添加日程'));
     expect(field('标题').maxLength).toBe(200);
     expect(field('地点').maxLength).toBe(200);
     expect(field('开始日期').min).toBe('2000-01-01');
@@ -533,7 +533,7 @@ describe('G04 日程页 DOM 交互', () => {
 
   it('表单选日不提交预览，拒绝无效闰日并支持连续输入八位日期', async () => {
     await render();
-    await click(button('添加固定安排'));
+    await click(button('添加日程'));
     const input = field('开始日期');
     await setValue(input, '2025-02-29');
     expect(input.validity.valid).toBe(false);
@@ -749,7 +749,7 @@ describe('G05 本地排程', () => {
   it('调整节奏使用同窗选时，支持分钟精度、午夜、键盘取消和直接输入', async () => {
     await render();
     await click(button('今天'));
-    await click(button('调整节奏'));
+    await click(button('调整安排'));
     const start = field('允许开始');
     const end = field('允许结束');
     const press = async (key: string) => act(async () => {
@@ -872,7 +872,7 @@ describe('G05 本地排程', () => {
     });
     await render();
     await click(button('今天'));
-    await click(button('调整节奏'));
+    await click(button('调整安排'));
     const group = find('[aria-label="本次调整的事项"]', dialog());
     expect(group.querySelectorAll('input:checked')).toHaveLength(0);
     expect(button('查看预览', dialog()).disabled).toBe(true);

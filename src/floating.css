@@ -384,3 +384,41 @@
     transition-delay: 35ms, 35ms, 0ms;
   }
 }
+
+/* Compare a short preview with a full schedule without moving its clock column. */
+:root .quick-window .float-content[data-expanded]:not([data-measuring]) .float-follow .float-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 9px;
+  align-items: baseline;
+  padding-block: 4px;
+}
+:root .quick-window .float-content[data-expanded]:not([data-measuring]) .float-follow time {
+  grid-area: 1 / 2;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+:root .quick-window .float-content[data-expanded]:not([data-measuring]) .float-follow span {
+  grid-column: 1 / -1;
+  max-width: none;
+}
+:root .quick-window .float-content[data-expanded]:not([data-measuring]) .float-follow :is(strong,span) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+:root .quick-window .float-content[data-expanded]:not([data-measuring]) .float-next .float-summary > strong {
+  display: block;
+  -webkit-line-clamp: unset;
+}
+:root .quick-window .float-content[data-expanded]:not([data-measuring]) .float-next .float-summary > span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+:root .quick-window .float-follow::before { width: 4px; inset-block: 10px; }
+:root .quick-window .float-next .float-summary strong { letter-spacing: .01em; }
+:root .quick-window .float-next .float-summary time { font-variant-numeric: tabular-nums; }
+:root .quick-window .float-next .course-time { border-radius: 9px; }
+:root .quick-window .float-next .course-time:focus-visible { outline-offset: -1px; }
+:root .quick-window .float-next .course-time:enabled:hover { background: var(--hover); }
+:root .quick-window .float-note { border-radius: 8px; }
