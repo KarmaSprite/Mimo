@@ -87,7 +87,7 @@ export function ClockPanel({ clock, stamp, onClose }: { clock: Clock; stamp: num
           <button type="button" className="button subtle" disabled={busy} onClick={() => void request({ action: 'stop' })}><Square size={13} />{focus.finished ? '收好记录' : '结束'}</button>
         </div>
       </section>}
-      <form className="clock-setup" onSubmit={(event) => {
+      <form className="clock-setup" noValidate onSubmit={(event) => {
         event.preventDefault();
         if (canStart && (!active || expanded)) void request({ action: 'start', minutes: +minutes, ...(selected ? { taskId: selected.id } : {}) });
       }}>

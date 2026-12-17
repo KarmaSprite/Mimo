@@ -42,20 +42,23 @@ function Minutes({ label, value, save }: {
   save: (minutes: number) => Promise<void>;
 }) {
   const [draft, setDraft] = useState<string>();
+  const invalid = draft !== undefined && (!/^\d+$/.test(draft) || +draft < 1 || +draft > 180);
   return <label>{label}
     <span className="float-minutes">
+      {invalid && <small className="error-text" role="alert">请填 1 到 180 的整数</small>}
       <input type="number" min={1} max={180} step={1} required value={draft ?? value} aria-label={label}
+        aria-invalid={invalid}
         onChange={(event) => setDraft(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === 'Enter') {
             event.preventDefault();
-            if (event.currentTarget.reportValidity()) event.currentTarget.blur();
+            if (!invalid && event.currentTarget.validity.valid) event.currentTarget.blur();
           }
           if (event.key === 'Escape') { event.stopPropagation(); setDraft(undefined); }
         }}
         onBlur={(event) => {
           const input = event.currentTarget;
-          if (input.validity.valid && input.valueAsNumber !== value) void save(input.valueAsNumber);
+          if (!invalid && input.validity.valid && input.valueAsNumber !== value) void save(input.valueAsNumber);
           setDraft(undefined);
         }} />分钟
     </span>

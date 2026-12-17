@@ -1,3 +1,4 @@
+import { fieldError } from './fieldError';
 import { DayPicker } from './DayPicker';
 import { TimeField } from './TimeField';
 import { isTauri } from '@tauri-apps/api/core';
@@ -186,6 +187,7 @@ function TimePrompt({ question, close, onChanged }: {
     : /^(?:上班|上课|开会|值班|加班|面试|答辩|考试)$/.test(title) ? '几点' + title + '？' : title + '几点开始？';
   return (
     <form ref={form} className="time-prompt" aria-label="补充日程时间" onSubmit={submit}
+      onInvalid={event => fieldError(event, setError)}
       data-receipt={!!result} aria-busy={busy}
       onKeyDown={(event) => {
         if (event.defaultPrevented || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;

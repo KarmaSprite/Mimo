@@ -118,7 +118,7 @@ export function UnderstandingSettings({ onBack, onChanged }: { onBack: () => voi
       {error && <p className="error-text" role="status">{error}</p>}
       {!policy && !error && <p role="status">正在读取设置…</p>}
       {!policy && error && <button type="button" className="button subtle" onClick={() => retry((value) => value + 1)}>重新读取</button>}
-      {policy && <form onSubmit={submit}>
+      {policy && <form noValidate onSubmit={submit}>
         <fieldset disabled={busy} className="settings-options">
           <legend>理解方式</legend>
           {modes.map((option) => (
@@ -136,8 +136,9 @@ export function UnderstandingSettings({ onBack, onChanged }: { onBack: () => voi
 
         <label className="settings-limit"><span>每天最多云请求次数</span>
           <input aria-label="每天最多云请求次数" inputMode="numeric" type="number" min={0} max={100} step={1} value={limit}
-            onChange={(event) => setLimit(event.currentTarget.value)} disabled={busy} required />
+            onChange={(event) => setLimit(event.currentTarget.value)} disabled={busy} aria-invalid={!validLimit} required />
         </label>
+        {!validLimit && <p className="error-text" role="alert">请输入 0 到 100 的整数。</p>}
         <p className="proposal-meta">今天已用 {policy.used} 次。限额为 0 时只做本地理解。{!policy.configured && '尚未配置 DeepSeek。'}{policy.configured && !policy.online && '当前离线。'}</p>
 
         <fieldset disabled={busy} className="settings-options">

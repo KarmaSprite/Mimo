@@ -1,4 +1,5 @@
 import { DateField } from './DayPicker';
+import { fieldError } from './fieldError';
 import { validDayInput } from './dates';
 import { TimeField } from './TimeField';
 import { Choice } from './Choice';
@@ -68,7 +69,8 @@ function PlaceForm({ item, day, start, busy, hidden, onClose, onPreview }: FormC
     onPreview({ day, action: 'place', startMs, tasks: [{ ...taskRef(item), minutes: duration, locked }] });
   }
 
-  return <form className="schedule-form" hidden={hidden} onSubmit={submit}>
+  return <form className="schedule-form" hidden={hidden} onSubmit={submit}
+    onInvalid={event => fieldError(event, setError)} onInput={() => setError('')}>
     <p className="planner-form-title">{item.title}</p>
     {item.dueMs !== null && <p className="schedule-field-hint">截止 {dayLabel(localDay(item.dueMs))} {localTime(item.dueMs)}</p>}
     <fieldset disabled={busy || hidden}>
@@ -90,7 +92,8 @@ function CourseForm({ day, item, busy, hidden, onClose, onPreview }: FormControl
   const [end, setEnd] = useState(item.endMs == null ? '' : localTime(item.endMs));
   const [place, setPlace] = useState(item.place ?? '');
   const [error, setError] = useState('');
-  return <form className="schedule-form" hidden={hidden} onSubmit={(event) => {
+  return <form className="schedule-form" hidden={hidden} onInvalid={event => fieldError(event, setError)}
+    onInput={() => setError('')} onSubmit={(event) => {
     event.preventDefault();
     const startMs = stamp(date, start);
     const endMs = stamp(date, end);
@@ -226,7 +229,8 @@ function AdjustForm({ day, now, busy, hidden, onClose, onPreview }: FormControls
     onPreview({ action: 'adjust', day, tasks, startMs, endMs, breaks: rest, bufferMin: buffer === '' ? undefined : Number(buffer) });
   }
 
-  return <form className="schedule-form planner-adjust" hidden={hidden} onSubmit={submit}>
+  return <form className="schedule-form planner-adjust" hidden={hidden} onSubmit={submit}
+    onInvalid={event => fieldError(event, setError)} onInput={() => setError('')}>
     <fieldset disabled={busy || hidden}>
       <div className="schedule-form-times">
         <label>允许开始<TimeField value={start} required onChange={(value) => setStart(value)} /></label>

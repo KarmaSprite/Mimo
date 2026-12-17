@@ -1,4 +1,5 @@
 import { TimeField } from './TimeField';
+import { fieldError } from './fieldError';
 import { AlertTriangle, Bell, MapPin, X } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { ScheduleDraft, ScheduleItem, SchedulePreview as ChangePreview } from './schedule';
@@ -117,7 +118,8 @@ export function ScheduleForm({ day, item, busy, hidden = false, onPreview, onClo
   }
 
   return (
-    <form className="schedule-form" onSubmit={submit} hidden={hidden}>
+    <form className="schedule-form" onSubmit={submit} hidden={hidden}
+      onInvalid={event => fieldError(event, setError)} onInput={() => setError('')}>
       <fieldset disabled={busy || hidden}>
         <label>标题<input value={title} maxLength={200} onChange={(event) => setTitle(event.target.value)} required /></label>
         <div className="schedule-form-times">
@@ -189,7 +191,7 @@ export function GoalDateForm({ item, busy, onSave, onClose }: {
 }) {
   const [date, setDate] = useState(item.goalDay ?? '');
   return (
-    <form className="schedule-form" onSubmit={(event) => { event.preventDefault(); if (!date || validDayInput(date)) onSave(date || null); }}>
+    <form className="schedule-form" noValidate onSubmit={(event) => { event.preventDefault(); if (!date || validDayInput(date)) onSave(date || null); }}>
       <p>{item.title}</p>
       <fieldset disabled={busy}>
         <label>考试日期<DateField label="考试日期" value={date} onChange={setDate} /></label>

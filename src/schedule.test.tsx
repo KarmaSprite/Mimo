@@ -773,9 +773,10 @@ describe('G05 本地排程', () => {
     expect(end.value).toBe('00:00');
     expect(dialog().querySelector('.time-picker')).toBeNull();
     await setValue(end, '25:91');
-    expect(end.checkValidity()).toBe(false);
+    await act(async () => { expect(end.checkValidity()).toBe(false); });
+    expect(find('[role=alert]').textContent).toContain('请填写有效时间');
     await setValue(end, '22:03');
-    expect(end.checkValidity()).toBe(true);
+    await act(async () => { expect(end.checkValidity()).toBe(true); });
     await click(end);
     await act(async () => window.dispatchEvent(new Event('blur')));
     expect(dialog().querySelector('.time-picker')).toBeNull();
