@@ -2,7 +2,7 @@ import { TimeDigits } from './TimeDigits';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { ArrowUpRight, Check, ChevronDown, Pin, PinOff, Timer, X } from 'lucide-react';
-import { Fragment, useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { dueToday, eventStripe, retireSlot, useAgenda } from './agenda';
 import { clockDuration, useClock, useDayItems } from './clock';
 import { useCompletion } from './useCompletion';
@@ -265,13 +265,33 @@ function DailyWidget({ view, stamp, onMain, clock, openClock, error }: {
     return <TaskList key={'gap:' + (id ?? 'tail')} items={gapTasks(id)}
       label="间隔待办" complete={complete} refresh={archived} expanded={expanded} closing={closing} extra={extra} />;
   }
+  // A single event can need more room even when there are no hidden rows.
+  // Keep the expansion affordance while open and remeasure the compact text
+  // when the font, content, available width or countdown changes.
+  const [clipped, setClipped] = useState(false);
+  useLayoutEffect(() => {
+    if (expanded || closing) return;
+    const summary = content.current?.querySelector<HTMLElement>('.float-next .float-summary');
+    if (!summary) { setClipped(false); return; }
+    const lines = Array.from(summary.querySelectorAll<HTMLElement>('strong, span'));
+    const measure = () => {
+      setClipped(lines.some(line =>
+        line.scrollWidth > line.clientWidth + 1 || line.scrollHeight > line.clientHeight + 1));
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    for (const line of lines) observer.observe(line);
+    return () => observer.disconnect();
+  }, [content, expanded, closing, current?.id, current?.title, current?.place]);
+
   const fold = expanded ? '收起日程' : '展开日程';
   const hiddenDue = [loose, gapTasks(null), ...events.map((item) => gapTasks(item.id))].reduce((sum, group, index) => {
     const shown = index === 0 || (index === 1 ? previewCount >= events.length : index - 2 < previewCount);
     const preview = shown ? previewTasks(group, day) : [];
     return sum + group.filter((item) => !preview.includes(item) && dueToday(item, day)).length;
   }, 0);
-  const foldHint = expanded ? fold : '另有 ' + hiddenCount + ' 项' + (hiddenDue ? '，其中 ' + hiddenDue + ' 项今天截止' : '');
+  const foldHint = expanded ? fold : !hiddenCount ? '展开查看完整安排' : '另有 ' + hiddenCount + ' 项' + (hiddenDue ? '，其中 ' + hiddenDue + ' 项今天截止' : '');
   const focus = clock.state?.focus;
   const clockButton = <ClockButton compact={expanded || !!focus} icon="tomato" clock={clock} onOpen={openClock} />;
   function collapse() {
@@ -290,7 +310,7 @@ function DailyWidget({ view, stamp, onMain, clock, openClock, error }: {
     <div className="float-content" ref={content} data-closing={closing || undefined}
       data-expanded={expanded || closing || undefined}>
       <header className="float-bar" onPointerDown={drag} onDoubleClick={event => {
-        if (event.button || (event.target as Element).closest('button') || (!expanded && !hiddenCount)) return;
+        if (event.button || (event.target as Element).closest('button') || (!expanded && !hiddenCount && !clipped)) return;
         if (expanded) collapse();
         else resize('next');
       }}>
@@ -299,10 +319,10 @@ function DailyWidget({ view, stamp, onMain, clock, openClock, error }: {
         </button>
         <h1>{dayLabel(day).replace('星期', ' 周')}{week !== null && <span>第{week}周</span>}</h1>
         {!focus && clockButton}
-        {(expanded || hiddenCount > 0) && <button type="button" className="icon-button float-fold" ref={foldButton}
+        {(expanded || hiddenCount > 0 || clipped) && <button type="button" className="icon-button float-fold" ref={foldButton}
           title={foldHint} data-due={!!hiddenDue && !expanded || undefined} aria-label={fold} aria-description={expanded ? undefined : foldHint}
           aria-expanded={expanded} onClick={() => expanded ? collapse() : resize('next')}>
-          <span aria-hidden="true">{expanded ? '' : hiddenCount > 99 ? '99+' : hiddenCount}</span>
+          <span aria-hidden="true">{expanded || !hiddenCount ? '' : hiddenCount > 99 ? '99+' : hiddenCount}</span>
           <ChevronDown size={17} />
         </button>}
       </header>

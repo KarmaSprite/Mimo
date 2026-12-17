@@ -422,3 +422,9 @@
 :root .quick-window .float-next .course-time:focus-visible { outline-offset: -1px; }
 :root .quick-window .float-next .course-time:enabled:hover { background: var(--hover); }
 :root .quick-window .float-note { border-radius: 8px; }
+
+:root .quick-window .float-content[data-expanded]:not([data-measuring]) .float-next .float-summary > strong {
+  text-wrap: balance;
+}
+:root .quick-window .float-content .float-follow .float-summary strong { font-size: 14px; }
+:root .quick-window .float-content .float-bar .icon-button.float-fold { border-radius: 12px; }

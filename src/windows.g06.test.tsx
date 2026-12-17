@@ -238,6 +238,20 @@ describe('G06 悬浮窗', () => {
     expect(invoke).not.toHaveBeenCalledWith('open_quick');
   });
 
+  it('只有一项且地点显示不全时仍可展开，并能收回到原日程', async () => {
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.matches('.float-next .float-summary > span') ? 360 : 0;
+    });
+    entries = [{ ...event, place: '计算机科学与技术学院南楼 403 多媒体教室' }];
+    await act(async () => root.render(<QuickWindow initialMode="capsule" />));
+    expect(find('.float-fold').getAttribute('title')).toBe('展开查看完整安排');
+    expect(find('.float-fold').textContent).not.toContain('0');
+    await click('展开日程');
+    expect(find('.float-next .float-summary').textContent).toContain('403 多媒体教室');
+    await click('收起日程');
+    expect(find('.float-fold').getAttribute('aria-expanded')).toBe('false');
+  });
+
   it('单列收展保持快记草稿，课程主体直接回主窗，跨窗变更刷新日程', async () => {
     saveTeachingTerm('2026-09-07', '2027-01-24');
     entries.push({ ...event, id: 'later', title: '下一节实验', startMs: now + 7200000, endMs: now + 9000000 });
