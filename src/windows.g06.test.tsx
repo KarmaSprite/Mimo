@@ -372,9 +372,15 @@ describe('G06 悬浮窗', () => {
     expect(find('.course-detail').textContent).toContain('剩余 75:00');
   });
 
-  it('连续反向收展保留当前高度，收尾移除退出的行，Esc 还原键盘焦点', async () => {
+  it.each(['260ms', ' .26s '])('时长 %s，连续反向从当前高度折返，Esc 还原焦点，收尾移除退出的行', async (duration) => {
     vi.useFakeTimers();
     vi.setSystemTime(now);
+    const getStyle = window.getComputedStyle.bind(window);
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((element) => {
+      const style = getStyle(element);
+      if (element.classList.contains('float-content')) style.setProperty('--motion-widget', duration);
+      return style;
+    });
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
       const open = this.querySelector('[aria-expanded=true]');
       return new DOMRect(0, 0, 320, open ? 166 : 108);
@@ -399,6 +405,7 @@ describe('G06 悬浮窗', () => {
     expect(last.closest('[inert]')).not.toBeNull();
     await act(async () => vi.advanceTimersByTimeAsync(48));
     expect(heights().at(-1)).toBeLessThan(turningPoint);
+    expect(heights().at(-1)).toBeGreaterThan(108);
     await click('展开日程');
     await act(async () => vi.advanceTimersByTimeAsync(350));
     expect(heights().at(-1)).toBe(166);
@@ -408,6 +415,32 @@ describe('G06 悬浮窗', () => {
     expect(heights().at(-1)).toBe(108);
     expect(host.querySelectorAll('.float-note')).toHaveLength(2);
     expect(invoke).not.toHaveBeenCalledWith('hide_window');
+  });
+
+  it('收展中途启用减少动态，立刻到位并取消尚未送出的动画', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return new DOMRect(0, 0, 320, this.querySelector('[aria-expanded=true]') ? 174 : 114);
+    });
+    entries = ['买洗衣液', '拿快递', '交报告', '学 Rust'].map((title, i) =>
+      ({ ...note, title, id: 'memo:' + i, sourceId: String(i) }));
+    await act(async () => root.render(<QuickWindow initialMode="capsule" />));
+    await click('展开日程');
+    await act(async () => vi.advanceTimersByTimeAsync(96));
+    const heights = () => vi.mocked(invoke).mock.calls.flatMap(([cmd, args]) =>
+      cmd === 'float_layout' ? [(args as { height: number }).height] : []);
+    expect(heights().at(-1)).toBeGreaterThan(114);
+    expect(heights().at(-1)).toBeLessThan(174);
+    vi.mocked(invoke).mockResolvedValueOnce({ theme: 'dark', reduced: true });
+    await act(async () => { await setResident({ reduced: true }); });
+    expect(heights().at(-1)).toBe(174);
+    await click('收起日程');
+    const settled = heights();
+    expect(settled.at(-1)).toBe(114);
+    await act(async () => vi.advanceTimersByTimeAsync(400));
+    expect(heights()).toEqual(settled);
+    vi.mocked(invoke).mockResolvedValueOnce({ theme: 'dark', reduced: false });
+    await act(async () => { await setResident({ reduced: false }); });
   });
 
   it('原生层繁忙时只保留最新高度，切到其他模式丢弃未发送帧', async () => {

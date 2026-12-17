@@ -4,6 +4,14 @@ import { useLayoutEffect, useRef, useState } from 'react';
 type Layout = { height: number; courseStart: number | null };
 type Mode = 'next' | 'capsule';
 
+// The production CSS optimizer can serialize 260ms as .26s.
+function widgetDuration(node: HTMLElement) {
+  const value = getComputedStyle(node).getPropertyValue('--motion-widget').trim();
+  const time = /^(\d*\.?\d+)(ms|s)$/i.exec(value);
+  if (!time) return 260;
+  return Number(time[1]) * (time[2].toLowerCase() === 's' ? 1000 : 1);
+}
+
 // Keep at most one native resize in flight. Only the newest frame can follow it.
 export function layoutWriter(send: (layout: Layout) => Promise<unknown>) {
   let pending: { layout: Layout; failed: () => void } | undefined;
@@ -31,7 +39,7 @@ export function layoutWriter(send: (layout: Layout) => Promise<unknown>) {
 export function useWidgetLayout(mode: Mode | 'wide' | 'quick', loading: boolean,
   courseStart: number | null, reduced: boolean, setError: (message: string) => void) {
   const content = useRef<HTMLDivElement>(null);
-  const layout = useRef<{ height: number; mode: Mode } | null>(null);
+  const layout = useRef<{ height: number; target: number; mode: Mode } | null>(null);
   const [writer] = useState(() => layoutWriter((args) => invoke('float_layout', args)));
   const [retain, setRetain] = useState(false);
 
@@ -54,7 +62,7 @@ export function useWidgetLayout(mode: Mode | 'wide' | 'quick', loading: boolean,
     function report(height: number) {
       if (last === height) return;
       last = height;
-      layout.current = { height, mode: expanded ? 'next' : 'capsule' };
+      layout.current = { height, target, mode: expanded ? 'next' : 'capsule' };
       writer.put({ height, courseStart }, () => {
         if (!disposed) setError('暂时无法调整悬浮窗。');
       });
@@ -87,16 +95,21 @@ export function useWidgetLayout(mode: Mode | 'wide' | 'quick', loading: boolean,
         finish();
         return;
       }
+      // Reverse from the most recent edge. A partial trip needs less time
+      // than a full one, even after several changes of direction.
+      const distance = Math.abs(height - previous.height);
+      const span = Math.max(distance, Math.abs(height - previous.target));
+      const duration = widgetDuration(node) * Math.sqrt(distance / span);
+      if (!duration) { finish(); return; }
       if (frame) cancelAnimationFrame(frame);
       const start = performance.now();
-      const duration = parseFloat(getComputedStyle(node).getPropertyValue('--motion-widget')) || 320;
       scroll.dataset.moving = '';
       const tick = (time: number) => {
-        const left = Math.max(0, Math.min(1, 1 - (time - start) / duration));
-        const remaining = left * left * left;
+        const progress = Math.max(0, Math.min(1, (time - start) / duration));
+        const remaining = (1 - progress) ** 2 * (1 + progress);
         report(Math.round(height + (previous.height - height) * remaining));
         if (!expanded && top) scroll.scrollTop = top * remaining;
-        if (left > 0) frame = requestAnimationFrame(tick);
+        if (progress < 1) frame = requestAnimationFrame(tick);
         else finish();
       };
       frame = requestAnimationFrame(tick);

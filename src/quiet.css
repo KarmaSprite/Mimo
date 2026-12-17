@@ -18,7 +18,7 @@
   --motion-check: 260ms;
   --motion-date: 240ms;
   --motion-drop: 210ms;
-  --motion-widget: 320ms;
+  --motion-widget: 260ms;
 }
 @media (forced-colors: none) {
   :root.workspace, :root[data-theme=light], :root:not([data-theme]):has(.main-window) {
