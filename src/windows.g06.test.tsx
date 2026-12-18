@@ -856,6 +856,28 @@ describe('G06 悬浮窗', () => {
 });
 
 describe('G06 番茄钟和提醒', () => {
+  it('暂停期间窗口恢复抢先触发读取，延迟读取不能把已暂停的番茄改回运行中', async () => {
+    state = { focus, reminders: [] };
+    await act(async () => root.render(<QuickWindow />));
+    await emit('float-mode', 'capsule');
+    const original = vi.mocked(invoke).getMockImplementation()!;
+    let finish!: () => void;
+    const paused = new Promise<void>((resolve) => { finish = resolve; });
+    vi.mocked(invoke).mockImplementation(async (name, args) => {
+      if (name === 'clock_action') {
+        await paused;
+        state = { focus: { ...focus, running: false }, reminders: [] };
+        return state as never;
+      }
+      return original(name, args);
+    });
+    await click('暂停专注');
+    await act(async () => { window.dispatchEvent(new Event('pageshow')); });
+    await act(async () => { finish(); await paused; });
+    expect(find('.float-focus').textContent).toContain('已暂停');
+    expect(vi.mocked(invoke).mock.calls.filter(([name]) => name === 'clock_action')).toHaveLength(1);
+  });
+
   it('收起时直接暂停和继续专注，课程倒计时与专注操作各自独立', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(now);

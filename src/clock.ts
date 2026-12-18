@@ -66,9 +66,16 @@ export function useClock(stamp: number) {
   const [visible, setVisible] = useState(() => !document.hidden);
   const generation = useRef(0);
   const sending = useRef(false);
+  const readAfterAction = useRef(false);
+  const mounted = useRef(true);
 
-  const request = useCallback(async (input?: ClockInput) => {
-    if (input && sending.current) return;
+  const request = useCallback(async function syncClock(input?: ClockInput): Promise<void> {
+    // Focus, wake and native broadcasts may race with a pending pause/resume.
+    // Collapse them into one fresh read after the action has committed.
+    if (sending.current) {
+      if (!input) readAfterAction.current = true;
+      return;
+    }
     const attempt = ++generation.current;
     if (input) {
       sending.current = true;
@@ -91,15 +98,20 @@ export function useClock(stamp: number) {
       if (input) {
         sending.current = false;
         setBusy(false);
+        if (readAfterAction.current && mounted.current) {
+          readAfterAction.current = false;
+          void syncClock();
+        }
       }
     }
   }, []);
 
   useLayoutEffect(() => {
     if (!isTauri()) return;
+    mounted.current = true;
     setSnapshot(undefined);
     if (!document.hidden) void request();
-    return () => { generation.current += 1; };
+    return () => { mounted.current = false; generation.current += 1; };
   }, [request, stamp]);
 
   useEffect(() => {
