@@ -32,7 +32,9 @@ function dateFor(value: string, reference: string) {
     return shiftDay(reference, delta + shift);
   }
   const parts = value.match(/\d+/g)!;
-  const year = parts.length === 3 ? parts.shift() : reference.slice(0, 4);
+  // A December note about January usually means the upcoming month.
+  const year = parts.length === 3 ? parts.shift()
+    : String(Number(reference.slice(0, 4)) + Number(reference.slice(5, 7) === '12' && Number(parts[0]) === 1));
   const day = [year, ...parts.map((n) => n.padStart(2, '0'))].join('-');
   return isValidDay(day) ? day : null;
 }
@@ -76,7 +78,7 @@ function readClock(value: string, context: string) {
 }
 
 export function parseTimeReply(value: string, context = ''): TimeRange | null {
-  const parts = clean(value).replace(/^从/, '').replace(/[。！!，,]$/, '').split(separator);
+  const parts = clean(value).replace(/^从/, '').replace(/[。！!，,]$/, '').replace(/,(?=到|至)/, '').split(separator);
   if (parts.length > 2) return null;
   const start = readClock(parts[0], context);
   if (!start) return null;

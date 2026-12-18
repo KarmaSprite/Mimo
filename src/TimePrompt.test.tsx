@@ -70,6 +70,16 @@ describe('本地识别', () => {
     }
   });
 
+  it('改口时接受分隔逗号，十二月提及一月时仅推断未指明的年份', () => {
+    const nextYear = { ...memo, reference: '2026-12-30', plain: '1月2号晚上上班' };
+    expect(memoIntent(nextYear)).toMatchObject({ kind: 'work', day: '2027-01-02', period: '晚上' });
+    expect(memoIntent({ ...nextYear, plain: '2026年1月2号晚上上班' })).toMatchObject({ day: '2026-01-02' });
+    expect(memoIntent({ ...nextYear, plain: '12月28号晚上上班' })).toMatchObject({ day: '2026-12-28' });
+    expect(parseTimeReply('晚上六点半，到十点')).toEqual({ start: '18:30', end: '22:00' });
+    expect(parseTimeReply('晚上六点，九点')).toBeNull();
+    expect(parseTimeReply('晚上六点到十点，十一点')).toBeNull();
+  });
+
   it('用原文时段补足中文钟点，并验证区间', () => {
     expect(parseTimeReply('六点到十点', '晚上')).toEqual({ start: '18:00', end: '22:00' });
     expect(parseTimeReply('晚上六点半到十点一刻')).toEqual({ start: '18:30', end: '22:15' });

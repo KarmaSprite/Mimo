@@ -202,6 +202,26 @@ describe('G06 悬浮窗', () => {
     expect(field.value).toBe('新草稿');
   });
 
+  it('划词草稿含有图片时再次触发快捷键不会冲掉附件或替换返回目标', async () => {
+    const original = vi.mocked(invoke).getMockImplementation()!;
+    vi.mocked(invoke).mockImplementation(async (cmd, args) => cmd === 'memo_save'
+      ? { id: 'attached', rev: 1, title: '', plain: '买洗衣液', masked: false, attachments: [] } as never : original(cmd, args));
+    await act(async () => root.render(<MainWindow desktop initialPage="schedule" />));
+    await emit('capture', { kind: 'selected', text: '买洗衣液', captureId: 61 });
+    const field = find<HTMLTextAreaElement>('.entry textarea');
+    const file = new File(['abc'], 'receipt.png', { type: 'image/png' });
+    Object.defineProperty(file, 'arrayBuffer', { value: async () => new Uint8Array([97, 98, 99]).buffer });
+    const paste = new Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(paste, 'clipboardData', { value: { files: [file] } });
+    await act(async () => { field.dispatchEvent(paste); });
+    await emit('capture', { kind: 'selected', text: '另一条选区', captureId: 62 });
+    expect(field.value).toBe('买洗衣液');
+    expect(find('[aria-label="移除图片 1"]')).toBeTruthy();
+    await click('保存');
+    expect(invoke).toHaveBeenCalledWith('memo_save', { input: expect.objectContaining({ plain: '买洗衣液', images: ['YWJj'] }) });
+    expect(invoke).toHaveBeenCalledWith('return_capture', { captureId: 61 });
+  });
+
   it('空选区不带入内容，粘贴单张图片后可以独立保存并返回', async () => {
     const original = vi.mocked(invoke).getMockImplementation()!;
     vi.mocked(invoke).mockImplementation(async (cmd, args) => cmd === 'memo_save'
