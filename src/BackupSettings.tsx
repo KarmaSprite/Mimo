@@ -57,11 +57,17 @@ export function BackupSettings() {
     <h2 id="backup-title">本地备份</h2>
     <p>有记录时，运行期间每 24 小时自动备份一次，手动和自动合计保留最近 7 份。图片、回收站和遮挡内容均以明文保存。</p>
     {report && <p>位置为{report.portable ? '便携版目录下的 data\\backups' : '%LOCALAPPDATA%\\' + report.profile + '\\data\\backups'}。仅恢复自己保管的备份。</p>}
+    {report?.portable && <details>
+      <summary>更新便携版时怎样保留数据？</summary>
+      <p>先点“立即备份”，确认成功后从托盘彻底退出。复制整个旧版文件夹，在副本中用新版文件替换程序，保留 portable.flag、data 和 webview。打开副本核对日程、附件和教学周，确认前保留旧版。</p>
+      <p>备份包含数据库和图片。课间排序、教学周和部分偏好单独保存在本机，恢复备份不会回退这些设置。</p>
+    </details>}
     {report?.outcome === 'restored' && <p role="status">上次启动已恢复数据。智能理解已切回仅本地。</p>}
     {report?.outcome && report.outcome !== 'restored' && <p role="alert">恢复未完成，仍使用原库。{detail(report.outcome)}</p>}
     {report?.dailyError && <p role="alert">备份失败。{detail(report.dailyError)}</p>}
     {report?.pending ? <div>
-      <p role="status">已安排恢复{scheduled ? ' ' + timestamp(scheduled) : ''}。请保存草稿，从托盘彻底退出，再打开 mimo。恢复前暂停自动备份。</p>
+      {scheduled ? <p role="status">已安排恢复 {timestamp(scheduled)}。请保存草稿，从托盘彻底退出，再打开 Mimo。恢复前暂停自动备份。</p>
+        : <p role="alert">找不到已选的备份，或它没有通过校验。请取消恢复，重新选择一份可用备份。取消前自动备份已暂停。</p>}
       <button type="button" className="button subtle" disabled={busy} onClick={() => void run('backup_restore', null)}>取消恢复</button>
     </div> : selected ? <div>
       <p>下次启动时恢复 {timestamp(selected)} 的数据？先备份当前库，再切换到独立副本。之后的修改不会合并，云授权也不会恢复。</p>

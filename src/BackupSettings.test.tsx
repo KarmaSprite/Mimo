@@ -38,10 +38,10 @@ it('requires confirmation, then allows cancellation before the next start', asyn
   await click('确认下次启动恢复');
   expect(invoke).toHaveBeenLastCalledWith('backup_restore', { id: 'local' });
   expect(container.textContent).toContain('彻底退出');
-  expect(container.textContent).not.toContain('立即备份');
+  expect([...container.querySelectorAll('button')].some((el) => el.textContent === '立即备份')).toBe(false);
   await click('取消恢复');
   expect(invoke).toHaveBeenLastCalledWith('backup_restore', { id: null });
-  expect(container.textContent).toContain('立即备份');
+  expect([...container.querySelectorAll('button')].some((el) => el.textContent === '立即备份')).toBe(true);
 });
 
 it('keeps the list on write failure and distinguishes recovery failure from success', async () => {
@@ -53,4 +53,15 @@ it('keeps the list on write failure and distinguishes recovery failure from succ
   vi.mocked(invoke).mockResolvedValueOnce({ ...fixture, outcome: 'snapshot_invalid' });
   await click('重新校验');
   expect(container.textContent).toContain('仍使用原库');
+});
+
+it('恢复请求指向已损坏的备份时明确提示并能撤销，不误导用户重启', async () => {
+  vi.mocked(invoke).mockResolvedValueOnce({ ...fixture, pending: 'missing' });
+  await click('重新校验');
+  expect(container.querySelector('[role="alert"]')?.textContent).toContain('没有通过校验');
+  expect(container.textContent).not.toContain('已安排恢复');
+  expect([...container.querySelectorAll('button')].some((el) => el.textContent === '立即备份')).toBe(false);
+  await click('取消恢复');
+  expect(invoke).toHaveBeenLastCalledWith('backup_restore', { id: null });
+  expect([...container.querySelectorAll('button')].some((el) => el.textContent === '立即备份')).toBe(true);
 });
