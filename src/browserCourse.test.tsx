@@ -4,7 +4,8 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it, vi } from 'vitest';
 import { CourseImportSettings } from './CourseImportSettings';
-import { parseBrowserTable } from './courseImport';
+import { saveTeachingTerm, teachingWeek } from './teachingWeek';
+import { parseBrowserTable, parseWeeks } from './courseImport';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 
@@ -44,6 +45,49 @@ describe('从用户浏览器复制的正方课表', () => {
     ]) expect(() => parseBrowserTable(html, '')).toThrow();
     expect(() => parseBrowserTable('', '登录页')).toThrow();
     expect(() => parseBrowserTable('x'.repeat(2097153), '')).toThrow();
+  });
+
+  it('整学期 12 节 17 个单元格，混合单双周的 21 条规则共 96 次', () => {
+    const grid = ['<table><tr><th>节次</th>', ...[...'一二三四五六日'].map(day => '<th>周' + day + '</th>'), '</tr>'];
+    for (let n = 1; n <= 12; n++) {
+      grid.push('<tr><td>第' + n + '节</td>');
+      for (let col = 0; col < 7; col++) {
+        const i = col * 6 + (n - 1) / 2;
+        if (n % 2 === 0 && Math.floor(i) < 17) continue;
+        if (i >= 17) { grid.push('<td></td>'); continue; }
+        const lesson = (week: string) => '<div><span class="kcmc">课程' + i + week + '</span>' +
+          '<span title="节/周">(' + n + '-' + (n + 1) + '节)' + week + '</span></div>';
+        grid.push('<td rowspan="2">' + (i < 4 ? lesson('1-8周(单)') + lesson('1-8周(双)')
+          : lesson(i === 16 ? '4,9,14,19周' : '1-5周')) + '</td>');
+      }
+      grid.push('</tr>');
+    }
+    const draft = parseBrowserTable(grid.join('') + '</table>', '');
+    expect([draft.rows.length, draft.times.length, draft.maxWeek]).toEqual([21, 12, 19]);
+    const occurrences = draft.rows.flatMap(row => parseWeeks(row.weeks).flatMap(range =>
+      Array.from({ length: range.endWeek - range.startWeek + 1 }, (_, i) => range.startWeek + i)
+        .filter(week => !range.type || week % 2 === range.type % 2)
+        .map(week => [week, row.day, row.startNode, row.endNode].join('/'))));
+    expect(occurrences).toHaveLength(96);
+    expect(new Set(occurrences).size).toBe(96);
+    expect(occurrences).toContain('19/3/9/10');
+  });
+
+  it('提前导入下学期不覆盖旧版教学周，同学期缩短后不残留旧周数', () => {
+    const key = 'mimo.teaching-term.v1';
+    const week = (day: string) => teachingWeek(day, localStorage.getItem(key));
+    localStorage.setItem(key, JSON.stringify({ startDate: '2026-09-07', endDate: '2027-01-24' }));
+    try {
+      expect(saveTeachingTerm('2027-03-01', '2027-07-18')).toBe(true);
+      expect(week('2026-12-18')).toBe(15);
+      expect(week('2027-03-07')).toBe(1);
+      expect(week('2027-02-01')).toBeNull();
+      expect(saveTeachingTerm('2026-09-07', '2027-01-17')).toBe(true);
+      expect(week('2027-01-18')).toBeNull();
+      expect(week('2027-03-08')).toBe(2);
+      expect(saveTeachingTerm('2027-02-30', '2027-07-18')).toBe(false);
+      expect(week('2027-02-30')).toBeNull();
+    } finally { localStorage.removeItem(key); }
   });
 
   it('只处理主动粘贴，不存网页或自动写入，取消后可重新选择来源', async () => {
