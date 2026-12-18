@@ -139,6 +139,8 @@
   .schedule-dialog-heading { margin-block-end: 4px; }
   .schedule-form fieldset, .schedule-form-times { row-gap: 5px; }
   .schedule-form input { margin-top: 1px; min-height: 30px; padding-block: 3px; }
-  .schedule-field-hint { margin-top: -3px; }
+  .schedule-dialog:has(.event-fields) { padding-block: 14px; }
+  .schedule-dialog:has(.event-fields) .schedule-dialog-heading { margin-bottom: 12px; }
+  .schedule-form .event-fields { row-gap: 9px; }
   .schedule-dialog-actions { margin-top: 5px; }
 }

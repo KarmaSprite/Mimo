@@ -1,6 +1,6 @@
 /* Shared palette and motion for Mimo's Windows surfaces. */
 :root {
-  --desktop-font: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  --desktop-font: "Segoe UI Variable Text", "Segoe UI", "Noto Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
   --type-small: 13px;
   --type-body: 15px;
   --type-item: 16px;

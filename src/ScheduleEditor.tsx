@@ -120,21 +120,31 @@ export function ScheduleForm({ day, item, busy, hidden = false, onPreview, onClo
   return (
     <form className="schedule-form" onSubmit={submit} hidden={hidden}
       onInvalid={event => fieldError(event, setError)} onInput={() => setError('')}>
-      <fieldset disabled={busy || hidden}>
+      <fieldset className="event-fields" disabled={busy || hidden}>
         <label>标题<input value={title} maxLength={200} onChange={(event) => setTitle(event.target.value)} required /></label>
-        <div className="schedule-form-times">
-          <label>开始日期<DateField label="开始日期" value={startDay} required onChange={(next) => {
+        <div className="event-when">
+          <label><span>开始<span className="sr-only">日期</span></span><DateField label="开始日期" value={startDay} required onChange={(next) => {
             if (endDay === startDay) setEndDay(next);
             setStartDay(next);
           }} /></label>
-          <label>开始时间<TimeField value={startTime} required onChange={(value) => setStartTime(value)} /></label>
-          <label>结束日期<DateField label="结束日期" value={endDay} required={!!endTime} onChange={setEndDay} /></label>
-          <label>结束时间 <small>选填</small><TimeField value={endTime} onChange={(value) => setEndTime(value)} /></label>
+          <label><span className="sr-only">开始时间</span><TimeField value={startTime} required onChange={(value) => setStartTime(value)} /></label>
         </div>
-        <label>地点 <small>选填</small><input value={place} maxLength={200} onChange={(event) => setPlace(event.target.value)} /></label>
-        <label>提前提醒（分钟） <small>选填</small><input type="number" min={0} max={1440} step={1} value={reminder}
-          onChange={(event) => setReminder(event.target.value)} aria-describedby="schedule-reminder-hint" /></label>
-        <p id="schedule-reminder-hint" className="schedule-field-hint">托盘运行时提醒，退出期间错过的提醒可在重启后查看。</p>
+        <div className="event-when">
+          <label><span>结束<span className="sr-only">日期</span> <small aria-hidden="true">选填</small></span><DateField label="结束日期" value={endDay} required={!!endTime} onChange={setEndDay} /></label>
+          <label><span className="sr-only">结束时间 选填</span><TimeField value={endTime} onChange={(value) => setEndTime(value)} /></label>
+        </div>
+        <label><span>地点 <small>选填</small></span><input value={place} maxLength={200} onChange={(event) => setPlace(event.target.value)} /></label>
+        <div className="event-reminder">
+          <label>
+            <span>提前提醒<span className="sr-only">（分钟）</span> <small>选填</small></span>
+            <span className="event-minutes">
+              <input type="number" min={0} max={1440} step={1} value={reminder}
+                onChange={(event) => setReminder(event.target.value)} aria-describedby="schedule-reminder-hint" />
+              <span aria-hidden="true">分钟</span>
+            </span>
+          </label>
+          <p id="schedule-reminder-hint" className="schedule-field-hint">Mimo 在托盘运行时提醒你。重启后可查看错过的提醒。</p>
+        </div>
       </fieldset>
       {error && <p className="error-text" role="alert">{error}</p>}
       <div className="schedule-dialog-actions">
