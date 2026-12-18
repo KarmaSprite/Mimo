@@ -271,9 +271,10 @@ function DailyWidget({ view, stamp, onMain, clock, openClock, error }: {
   const [clipped, setClipped] = useState(false);
   useLayoutEffect(() => {
     if (expanded || closing) return;
-    const summary = content.current?.querySelector<HTMLElement>('.float-next .float-summary');
-    if (!summary) { setClipped(false); return; }
-    const lines = Array.from(summary.querySelectorAll<HTMLElement>('strong, span'));
+    const lines = Array.from(content.current?.querySelectorAll<HTMLElement>(
+      '.float-summary strong, .float-summary span, .float-note > span',
+    ) ?? []);
+    if (!lines.length) { setClipped(false); return; }
     const measure = () => {
       setClipped(lines.some(line =>
         line.scrollWidth > line.clientWidth + 1 || line.scrollHeight > line.clientHeight + 1));
@@ -283,7 +284,7 @@ function DailyWidget({ view, stamp, onMain, clock, openClock, error }: {
     const observer = new ResizeObserver(measure);
     for (const line of lines) observer.observe(line);
     return () => observer.disconnect();
-  }, [content, expanded, closing, current?.id, current?.title, current?.place]);
+  }, [content, expanded, closing, items, day, now, hiddenCount, showNext]);
 
   const fold = expanded ? '收起日程' : '展开日程';
   const hiddenDue = [loose, gapTasks(null), ...events.map((item) => gapTasks(item.id))].reduce((sum, group, index) => {

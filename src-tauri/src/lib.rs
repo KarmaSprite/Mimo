@@ -131,7 +131,10 @@ fn quick_ready(window: WebviewWindow, state: tauri::State<'_, Desktop>) -> tauri
 #[cfg(windows)]
 fn configure_desktop_input(window: &WebviewWindow) {
     let _ = window.with_webview(|webview| unsafe {
-        let Ok(settings) = webview.controller().CoreWebView2().and_then(|core| core.Settings())
+        let Ok(settings) = webview
+            .controller()
+            .CoreWebView2()
+            .and_then(|core| core.Settings())
         else {
             return;
         };

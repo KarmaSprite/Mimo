@@ -428,3 +428,35 @@
 }
 :root .quick-window .float-content .float-follow .float-summary strong { font-size: 14px; }
 :root .quick-window .float-content .float-bar .icon-button.float-fold { border-radius: 12px; }
+
+/* Full titles and places are readable on expansion without crowding the clock. */
+:root .quick-window .float-content[data-expanded]:not([data-measuring]) .float-summary :is(strong, span),
+:root .quick-window .float-content[data-expanded]:not([data-measuring]) .float-note > span {
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  -webkit-line-clamp: unset;
+  max-height: none;
+}
+:root .quick-window .float-content[data-expanded]:not([data-measuring]) .float-note {
+  padding-block: 5px;
+  line-height: 1.45;
+}
+:root .quick-window .float-content .float-follow .float-summary time,
+:root .quick-window .float-content .float-note small {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+:root .quick-window .float-content .float-follow .float-summary time { justify-self: end; }
+:root .quick-window .float-content .float-note > span { min-width: 0; }
+@media (forced-colors: none) {
+  :root .quick-window .float-content[data-expanded] .float-follow .float-summary span {
+    color: var(--secondary);
+  }
+  :root .quick-window .float-content .float-note:focus-within { background: var(--hover); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion=reduced]) .quick-window .float-content .float-note {
+    transition: background-color 140ms var(--ease-settle), color 150ms var(--ease-settle);
+  }
+}

@@ -258,6 +258,20 @@ describe('G06 悬浮窗', () => {
     expect(invoke).not.toHaveBeenCalledWith('open_quick');
   });
 
+  it('仅一条长待办时也可以展开阅读并收回', async () => {
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.matches('.float-note > span') ? 360 : 0;
+    });
+    const title = '整理本周实验数据并发给小组，附上实训楼三楼的设备照片';
+    entries = [{ ...note, title }];
+    await act(async () => root.render(<QuickWindow initialMode="capsule" />));
+    expect(find('.float-fold').getAttribute('title')).toBe('展开查看完整安排');
+    await click('展开日程');
+    expect(find('.float-note > span').textContent).toBe(title);
+    await click('收起日程');
+    expect(find('.float-fold').getAttribute('aria-expanded')).toBe('false');
+  });
+
   it('只有一项且地点显示不全时仍可展开，并能收回到原日程', async () => {
     vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
       return this.matches('.float-next .float-summary > span') ? 360 : 0;
