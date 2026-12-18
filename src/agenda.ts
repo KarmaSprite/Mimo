@@ -153,7 +153,8 @@ export function projectAgenda(items: ScheduleItem[], day: string, now: number, r
   const groups = new Map<string | null, ScheduleItem[]>();
   const placed = new Map<string, ScheduleItem>();
   const pending: ScheduleItem[] = [];
-  const missed: ScheduleItem[] = [];
+  // Recover missed tasks by lesson time, keeping the user's order inside each gap.
+  const missed = new Map<string, { task: ScheduleItem; boundary: number }>();
   const notes: ScheduleItem[] = [];
   const work: ScheduleItem[] = [];
   const today = localDay(now);
@@ -186,7 +187,7 @@ export function projectAgenda(items: ScheduleItem[], day: string, now: number, r
     const expired = now >= boundary;
     if (slot.day === day) placed.set(item.sourceId, { ...task, missed: expired });
     if (expired) {
-      if (slot.day === today) missed.push({ ...task, missed: true });
+      if (slot.day === today) missed.set(item.sourceId, { task: { ...task, missed: true }, boundary });
       else pending.push(task);
     }
   }
@@ -197,7 +198,13 @@ export function projectAgenda(items: ScheduleItem[], day: string, now: number, r
     group.push(item);
     groups.set(slot.before, group);
   }
-  const tasks = [...missed, ...pending];
+  const returned = records.flatMap(({ id }) => {
+    const entry = missed.get(id);
+    if (!entry) return [];
+    missed.delete(id);
+    return [entry];
+  }).sort((a, b) => a.boundary - b.boundary);
+  const tasks = [...returned.map(({ task }) => task), ...pending];
   const loose = tasks.filter((item) => !item.done && item.bucket !== 'goal'
     && (metadata.get(item.sourceId ?? '')?.slot?.day ?? today) >= today
     && (!item.missed || day === today) && (!item.taskDay || item.taskDay <= day || item.missed));

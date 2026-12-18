@@ -611,6 +611,33 @@ describe('G09 空档待办', () => {
     expect(invoke).not.toHaveBeenCalled();
   });
 
+  it('一整天按课间和手动顺序收回未做事项，重新安排后的任务跨夜只回主窗', () => {
+    const breakfast = item({ id: 'c1', kind: 'course', title: '高等数学', startMs: time(today, '08:00'), endMs: time(today, '09:40') });
+    const lab = item({ id: 'c2', kind: 'course', title: '实验课', startMs: time(today, '10:00'), endMs: time(today, '11:45') });
+    const shift = item({ id: 'f1', kind: 'fixed', title: '上班', startMs: time(today, '18:00'), endMs: time(today, '22:00') });
+    const pickup = { ...memo('laundry'), id: 'memo:pickup', sourceId: 'pickup', title: '拿快递' };
+    const report = { ...pickup, id: 'memo:report2', sourceId: 'report2', title: '交实验报告' };
+    const buy = memo('laundry');
+    const all = [breakfast, lab, shift, buy, report, pickup];
+    const view = (clock: string) => projectAgenda(all, today, time(today, clock));
+    const titles = (rows: ScheduleItem[]) => rows.map((row) => row.title);
+    placeInGap(buy, today, shift);
+    placeInGap(report, today, lab);
+    placeInGap(pickup, today, lab, report.id);
+    expect(titles(view('07:40').before(lab.id))).toEqual(['拿快递', '交实验报告']);
+    expect(view('09:59').loose).toEqual([]);
+    expect(titles(view('10:00').tasks)).toEqual(['拿快递', '交实验报告']);
+    expect(view('10:00').loose.every((row) => row.missed && !row.done)).toBe(true);
+    expect(titles(view('18:00').loose)).toEqual(['拿快递', '交实验报告', '买洗衣液']);
+    placeInGap(pickup, today, null);
+    expect(titles(view('22:00').before(null))).toEqual(['拿快递']);
+    expect(titles(view('23:59').loose)).toEqual(['交实验报告', '买洗衣液']);
+    const midnight = projectAgenda([pickup, report, buy], tomorrow, time(tomorrow, '00:00'));
+    expect(midnight.loose).toHaveLength(0);
+    expect(midnight.tasks).toHaveLength(3);
+    expect(midnight.tasks.every((row) => !row.done && !row.missed)).toBe(true);
+  });
+
   it('键盘放进课间或取消，原文和固定时间保持不变', async () => {
     await render();
     await click(button('今天'));
