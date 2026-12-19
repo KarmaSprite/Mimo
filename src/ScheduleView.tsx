@@ -168,12 +168,23 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
   const [recommend, setRecommend] = useState(suggestionsEnabled);
   const [suggestions, setSuggestions] = useState<{ key: string; items: ScheduleItem[] } | null>(null);
   const drag = useRef<{ item: ScheduleItem; timeline: boolean } | null>(null);
-  const landing = useRef<{ id: string; timeline: boolean; rect: DOMRect } | null>(null);
+  const landing = useRef<{ id: string; timeline: boolean; rect: DOMRect; neighbors: Map<string, number> } | null>(null);
   const pointerStop = useRef<(() => void) | undefined>(undefined);
   const keyboardMove = useRef<Destination | null>(null);
   const [announcement, setAnnouncement] = useState('');
   const moveFocus = useRef<{ id: string; timeline: boolean } | null>(null);
   const archiveAnchor = useRef<HTMLDivElement>(null);
+  const [arrivals, setArrivals] = useState(0);
+  useEffect(() => {
+    if (!arrivals) return;
+    const hide = () => setArrivals(0);
+    const timer = window.setTimeout(hide, 1550);
+    document.addEventListener('visibilitychange', hide, { once: true });
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', hide);
+    };
+  }, [arrivals]);
   const draggingPlan = useRef(false);
   const planPreviewOpen = useRef(false);
   const previousEntry = useRef(0);
@@ -488,7 +499,19 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
     const move = landing.current;
     if (!move || !view || busy) return;
     landing.current = null;
-    settleAgendaRow(move.timeline ? scroller.current : rightList.current, move.id, move.rect);
+    const host = move.timeline ? scroller.current : rightList.current;
+    settleAgendaRow(host, move.id, move.rect);
+    if (!host || !move.neighbors.size || document.hidden || document.documentElement.dataset.motion === 'reduced'
+      || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    for (const row of host.querySelectorAll<HTMLElement>('[data-memo-id]')) {
+      const old = move.neighbors.get(row.dataset.memoId!);
+      if (old === undefined || row.dataset.memoId === move.id) continue;
+      const dy = old - row.getBoundingClientRect().top;
+      if (Math.abs(dy) < 1 || Math.abs(dy) > 110) continue;
+      row.querySelector<HTMLElement>('.agenda-row-line')?.animate?.(
+        [{ transform: 'translateY(' + dy + 'px)' }, { transform: 'none' }],
+        { duration: 205, easing: 'cubic-bezier(.2,.75,.24,1)' });
+    }
   });
   useLayoutEffect(() => {
     const target = moveFocus.current;
@@ -680,7 +703,18 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
     const source = timeline ? scroller.current : rightList.current;
     const origin = document.querySelector('.agenda-lift') ?? [...(source?.querySelectorAll<HTMLElement>('[data-memo-id]') ?? [])]
       .find((node) => node.dataset.memoId === item.id);
-    if (origin) landing.current = { id: item.id, timeline: toTimeline, rect: origin.getBoundingClientRect() };
+    if (origin) {
+      const host = toTimeline ? scroller.current : rightList.current;
+      const neighbors = new Map<string, number>();
+      if (host && document.documentElement.dataset.motion !== 'reduced' && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+        const bounds = host.getBoundingClientRect();
+        for (const row of host.querySelectorAll<HTMLElement>('[data-memo-id]')) {
+          const rect = row.getBoundingClientRect();
+          if (rect.bottom >= bounds.top && rect.top <= bounds.bottom) neighbors.set(row.dataset.memoId!, rect.top);
+        }
+      }
+      landing.current = { id: item.id, timeline: toTimeline, rect: origin.getBoundingClientRect(), neighbors };
+    }
     const anchor = target?.startMs != null && !after ? target : next ?? null;
     if (keyboardMove.current && (timeline !== toTimeline || toTimeline)) moveFocus.current = { id: item.id, timeline: toTimeline };
     endDrag();
@@ -817,6 +851,7 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
         setResult((old) => !old?.data ? old : { ...old, data: { ...old.data,
           items: old.data.items.filter((other) => other.id !== item.id || (other.sourceRev ?? other.rev) !== (item.sourceRev ?? item.rev)),
         } });
+        if (!document.hidden && archiveAnchor.current) setArrivals(n => n + 1);
         const icon = archiveAnchor.current?.querySelector('.shelf-trigger svg');
         if (document.documentElement.dataset.motion !== 'reduced' && icon?.animate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
           icon.animate([{ translate: '0 -3px' }, { translate: '0 1px' }, { translate: '0' }], { duration: 190 });
@@ -879,7 +914,7 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
             {checked && <Check size={14} aria-hidden="true" />}
           </label> : <FileText className="note-glyph" size={18} aria-hidden="true" />}
           <button className="agenda-row-name" type="button" title={item.title} {...dragProps}
-            onClick={() => item.sourceId && onSource(item.sourceId)} disabled={!item.sourceId}>
+            onClick={() => item.sourceId && onSource(item.sourceId)} disabled={!item.sourceId || saving}>
             <span className={checked ? 'is-checked' : undefined}>{item.title}</span>
             {!timeline && item.taskDay && !due && <small>{dayLabel(item.taskDay).replace('星期', ' 周')}</small>}
             {!timeline && due != null && <small className={due <= now ? 'is-late' : undefined}>
@@ -926,7 +961,7 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
 
   function group(title: string, entries: ScheduleItem[]) {
     return entries.length ? <section className="agenda-group" aria-label={title}>
-      <h3>{title}<span className="group-count"> · {entries.length}</span></h3>
+      <h3>{title}<span className="group-count" key={entries.length}>{entries.length}</span></h3>
       <ul>{entries.map((item) => memoCard(item))}</ul>
     </section> : null;
   }
@@ -1103,7 +1138,10 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
           </>}
         </div>
         <footer className="agenda-bottom">
-          <div ref={archiveAnchor} className="agenda-archive">{archive}</div>
+          <div ref={archiveAnchor} className="agenda-archive">
+            {arrivals > 0 && <span className="archive-arrival" role="status" key={arrivals} aria-label={'已归档 ' + arrivals + ' 项'}>+{arrivals}</span>}
+            {archive}
+          </div>
           {quickNote}
         </footer>
       </section>

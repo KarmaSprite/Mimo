@@ -20,6 +20,7 @@ import './quiet.css';
 import './daily.css';
 import './interaction.css';
 import './pageMotion.css';
+import './finishing.css';
 import { connectResident } from './resident';
 
 const desktop = isTauri();
