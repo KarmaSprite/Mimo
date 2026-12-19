@@ -114,11 +114,12 @@
 .pin-inspect .pin-preview {
   touch-action: pan-y; min-width: 0; display: grid; justify-items: center; gap: 14px; padding: 0 6px; border-radius: 18px; font-size: 13px;
 }
-.pin-preview:hover { color: var(--ink); }
+.pin-preview:not([aria-disabled]):hover { color: var(--ink); }
+.pin-inspect .pin-preview[aria-disabled] { cursor: default; }
 .pin-leaf { position: relative; display: block; width: min(164px, 29vh, 38vw); pointer-events: none; }
 .pin-leaf .mimo-medal { width: 100%; margin: 0; filter: drop-shadow(0 6px 7px #0002); }
-.pin-leaf .mimo-medal[data-color=true] { position: absolute; inset: 0; opacity: 0; }
-.pin-preview[aria-pressed=true] .mimo-medal[data-color=true] { opacity: 1; }
+.pin-preview[aria-pressed] .pin-leaf > .mimo-medal[data-color=true] { position: absolute; inset: 0; opacity: 0; }
+.pin-preview[aria-pressed=true] .pin-leaf > .mimo-medal[data-color=true] { opacity: 1; }
 .pin-preview[aria-pressed=true] .mimo-medal[data-color=false] { opacity: 0; }
 .pin-index, .pin-track, .pin-week { display: flex; align-items: center; justify-content: center; }
 .pin-index { gap: 6px; margin: 14px 0 17px; }
@@ -160,7 +161,7 @@
   :root:not([data-motion=reduced]) .pin-receipt ol { animation: recap-reveal .2s var(--ease-settle); }
   :root:not([data-motion=reduced]) .pin-stage button { transition: transform .16s var(--ease-settle), background .16s ease; }
   :root:not([data-motion=reduced]) .pin-inspect .pin-turn:active { transform: scale(.92); }
-  :root:not([data-motion=reduced]) .pin-preview:active { transform: scale(.96); }
+  :root:not([data-motion=reduced]) .pin-preview:not([aria-disabled]):active { transform: scale(.96); }
 }
 @keyframes rise-bar { from { transform: scaleY(.1); } }
 @keyframes settle-pin {

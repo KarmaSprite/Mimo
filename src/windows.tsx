@@ -238,7 +238,7 @@ export function MainWindow({ desktop, initialPage }: {
     });
   }, interpretation.clear);
   const entry = capture ? captureComposer : composer;
-  const { notice, hold, dismiss } = usePinNotice(desktop && startup === 'ready',
+  const { notice, leaving, hold, dismiss } = usePinNotice(desktop && startup === 'ready',
     resident.paused || resident.silent || !!utility || !!capture, page.kind === 'stats' && !settingsOpen);
   const exit = useExitGuard(editor, true, composer.draft, captureComposer.draft);
   const handleCapture = useRef<(value: Capture) => void>(() => {});
@@ -375,7 +375,7 @@ export function MainWindow({ desktop, initialPage }: {
         if (event.target === event.currentTarget && event.animationName === 'welcome-arrival') setFromWelcome(false);
       } : undefined} data-narrow={narrow} data-screen={settingsOpen ? 'settings' : inStats ? 'stats' : inSchedule ? 'day' : 'notes'}>
       {exit && <ExitDialog key={exit.token} sources={exit.sources} decide={exit.decide} />}
-      {notice && !notice.compact && <PinNotice list={notice.list} hold={hold} dismiss={dismiss}
+      {notice && !notice.compact && <PinNotice list={notice.list} leaving={leaving} hold={hold} dismiss={dismiss}
         open={pin => { setSettingsOpen(false); navigate({ kind: 'stats', pin }); }} />}
       <Navigation narrow={narrow} unread={!!notice} toggle={() => setNarrow(!narrow)}
         current={utility ?? (settingsOpen ? 'settings' : inStats ? 'stats' : inSchedule ? todaySelected ? 'today' : 'schedule' : 'notes')}

@@ -3,7 +3,7 @@ import { isTauri } from '@tauri-apps/api/core';
 import { X } from 'lucide-react';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { pins, type Pin } from './activity';
-import { Medal } from './Medal';
+import { UnlockMedal } from './Medal';
 import './pinNotice.css';
 
 const key = 'mimo.pinNotices.v1';
@@ -44,6 +44,7 @@ export function usePinNotice(enabled: boolean, quiet: boolean, reading: boolean)
   const show = useNotices();
   const [notice, setNotice] = useState<{ list: Pin[]; compact: boolean }>();
   const [held, hold] = useState(false);
+  const [leaving, leave] = useState(false);
   useEffect(() => {
     if (!enabled || !show || quiet || reading || !isTauri()) {
       setNotice(undefined);
@@ -86,25 +87,28 @@ export function usePinNotice(enabled: boolean, quiet: boolean, reading: boolean)
     };
   }, [enabled, show, quiet, reading]);
   useEffect(() => {
+    leave(false);
     if (!notice || notice.compact || held) return;
+    const fade = window.setTimeout(() => leave(true), 5800);
     const id = window.setTimeout(() => setNotice({ ...notice, compact: true }), 6000);
-    return () => window.clearTimeout(id);
+    return () => { window.clearTimeout(fade); window.clearTimeout(id); };
   }, [notice, held]);
   useEffect(() => { if (!notice || notice.compact) hold(false); }, [notice]);
-  return { notice: show && !quiet && !reading ? notice : undefined, hold, dismiss: () => setNotice(undefined) };
+  return { notice: show && !quiet && !reading ? notice : undefined, leaving, hold, dismiss: () => setNotice(undefined) };
 }
 
-export function PinNotice({ list, hold, dismiss, open }: {
-  list: Pin[]; hold: (value: boolean) => void; dismiss: () => void; open: (code: string) => void;
+export function PinNotice({ list, leaving, hold, dismiss, open }: {
+  list: Pin[]; leaving: boolean; hold: (value: boolean) => void; dismiss: () => void; open: (code: string) => void;
 }) {
   const first = list[0];
   const message = first.name + (list.length > 1 ? ' 等 ' + list.length + ' 枚' : '');
-  return <aside className="pin-notice" aria-label="新勋章" onPointerEnter={() => hold(true)}
+  return <aside className="pin-notice" aria-label="新勋章" data-leaving={leaving || undefined} onPointerEnter={() => hold(true)}
     onPointerLeave={e => { if (!e.currentTarget.contains(document.activeElement)) hold(false); }}
     onFocus={() => hold(true)} onBlur={() => hold(false)}
     onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); dismiss(); } }}>
     <button type="button" onClick={() => open(first.code)} aria-label={'查看新勋章 ' + first.name}>
-      <Medal pin={first} earned /><span role="status">获得勋章 <strong>{message}</strong></span>
+      <UnlockMedal key={first.code} pin={first}/>
+      <span role="status">{first.series === 'weekly' ? '本周达成' : '勋章解锁'}<strong>{message}</strong></span>
     </button>
     <button type="button" aria-label="关闭勋章提示" onClick={dismiss}><X size={14}/></button>
   </aside>;

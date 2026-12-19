@@ -1,34 +1,53 @@
 .pin-notice {
   position: absolute;
   z-index: 28;
-  inset: 4px auto auto 50%;
+  inset: 5px auto auto 50%;
   translate: -50% 0;
   display: flex;
-  gap: 3px;
   align-items: center;
-  padding: 2px 5px;
+  padding: 3px 10px 3px 4px;
   background: var(--paper);
-  border-radius: 18px;
-  box-shadow: var(--shadow);
+  border: 1px solid var(--rule);
+  border-radius: 26px;
+  box-shadow: 0 5px 18px rgb(12 20 38 / 14%), 0 1px 3px rgb(12 20 38 / 7%);
   white-space: nowrap;
 }
 .pin-notice button {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   border: 0;
-  border-radius: 13px;
+  border-radius: 22px;
   background: transparent;
-  font-size: 13px;
-  gap: 8px;
+  font: inherit;
   color: var(--secondary);
-  padding: 2px 5px;
-  height: 29px;
+  padding: 0;
   cursor: pointer;
 }
-.pin-notice button:first-child { padding-left: 0; }
+.pin-notice button:first-child { gap: 10px; padding: 0 13px 0 2px; }
+.pin-notice button:last-child { width: 26px; height: 26px; }
 .pin-notice button:hover { background: var(--hover); }
-.pin-notice .mimo-medal { width: 27px; height: 28px; margin: 0; }
-.pin-notice strong { color: var(--ink); margin-left: 3px; font-weight: 600; }
+.pin-notice [role=status] { display: grid; text-align: left; font-size: 12px; line-height: 16px; }
+.pin-notice strong { color: var(--ink); font-size: 15px; line-height: 20px; font-weight: 620; }
+.pin-notice .pin-unlock { width: 40px; }
+.pin-notice .pin-cast .mimo-medal { display: block; width: 100%; margin: 0; filter: drop-shadow(0 2px 2px #0002); }
+.pin-unlock, .pin-cast { display: block; position: relative; pointer-events: none; }
+.pin-unlock::before {
+  content: '';
+  position: absolute;
+  inset: 5%;
+  border-radius: 50%;
+  opacity: 0;
+  background: radial-gradient(closest-side, var(--enamel) 55%, transparent);
+}
+.pin-glints { position: absolute; inset: 0; width: 100%; overflow: visible; }
+.pin-glints path {
+  opacity: 0;
+  fill: color-mix(in srgb, var(--enamel) 45%, white);
+  stroke: color-mix(in srgb, var(--enamel) 78%, white);
+  stroke-width: .1;
+}
+.pin-sheen { opacity: 0; }
 .mimo-nav .nav-stats[data-unread]::after {
   content: '';
   position: absolute;
@@ -44,9 +63,44 @@
   .mimo-nav .nav-stats[data-unread]::after { background: Highlight; }
   .pin-notice { outline: 1px solid ButtonText; }
 }
-@media (prefers-reduced-motion:no-preference) {
-  :root:not([data-motion=reduced]) .pin-notice { animation: pin-arrive 265ms var(--ease-settle); }
-  :root:not([data-motion=reduced]) .pin-notice .mimo-medal { animation: pin-turn 390ms var(--ease-settle); }
+@media (prefers-reduced-motion:no-preference) and (forced-colors:none) {
+  :root:not([data-motion=reduced]) .pin-notice {
+    animation: pin-arrive 320ms var(--ease-settle);
+    transition: opacity 180ms ease, transform 180ms ease;
+  }
+  :root:not([data-motion=reduced]) .pin-notice[data-leaving] { opacity: 0; transform: translateY(-5px) scale(.975); }
+  :root:not([data-motion=reduced]) .pin-notice [role=status] { animation: pin-label 260ms 105ms var(--ease-settle) backwards; }
+  :root:not([data-motion=reduced]) .pin-unlock::before { animation: pin-aura 740ms 185ms ease-out; }
+  :root:not([data-motion=reduced]) .pin-cast { animation: pin-unfold 940ms ease-in-out backwards; }
+  :root:not([data-motion=reduced]) .pin-sheen { animation: pin-polish 520ms 340ms ease-in-out; }
+  :root:not([data-motion=reduced]) .pin-glints path { animation: pin-glint 470ms 480ms ease-in-out; }
+  :root:not([data-motion=reduced]) .pin-glints g:nth-child(2) path { animation-delay: 355ms; }
+  :root:not([data-motion=reduced]) .pin-glints g:nth-child(3) path { animation-delay: 565ms; }
 }
-@keyframes pin-arrive { from { transform: translateY(-7px); opacity: .2; } }
-@keyframes pin-turn { from { transform: perspective(120px) rotateY(-50deg) rotate(-14deg); } }
+@keyframes pin-arrive {
+  0% { transform: translateY(-5px) scale(.91); opacity: 0; }
+  70% { transform: translateY(1px) scale(1.012); }
+}
+@keyframes pin-label { from { opacity: 0; transform: translateX(-5px); } }
+@keyframes pin-unfold {
+  0% { transform: perspective(500px) rotateY(-18deg) rotate(-6deg) scale(.9); filter: grayscale(1); }
+  21% { transform: perspective(500px) rotateY(-37deg) rotate(-8deg) scale(.88); filter: grayscale(1); }
+  48% { transform: perspective(500px) rotateY(14deg) rotate(3deg) scale(1.11); filter: grayscale(0); }
+  73% { transform: perspective(500px) rotateY(-4deg) rotate(-1deg) scale(.98); }
+  100% { transform: perspective(500px) rotateY(0) rotate(0) scale(1); filter: grayscale(0); }
+}
+@keyframes pin-polish {
+  0% { transform: translateX(0); opacity: 0; }
+  25%, 72% { opacity: .86; }
+  100% { transform: translateX(164px); opacity: 0; }
+}
+@keyframes pin-aura {
+  from { transform: scale(.75); opacity: 0; }
+  42% { transform: scale(1.54); opacity: .36; }
+  to { transform: scale(1.68); opacity: 0; }
+}
+@keyframes pin-glint {
+  0% { transform: scale(.12) rotate(-22deg); opacity: 0; }
+  42% { transform: scale(1.13) rotate(0); opacity: 1; }
+  100% { transform: scale(.12) rotate(25deg); opacity: 0; }
+}

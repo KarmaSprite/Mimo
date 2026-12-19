@@ -1,7 +1,7 @@
 import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { collections, families, pins, weekProgress, type Activity, type Pin, type Win } from './activity';
-import { Medal } from './Medal';
+import { Medal, UnlockMedal } from './Medal';
 import { ScheduleDialog } from './ScheduleEditor';
 
 type Props = {
@@ -38,6 +38,11 @@ function PinBook({ pin, data, today, history, inspect }: Props & { pin: Pin }) {
   const index = pages.indexOf(pin);
   const wins = history.get(pin.code)!;
   const [preview, paint] = useState(false);
+  const [replay, play] = useState(0);
+  const earned = wins.length > 0;
+  const reduced = document.documentElement.dataset.motion === 'reduced' ||
+    window.matchMedia?.('(prefers-reduced-motion: reduce), (forced-colors: active)').matches;
+  const action = earned ? (reduced ? '已获得' : '重播解锁动画') : preview ? '恢复黑白' : '预览彩色';
   const [direction, turn] = useState(0);
   const pointer = useRef<{ id: number; x: number; y: number } | null>(null);
   const swiped = useRef(false);
@@ -46,6 +51,7 @@ function PinBook({ pin, data, today, history, inspect }: Props & { pin: Pin }) {
   function flip(step: number) {
     turn(step);
     paint(false);
+    play(0);
     inspect(pages[(index + step + pages.length) % pages.length]);
   }
 
@@ -59,8 +65,8 @@ function PinBook({ pin, data, today, history, inspect }: Props & { pin: Pin }) {
     }}>
       <div className="pin-stage">
         <button type="button" className="pin-turn" aria-label="上一枚" onClick={() => flip(-1)}><ChevronLeft size={21}/></button>
-        <button type="button" className="pin-preview" data-initial-focus aria-label={preview ? '恢复黑白' : '预览彩色'}
-          aria-pressed={preview}
+        <button type="button" className="pin-preview" data-initial-focus aria-label={action}
+          aria-disabled={earned && reduced || undefined} aria-pressed={earned ? undefined : preview}
           onPointerDown={e => {
             if (e.button !== 0 || !e.isPrimary) return;
             swiped.current = false;
@@ -78,12 +84,18 @@ function PinBook({ pin, data, today, history, inspect }: Props & { pin: Pin }) {
               flip(dx < 0 ? 1 : -1);
             }
           }}
-          onClick={e => { if (!swiped.current || !e.detail) paint(!preview); swiped.current = false; }}>
+          onClick={e => {
+            if (!swiped.current || !e.detail) {
+              if (!earned) paint(!preview);
+              else if (!reduced) play(n => n + 1);
+            }
+            swiped.current = false;
+          }}>
           <span className="pin-leaf" key={pin.code}>
-            <Medal pin={pin} earned={wins.length > 0}/>
-            <Medal pin={pin} earned={wins.length > 0} color/>
+            {earned && replay ? <UnlockMedal key={replay} pin={pin}/> : <Medal pin={pin} earned={earned}/>}
+            {!earned && <Medal pin={pin} earned={false} preview/>}
           </span>
-          <span>{preview ? '轻点恢复黑白' : '轻点预览彩色'}</span>
+          <span>{earned && reduced ? action : '轻点' + action}</span>
         </button>
         <button type="button" className="pin-turn" aria-label="下一枚" onClick={() => flip(1)}><ChevronRight size={21}/></button>
       </div>

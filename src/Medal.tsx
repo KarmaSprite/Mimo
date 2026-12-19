@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, type CSSProperties } from 'react';
 import type { Pin } from './activity';
 
 const finishes = {
@@ -74,18 +74,23 @@ const engravings = {
   dawn: [motifs.dawn], night: [motifs.night], return: [motifs.return],
 };
 
-export function Medal({ pin, earned, color = false }: { pin: Pin; earned: boolean; color?: boolean }) {
+function enamel(pin: Pin) {
+  if (pin.series === 'done') return journey[pin.tier];
+  if (pin.series === 'weekly') return [finishes.weekly, finishes.focus, finishes.record][pin.tier];
+  return finishes[pin.series];
+}
+
+export function Medal({ pin, earned, preview = false, reveal = false }: {
+  pin: Pin; earned: boolean; preview?: boolean; reveal?: boolean;
+}) {
   const id = useId().replace(/[^a-zA-Z0-9]/g, '');
   const url = (name: string) => 'url(#' + id + name + ')';
   const shape = pin.series in silhouettes ? silhouettes[pin.series as keyof typeof silhouettes] : rosette;
-  const colors = pin.series === 'done' ? journey[pin.tier] : pin.series === 'weekly' ?
-    [finishes.weekly, finishes.focus, finishes.record][pin.tier] : finishes[pin.series];
-  const [pale, bright, shade] = color ? colors : earned ?
-    ['#727272', '#303030', '#090909'] : ['#ffffff', '#ededed', '#b7b7b7'];
+  const color = earned || preview;
+  const [pale, bright, shade] = color ? enamel(pin) : ['#ffffff', '#ededed', '#b7b7b7'];
   const gold = color && pin.tier >= 2;
   const metal = gold ? ['#fffbd5', '#b6742e', '#ffdd86', '#754724'] : ['#ffffff', '#929292', '#ececec', '#515151'];
   const glyph = engravings[pin.series][pin.tier];
-  const dark = earned || color;
   const level = ['done', 'daily', 'focus', 'record'].includes(pin.series);
   return <svg className="mimo-medal" data-earned={earned} data-color={color} aria-hidden="true" viewBox="0 0 100 104">
     <defs>
@@ -97,26 +102,50 @@ export function Medal({ pin, earned, color = false }: { pin: Pin; earned: boolea
         <stop stopColor={pale}/><stop offset=".46" stopColor={bright}/><stop offset="1" stopColor={shade}/>
       </linearGradient>
       <linearGradient id={id+'ink'} x1="0" y1="0" x2=".25" y2="1">
-        <stop stopColor={dark ? '#fff' : '#282828'}/><stop offset="1" stopColor={dark ? metal[2] : '#626262'}/>
+        <stop stopColor={color ? '#fff' : '#282828'}/><stop offset="1" stopColor={color ? metal[2] : '#626262'}/>
       </linearGradient>
+      {reveal && <linearGradient id={id+'sheen'}>
+        <stop stopColor="white" stopOpacity="0"/>
+        <stop offset=".5" stopColor="white" stopOpacity=".67"/>
+        <stop offset="1" stopColor="white" stopOpacity="0"/>
+      </linearGradient>}
       <clipPath id={id+'cut'}><path d={shape}/></clipPath>
     </defs>
     <path d={shape} fill={metal[3]} transform="translate(0 2.3)" />
     <path d={shape} fill={url('rim')} stroke={metal[0]} strokeWidth=".7"/>
     <g transform="translate(4 4) scale(.92)" clipPath={url('cut')}>
-      <path d={shape} fill={url('face')} stroke={dark ? shade : '#909090'} strokeWidth="2"/>
-      <path d="M0 0H100V14Q44 19 0 67Z" fill="white" opacity={dark ? '.08' : '.35'}/>
-      <path d={shape} transform="translate(4 4) scale(.92)" fill="none" stroke={dark ? pale : '#fff'} opacity=".75" strokeWidth=".9"/>
+      <path d={shape} fill={url('face')} stroke={color ? shade : '#909090'} strokeWidth="2"/>
+      <path d="M0 0H100V14Q44 19 0 67Z" fill="white" opacity={color ? '.08' : '.35'}/>
+      <path d={shape} transform="translate(4 4) scale(.92)" fill="none" stroke={color ? pale : '#fff'} opacity=".75" strokeWidth=".9"/>
       {pin.series === 'weekly' && Array.from({ length: 7 }, (_, i) =>
         <circle key={i} cx="50" cy="14" r="1.8" transform={'rotate(' + i * 360 / 7 + ' 50 50)'} fill={url('ink')}/>)}
     </g>
     <g fill="none" strokeLinecap="round" strokeLinejoin="round"
       strokeWidth={pin.series === 'done' ? [9, 6, 4.4, 4.2, 4, 4.7][pin.tier] : pin.tier > 0 ? 4 : 4.6}>
-      <path d={glyph} stroke={dark ? shade : 'white'} transform="translate(0 1.6)" opacity=".8"/>
+      <path d={glyph} stroke={color ? shade : 'white'} transform="translate(0 1.6)" opacity=".8"/>
       <path d={glyph} stroke={url('ink')}/>
     </g>
     {level && Array.from({ length: pin.tier + 1 }, (_, i) =>
       <circle key={i} cx={50 + (i - pin.tier / 2) * 5.7} cy={pin.series === 'focus' ? 80 : 77}
-        r="1.65" fill={dark ? metal[0] : '#565656'} />)}
+        r="1.65" fill={color ? metal[0] : '#565656'} />)}
+    {reveal && <g clipPath={url('cut')}>
+      <g transform="skewX(-21)">
+        <rect className="pin-sheen" x="-38" width="34" height="105" fill={url('sheen')}/>
+      </g>
+    </g>}
   </svg>;
+}
+
+// Only a fresh award or an explicit replay mounts the reveal. The resting
+// medal has the same shape, finish and size as the one on the shelf.
+export function UnlockMedal({ pin }: { pin: Pin }) {
+  return <span className="pin-unlock" aria-hidden="true" style={{ '--enamel': enamel(pin)[1] } as CSSProperties}>
+    <span className="pin-cast"><Medal pin={pin} earned reveal/></span>
+    <svg className="pin-glints" viewBox="0 0 100 104">
+      {[[87, 16, 8], [7, 65, 6], [77, 89, 5]].map(([x, y, r]) =>
+        <g key={x} transform={'translate(' + x + ' ' + y + ') scale(' + r + ')'}>
+          <path d="M0 -1.35Q.12 -.16 1 0Q.12 .16 0 1.35Q-.12 .16 -1 0Q-.12 -.16 0 -1.35Z"/>
+        </g>)}
+    </svg>
+  </span>;
 }
