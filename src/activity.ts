@@ -2,7 +2,7 @@ import { localDay, shiftDay, stamp } from './dates';
 
 export type Metric = 'completed' | 'recorded' | 'focusMs';
 export type Day = Record<Metric, number> & { day: string };
-export type Activity = { days: Day[]; pins: Record<string, string> };
+export type Activity = { days: Day[]; pins: Record<string, string>; pinTimes?: Record<string, string> };
 export type Period = '周' | '月' | '年';
 export const metrics = { completed: '完成', recorded: '记录', focusMs: '专注' };
 export const emptyDay = { completed: 0, recorded: 0, focusMs: 0 };
@@ -22,9 +22,12 @@ function monthStart(year: number, m: number) {
 function md(day: string) {
   return Number(day.slice(5, 7)) + '月' + Number(day.slice(8)) + '日';
 }
+function mondayOf(day: string) {
+  return shiftDay(day, -((new Date(day).getUTCDay() + 6) % 7));
+}
 export function periodView(today: string, period: Period, offset: number, days: Day[], metric: Metric) {
   const [year, month] = today.split('-').map(Number);
-  const weekStart = shiftDay(today, -(new Date(today).getUTCDay() + 6) % 7 + offset * 7);
+  const weekStart = shiftDay(mondayOf(today), offset * 7);
   const monthDay = monthStart(year, month - 1 + offset);
   const start = period === '周' ? weekStart : period === '月' ? monthDay : monthStart(year + offset, 0);
   const label = period === '周' ? (start.slice(0, 4) !== today.slice(0, 4) ? start.slice(0, 4) + '年' : '') +
@@ -48,9 +51,9 @@ export function periodView(today: string, period: Period, offset: number, days: 
   return { label, bars, sum: bars.reduce((n, b) => n + b.value, 0), start };
 }
 
-export type Series = 'done' | 'daily' | 'record' | 'focus' | 'dawn' | 'night' | 'return';
+export type Series = 'done' | 'daily' | 'record' | 'focus' | 'dawn' | 'night' | 'return' | 'weekly';
 export type Pin = { code: string; series: Series; name: string; goal: number; rule: string; tier: number };
-export const families = { done: '足迹', daily: '节奏', record: '灵感', focus: '专注', dawn: '时光', night: '时光', return: '时光' };
+export const families = { done: '足迹', daily: '节奏', record: '灵感', focus: '专注', dawn: '时光', night: '时光', return: '时光', weekly: '每周' };
 
 function series(kind: Series, goals: number[], names: string[], describe: (goal: number) => string): Pin[] {
   return goals.map((goal, tier) => ({ name: names[tier], code: kind + '-' + goal, series: kind, tier, goal, rule: describe(goal) }));
@@ -63,4 +66,31 @@ export const pins: Pin[] = [
   { code: 'dawn', series: 'dawn', name: '晨光', rule: '在清晨 5 点至 9 点前完成当天第一项待办', goal: 1, tier: 0 },
   { code: 'night', series: 'night', name: '晚星', rule: '在晚上 9 点至午夜前完成一项待办', goal: 1, tier: 0 },
   { code: 'return', series: 'return', name: '重逢', rule: '完成一项记下已满 7 天的待办', goal: 1, tier: 0 },
+  { code: 'week-done', series: 'weekly', name: '五日有成', rule: '一周内有 5 天完成了待办', goal: 5, tier: 0 },
+  { code: 'week-focus', series: 'weekly', name: '静心三日', rule: '一周内有 3 天各专注满 25 分钟', goal: 3, tier: 1 },
+  { code: 'week-record', series: 'weekly', name: '拾光成篇', rule: '一周内有 5 天留下了新记录', goal: 5, tier: 2 },
 ];
+
+export const collections = [...new Set(Object.values(families))].map(name => ({
+  name, pages: pins.filter(pin => families[pin.series] === name),
+}));
+
+export type Win = { day: string; minute?: string; monday?: string };
+export function pinHistory(data: Activity) {
+  const history = new Map(pins.map(pin => [pin.code, [] as Win[]]));
+  for (const [key, day] of Object.entries(data.pins)) {
+    const [code, monday] = key.split('@');
+    history.get(code)?.push({ day, monday, minute: data.pinTimes?.[key] });
+  }
+  for (const wins of history.values()) wins.sort((a, b) => b.day.localeCompare(a.day));
+  return history;
+}
+
+export function weekProgress(pin: Pin, today: string, days: Day[], wins: Win[]) {
+  const monday = mondayOf(today);
+  const achieved = wins.some(w => w.monday === monday);
+  const tally = days.filter(d => d.day >= monday && d.day <= today &&
+    (pin.code === 'week-done' ? d.completed > 0 : pin.code === 'week-focus' ?
+      d.focusMs >= 25 * 60_000 : d.recorded > 0)).length;
+  return { achieved, tally: achieved ? pin.goal : Math.min(pin.goal, tally) };
+}

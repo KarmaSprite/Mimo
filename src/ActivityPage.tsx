@@ -2,11 +2,12 @@ import { ChevronLeft, ChevronRight, Info } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { dayLabel } from './dates';
 import { ScheduleDialog } from './ScheduleEditor';
-import { count, emptyDay, families, metrics, periodView, pins, type Activity, type Metric, type Period, type Pin } from './activity';
+import { count, emptyDay, metrics, periodView, pinHistory, pins, type Activity, type Metric, type Period, type Pin } from './activity';
 import { Medal } from './Medal';
+import { PinCollection } from './PinCollection';
 import './activity.css';
 
-function Trends({ data, today, inspect }: { data: Activity; today: string; inspect: (pin: Pin) => void }) {
+function Trends({ data, history, today, inspect }: { data: Activity; history: ReturnType<typeof pinHistory>; today: string; inspect: (pin: Pin) => void }) {
   const { days } = data;
   const [picked, pick] = useState('');
   const [period, periodTo] = useState<Period>('周');
@@ -18,7 +19,7 @@ function Trends({ data, today, inspect }: { data: Activity; today: string; inspe
   const chosen = bars.find(b => b.key === picked);
   const active = bars.find(b => b.key === selected) ?? chosen;
   const recap = chosen && days.find(d => d.day === chosen.key);
-  const awards = chosen ? pins.filter(p => data.pins[p.code] === chosen.key) : [];
+  const awards = chosen ? pins.filter(p => history.get(p.code)?.some(w => w.day === chosen.key)) : [];
   function changePeriod(p: Period, position = 0) {
     periodTo(p);
     move(position);
@@ -95,52 +96,17 @@ function Trends({ data, today, inspect }: { data: Activity; today: string; inspe
   </section>;
 }
 
-function PinCollection({ data, pin, inspect }: { data: Activity; pin: Pin | null; inspect: (pin: Pin | null) => void }) {
-  const [filter, choose] = useState('全部');
-  const earned = pins.filter(p => data.pins[p.code]).sort((a, b) => data.pins[b.code].localeCompare(data.pins[a.code]));
-  const remaining = pins.filter(p => !data.pins[p.code]);
-  const previews = [...new Set(remaining.map(p => p.series))].map(s => remaining.find(p => p.series === s)!);
-  const ordered = [...earned, ...previews, ...remaining.filter(p => !previews.includes(p))];
-  const filters = ['全部', '已获得', ...new Set(Object.values(families))];
-  const shown = filter === '全部' ? ordered : filter === '已获得' ? earned : pins.filter(p => families[p.series] === filter);
-  const next = pin && pins.find(p => p.series === pin.series && p.tier === pin.tier + 1);
-  const date = pin && data.pins[pin.code];
-  return <section className="pin-collection" aria-labelledby="pins-heading">
-    <div className="pins-heading"><h2 id="pins-heading">勋章收藏 <span>Pins</span></h2><span>已获得 {earned.length} / {pins.length}</span></div>
-    <div className="pin-filter" role="group" aria-label="筛选勋章">{filters.map(f =>
-      <button type="button" key={f} aria-pressed={f === filter} onClick={() => choose(f)}>{f}</button>)}</div>
-    <div className="pin-shelf">
-      {shown.map(p => <button type="button" key={p.code} aria-haspopup="dialog"
-        aria-label={p.name + (data.pins[p.code] ? '，已获得' : '，未获得')} onClick={() => inspect(p)}>
-        <Medal pin={p} earned={!!data.pins[p.code]} />
-        <strong>{p.name}</strong>
-        <small>{data.pins[p.code]?.replaceAll('-', '.') ?? (p.series === 'focus' ? p.goal + ' 小时' :
-          p.series === 'daily' ? '单日 ' + p.goal + ' 项' : p.series === 'done' ? p.goal + ' 项' :
-            p.series === 'record' ? p.goal + ' 条' : '时光')}</small>
-      </button>)}
-    </div>
-    {!shown.length && <p className="no-pins">勾选第一项待办，就能在这里见到「第一步」。</p>}
-    {pin && <ScheduleDialog title={pin.name} busy={false} dismissOutside onClose={() => inspect(null)}>
-      <div className="pin-inspect">
-        <Medal pin={pin} earned={!!date} />
-        <span>{families[pin.series]}系列{pin.code.includes('-') ? ' · 第 ' + (pin.tier + 1) + ' 级' : ''} · {date ? date.replaceAll('-', '.') + ' 获得' : '尚未获得'}</span>
-        <strong>{pin.rule}</strong>
-        {next && <button type="button" onClick={() => inspect(next)}>下一枚 · {next.name} <ChevronRight size={15}/></button>}
-      </div>
-    </ScheduleDialog>}
-  </section>;
-}
-
 export default function ActivityPage({ data, today, initialPin, onInspect }: {
   data: Activity; today: string; initialPin?: string; onInspect: () => void;
 }) {
+  const history = useMemo(() => pinHistory(data), [data]);
   const [pin, inspect] = useState<Pin | null>(null);
   const [info, explain] = useState(false);
   useEffect(() => {
     if (!initialPin) return;
-    if (data.pins[initialPin]) inspect(pins.find(p => p.code === initialPin) ?? null);
+    if (history.get(initialPin)?.length) inspect(pins.find(p => p.code === initialPin) ?? null);
     onInspect();
-  }, [initialPin, data, onInspect]);
+  }, [initialPin, history, onInspect]);
   const current = data.days.find(d => d.day === today) ?? emptyDay;
   const total = data.days.reduce((sum, d) => sum + d.completed, 0);
   return <div className="activity-inner">
@@ -156,15 +122,16 @@ export default function ActivityPage({ data, today, initialPin, onInspect }: {
           <dt>{metrics[m]}</dt><dd>{count(current[m], m)}</dd>
         </div>)}</dl>
       </div>
-      <Trends data={data} today={today} inspect={inspect} />
+      <Trends history={history} data={data} today={today} inspect={inspect} />
     </div>
-    <PinCollection data={data} pin={pin} inspect={inspect} />
+    <PinCollection history={history} today={today} data={data} pin={pin} inspect={inspect} />
     {info && <ScheduleDialog title="统计说明" busy={false} dismissOutside onClose={() => explain(false)}>
       <div className="activity-info">
         <p>完成只计算新版里勾选的待办。普通归档和旧版归档不计。恢复为待办会扣回，已获得的勋章仍保留。</p>
         <p>记录按新建日期统计，编辑不重复计算。彻底删除后会移除该记录，已经完成的次数匿名保留。</p>
         <p>专注按结束当天的实际用时计入，暂停时间不计。所有日期按北京时间划分。</p>
-        <p>统计只在本机处理，页面只接收每日合计和获章日期。</p>
+        <p>每周勋章按周一至周日计算，每种每周可获得一次。同一天只算一天，天数无需连续。</p>
+        <p>统计只在本机处理，页面只接收每日合计和获章时间。历史记录只有日期时，按日期显示。</p>
       </div>
     </ScheduleDialog>}
   </div>;

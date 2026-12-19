@@ -478,7 +478,7 @@ describe('G06 悬浮窗', () => {
       find('button[aria-pressed=true][data-current]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     });
     expect(host.querySelector('.day-recap')).toBeNull();
-    expect(find('.pins-heading').textContent).toContain('已获得 1 / 22');
+    expect(find('.pins-heading').textContent).toContain('已获得 1 / 25');
   });
 
   it('独立统计页加载失败可以重试，空库不展示虚构的勋章和完成数据', async () => {
@@ -499,7 +499,7 @@ describe('G06 悬浮窗', () => {
     expect(find('.activity-page [role=alert]').textContent).toContain('无法读取');
     await click('重试');
     expect(find('.activity-totals strong').textContent).toBe('0');
-    expect(find('.pins-heading').textContent).toContain('已获得 0 / 22');
+    expect(find('.pins-heading').textContent).toContain('已获得 0 / 25');
     expect(host.querySelector('.mimo-medal[data-earned=true]')).toBeNull();
   });
 
@@ -518,13 +518,50 @@ describe('G06 悬浮窗', () => {
     expect(find('.activity-totals').textContent).toContain('15 分钟');
     await click('月');
     expect(host.querySelectorAll('.bar-plot button')).toHaveLength(31);
-    await click('已获得');
-    expect(host.querySelectorAll('.pin-shelf button')).toHaveLength(1);
-    await click('第一步，已获得');
+    expect(host.querySelectorAll('.pin-shelf button')).toHaveLength(6);
+    expect(host.querySelectorAll('.pin-shelf [data-earned=true]')).toHaveLength(1);
+    expect(host.querySelector('.pin-shelf [data-color=true]')).toBeNull();
+    await click('足迹系列，已获得 1 种，共 6 种');
     expect(find('.pin-inspect').textContent).toContain('2026.12.14 获得');
+    await click('预览彩色');
+    expect(find('.pin-preview').getAttribute('aria-pressed')).toBe('true');
+    await click('下一枚');
+    expect(find('.pin-inspect').textContent).toContain('十步成径');
+    expect(find('.pin-inspect').textContent).toContain('尚未获得');
+    expect(find('.pin-preview').getAttribute('aria-pressed')).toBe('false');
+    await click('预览彩色');
+    await click('恢复黑白');
+    await click('上一枚');
+    expect(find('.pin-inspect').textContent).toContain('第一步');
     await act(async () => find<HTMLButtonElement>('.schedule-dialog button[aria-label="关闭"]').click());
     await click('今天');
     expect(find<HTMLTextAreaElement>('[aria-label="随手记"]').value).toBe('周六晚上上班');
+  });
+
+  it('每周奖从轻提示直达历史，重复获得不增加种类，方向键在同系列内循环', async () => {
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    await import('./ActivityPage');
+    const original = vi.mocked(invoke).getMockImplementation()!;
+    vi.mocked(invoke).mockImplementation(async (name, args) => {
+      if (name !== 'activity_summary') return original(name, args);
+      return { days: [], pins: { 'week-focus@2026-11-30': '2026-12-03', 'week-focus@2026-12-07': '2026-12-09' },
+        pinTimes: { 'week-focus@2026-12-07': '09:41' } } as never;
+    });
+    await act(async () => root.render(<MainWindow desktop initialPage="schedule" />));
+    await emit('pins-earned', ['week-focus']);
+    await click('查看新勋章 静心三日');
+    expect(find('.pins-heading').textContent).toContain('已获得 1 / 25');
+    expect(find('.pin-receipt button').textContent).toContain('已获得 2 次');
+    await act(async () => find<HTMLButtonElement>('.pin-receipt button').click());
+    expect([...host.querySelectorAll('.pin-receipt li time')].map(t => t.getAttribute('datetime')))
+      .toEqual(['2026-12-09T09:41+08:00', '2026-12-03']);
+    for (const title of ['拾光成篇', '五日有成']) {
+      await act(async () => {
+        find('.pin-preview').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+      });
+      expect(find('.pin-caption h3').textContent).toBe(title);
+      expect(host.querySelector('.pin-receipt ol')).toBeNull();
+    }
   });
 
   it('两节课同日交接，课间可勾选，下一课开始后仅留一份灰色待办，跨日回到主窗', async () => {
