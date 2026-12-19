@@ -321,6 +321,18 @@ fn activity_reopens_legacy_v5_and_survives_backup_restore() {
     let memo = db.save(save_input("old", "合成旧记录")).unwrap();
     db.connection
         .execute_batch(
+            "DROP TABLE shift_series; DROP TABLE local_preferences; DROP TABLE imported_notes;",
+        )
+        .unwrap();
+    let prior = tempdir().unwrap();
+    let snap = db.snapshot(prior.path(), now_ms()).unwrap();
+    let target = dir.path().join("g49");
+    snapshots::restore(prior.path(), &snap.id, &target).unwrap();
+    let previous = Store::open(&target).unwrap();
+    assert_eq!(previous.get(&memo.id, false).unwrap().plain, "合成旧记录");
+    assert!(previous.local_preferences().unwrap().is_none());
+    db.connection
+        .execute_batch(
             "DROP TRIGGER undo_checkoff; DROP TABLE activity_checkoffs; DROP TABLE activity_pins;",
         )
         .unwrap();

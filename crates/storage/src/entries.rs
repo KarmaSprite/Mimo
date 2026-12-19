@@ -759,3 +759,322 @@ fn record_operation(
         duplicate: false,
     })
 }
+
+pub struct BatchEvent {
+    pub previous: Option<(String, i64)>,
+    pub proposal: Proposal,
+    pub cancel: bool,
+    pub reminder: Option<u16>,
+    pub series: Option<String>,
+}
+
+pub struct BatchUndo {
+    events: Vec<(String, i64, SavedEntry)>,
+    notes: Vec<String>,
+}
+
+impl Store {
+    pub fn local_preferences(&self) -> Result<Option<String>, String> {
+        self.connection
+            .query_row(
+                "SELECT payload FROM local_preferences WHERE id=1",
+                [],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(unavailable)
+    }
+    pub fn set_local_preferences(&self, payload: &str) -> Result<(), String> {
+        if payload.len() > 2_000_000 {
+            return Err("snapshot_limit".into());
+        }
+        self.connection
+            .execute(
+                "INSERT OR REPLACE INTO local_preferences VALUES (1, ?1)",
+                [payload],
+            )
+            .map_err(write_failed)?;
+        Ok(())
+    }
+    pub fn series_map(&self) -> Result<std::collections::HashMap<String, String>, String> {
+        let mut query=self.connection.prepare("SELECT entry_id,series FROM shift_series JOIN schedule_entries ON entry_id=id WHERE active=1").map_err(unavailable)?;
+        let rows = query
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .map_err(unavailable)?;
+        rows.collect::<rusqlite::Result<_>>().map_err(unavailable)
+    }
+    pub fn import_kinds(&self) -> Result<std::collections::HashMap<String, String>, String> {
+        let mut query = self
+            .connection
+            .prepare("SELECT note_id,kind FROM imported_notes")
+            .map_err(unavailable)?;
+        let rows = query
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .map_err(unavailable)?;
+        rows.collect::<rusqlite::Result<_>>().map_err(unavailable)
+    }
+    // All rows share one preview version and commit before reminders can observe them.
+    pub fn apply_batch(
+        &mut self,
+        version: i64,
+        events: Vec<BatchEvent>,
+        notes: Vec<(String, String)>,
+    ) -> Result<BatchUndo, String> {
+        let tx = self
+            .connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(write_failed)?;
+        verify_plan(&tx, Some(version))?;
+        let mut undo = BatchUndo {
+            events: vec![],
+            notes: vec![],
+        };
+        let mut series = std::collections::HashMap::<String, String>::new();
+        for item in events {
+            let mut value = item.proposal;
+            validate_value(&value)?;
+            if value.kind != CandidateKind::Event
+                || value.start_ms.is_none()
+                || item.reminder.is_some_and(|n| n > 1440)
+                || value.title.chars().count() > 200
+                || value
+                    .place
+                    .as_ref()
+                    .is_some_and(|p| p.chars().count() > 200)
+            {
+                return Err("invalid_input".into());
+            }
+            let old = match item.previous {
+                Some((id, rev)) => {
+                    let e = checked_entry(&tx, &id, rev)?;
+                    if !e.saved.manual
+                        || e.saved.value.kind != CandidateKind::Event
+                        || e.saved.value.title != value.title
+                    {
+                        return Err("stale_revision".into());
+                    }
+                    value.evidence = e.saved.value.evidence.clone();
+                    Some(e)
+                }
+                None if !item.cancel => None,
+                _ => return Err("invalid_input".into()),
+            };
+            let id = old
+                .as_ref()
+                .map(|e| e.id.clone())
+                .unwrap_or_else(|| Uuid::new_v4().to_string());
+            if !item.cancel && find_duplicate(&tx, &value)?.is_some_and(|key| key != id) {
+                return Err("duplicate".into());
+            }
+            let saved = SavedEntry {
+                value,
+                active: !item.cancel,
+                manual: true,
+                source: old.as_ref().and_then(|e| e.saved.source.clone()),
+                reminder_min: item.reminder,
+            };
+            let rev = write_entry(&tx, &id, old.as_ref(), &saved)?;
+            if old.is_none() {
+                if let Some(label) = item.series {
+                    let group = series
+                        .entry(label)
+                        .or_insert_with(|| Uuid::new_v4().to_string());
+                    tx.execute(
+                        "INSERT INTO shift_series VALUES(?1,?2)",
+                        params![id, group.as_str()],
+                    )
+                    .map_err(write_failed)?;
+                }
+            }
+            undo.events.push((
+                id,
+                rev,
+                old.map(|e| e.saved).unwrap_or(SavedEntry {
+                    active: false,
+                    ..saved
+                }),
+            ));
+        }
+        for (kind, plain) in notes {
+            if !matches!(kind.as_str(), "note" | "task")
+                || plain.trim().is_empty()
+                || plain.chars().count() > 2000
+            {
+                return Err("invalid_input".into());
+            }
+            let exists:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM notes WHERE NOT masked AND deleted_ms IS NULL AND plain=?1)",[&plain],|r|r.get(0)).map_err(unavailable)?;
+            if exists {
+                return Err("duplicate".into());
+            }
+            let id = Uuid::new_v4().to_string();
+            let body = serde_json::json!({"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":plain}]}]});
+            crate::document::validate(&body)?;
+            tx.execute("INSERT INTO notes(id,rev,title,plain,body_json,created_ms,updated_ms,selected) VALUES(?1,1,'',?2,?3,?4,?4,0)",params![id,plain,body.to_string(),crate::now_ms()]).map_err(write_failed)?;
+            tx.execute(
+                "INSERT INTO imported_notes VALUES(?1,?2)",
+                params![id, kind],
+            )
+            .map_err(write_failed)?;
+            crate::snapshot(&tx, &id)?;
+            undo.notes.push(id);
+        }
+        tx.commit().map_err(write_failed)?;
+        Ok(undo)
+    }
+    pub fn undo_batch(&mut self, undo: &BatchUndo, version: i64) -> Result<(), String> {
+        let tx = self
+            .connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(write_failed)?;
+        verify_plan(&tx, Some(version))?;
+        for (id, rev, before) in undo.events.iter().rev() {
+            let current = load_entry(&tx, id)?;
+            if current.masked || current.rev != *rev {
+                return Err("stale_revision".into());
+            }
+            write_entry(&tx, id, Some(&current), before)?;
+        }
+        for id in &undo.notes {
+            let count=tx.execute("DELETE FROM notes WHERE id=?1 AND rev=1 AND NOT masked AND id IN (SELECT note_id FROM imported_notes)",[id]).map_err(write_failed)?;
+            check_updated(count)?;
+        }
+        tx.commit().map_err(write_failed)
+    }
+}
+
+#[cfg(test)]
+mod batch_tests {
+    use super::*;
+    fn event(start: i64) -> BatchEvent {
+        BatchEvent {
+            previous: None,
+            series: Some("weekly".into()),
+            cancel: false,
+            reminder: Some(10),
+            proposal: Proposal {
+                kind: CandidateKind::Event,
+                intent: CandidateIntent::Add,
+                title: "上班".into(),
+                evidence: String::new(),
+                time_text: None,
+                start_ms: Some(start),
+                end_ms: Some(start + 3600000),
+                due_ms: None,
+                day: Some("2026-12-19".into()),
+                minutes: None,
+                place: None,
+                target: None,
+                issues: vec![],
+            },
+        }
+    }
+    #[test]
+    fn import_rolls_back_and_shift_exception_only_moves_one() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut store = Store::open(tmp.path()).unwrap();
+        let at = 1797674400000;
+        let initial = store.plan_version().unwrap();
+        assert!(store
+            .apply_batch(initial, vec![event(at), event(at)], vec![])
+            .is_err());
+        assert!(store.entries().unwrap().is_empty());
+        let undo = store
+            .apply_batch(
+                initial,
+                vec![event(at), event(at + 604800000)],
+                vec![("task".into(), "拿快递".into())],
+            )
+            .unwrap();
+        let map = store.series_map().unwrap();
+        assert_eq!(map.len(), 2);
+        assert_eq!(map.values().next(), map.values().last());
+        assert_eq!(store.agenda_notes().unwrap().len(), 1);
+        store
+            .undo_batch(&undo, store.plan_version().unwrap())
+            .unwrap();
+        assert!(store.agenda_notes().unwrap().is_empty());
+        assert!(store.entries().unwrap().is_empty());
+        store
+            .apply_batch(
+                store.plan_version().unwrap(),
+                vec![event(at), event(at + 604800000)],
+                vec![],
+            )
+            .unwrap();
+        let mut change = event(at + 86400000);
+        let first = &store.entries().unwrap()[0];
+        change.previous = Some((first.id.clone(), first.rev));
+        let undo = store
+            .apply_batch(store.plan_version().unwrap(), vec![change], vec![])
+            .unwrap();
+        assert_eq!(
+            store.entries().unwrap()[1].value.start_ms,
+            Some(at + 604800000)
+        );
+        store
+            .undo_batch(&undo, store.plan_version().unwrap())
+            .unwrap();
+        assert_eq!(store.entries().unwrap()[0].value.start_ms, Some(at));
+    }
+}
+
+#[cfg(test)]
+mod resident_cycle {
+    use super::*;
+    #[test]
+    fn jump_across_midnight_does_not_redeliver_or_reopen_missed_alerts() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut db = Store::open(tmp.path()).unwrap();
+        let at = 1797696000000i64;
+        let events = [0, 1, 2]
+            .into_iter()
+            .map(|day| BatchEvent {
+                previous: None,
+                cancel: false,
+                series: None,
+                reminder: Some(10),
+                proposal: Proposal {
+                    kind: CandidateKind::Event,
+                    intent: CandidateIntent::Add,
+                    title: "合成班次".into(),
+                    evidence: String::new(),
+                    time_text: None,
+                    start_ms: Some(at + day * 86400000 + 600000),
+                    end_ms: Some(at + day * 86400000 + 3600000),
+                    due_ms: None,
+                    day: None,
+                    minutes: None,
+                    place: None,
+                    target: None,
+                    issues: vec![],
+                },
+            })
+            .collect();
+        db.apply_batch(db.plan_version().unwrap(), events, vec![])
+            .unwrap();
+        let mut alerts = 0;
+        for time in [
+            at - 10000,
+            at,
+            at + 10000,
+            at - 60000,
+            at,
+            at + 86400000 + 3600000,
+            at + 172800000,
+            at + 172800000,
+        ] {
+            db.clock_tick(time, false, false, |n| {
+                alerts += n;
+                true
+            })
+            .unwrap();
+        }
+        assert_eq!(alerts, 2);
+        drop(db);
+        let mut db = Store::open(tmp.path()).unwrap();
+        db.clock_tick(at + 172800000, false, false, |_| {
+            panic!("duplicate after restart")
+        })
+        .unwrap();
+    }
+}

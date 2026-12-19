@@ -95,7 +95,7 @@ impl Weekly {
             Self::Record => db.query_row(
                 "SELECT count(DISTINCT date(created_ms/1000,'unixepoch','+8 hours')),
                         count(*) FILTER (WHERE created_ms>=?3)=1 FROM notes
-                  WHERE created_ms>=?1 AND created_ms<?2",
+                  WHERE id NOT IN (SELECT note_id FROM imported_notes) AND created_ms>=?1 AND created_ms<?2",
                 [start, end, end - 24 * HOUR],
                 |r| Ok((r.get(0)?, r.get(1)?)),
             ),
@@ -165,7 +165,7 @@ pub(super) fn complete(db: &Connection, id: &str, ms: i64) -> Result<(), String>
 // query, never by the next save or the next focus session.
 pub(super) fn recorded(db: &Connection, ms: i64) -> Result<(), String> {
     let n: i64 = db
-        .query_row("SELECT count(*) FROM notes", [], |r| r.get(0))
+        .query_row("SELECT count(*) FROM notes WHERE id NOT IN (SELECT note_id FROM imported_notes)", [], |r| r.get(0))
         .map_err(unavailable)?;
     if RECORDS.contains(&n) {
         let day: String = db
@@ -242,7 +242,7 @@ impl Store {
                       FROM activity_checkoffs GROUP BY day
                     UNION ALL
                     SELECT date(created_ms/1000,'unixepoch','+8 hours'), 0, count(*), 0
-                      FROM notes GROUP BY 1
+                      FROM notes WHERE id NOT IN (SELECT note_id FROM imported_notes) GROUP BY 1
                     UNION ALL
                     SELECT date(ended_ms/1000,'unixepoch','+8 hours'), 0, 0, sum(elapsed_ms)
                       FROM focus_sessions WHERE ended_ms IS NOT NULL AND elapsed_ms>0 GROUP BY 1

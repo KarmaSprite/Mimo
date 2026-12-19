@@ -141,11 +141,14 @@ export function useClock(stamp: number) {
   useEffect(() => {
     if (deadline === null || !visible) return;
     // Only the visible countdown ticks. The native timer owns completion and elapsed time.
+    let last = Date.now();
     const tick = window.setInterval(() => {
       const time = Date.now();
       setNow(time);
-      if (time >= deadline) {
-        window.clearInterval(tick);
+      const jumped = time < last || time - last > 5000;
+      last = time;
+      if (time >= deadline || jumped) {
+        if (time >= deadline) window.clearInterval(tick);
         void request();
       }
     }, 1000);

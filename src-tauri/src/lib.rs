@@ -321,8 +321,18 @@ fn install_tray(app: &AppHandle) -> tauri::Result<()> {
 fn start_worker(app: AppHandle) {
     std::thread::spawn(move || {
         let mut cycle = 0u8;
+        let mut last = chrono::Utc::now().timestamp_millis();
         loop {
             resident::tick(&app);
+            let now = chrono::Utc::now().timestamp_millis();
+            let elapsed = now.saturating_sub(last);
+            let resumed = !(0..=6000).contains(&elapsed);
+            if resumed || (last + 28_800_000) / 86_400_000 != (now + 28_800_000) / 86_400_000 {
+                cycle = 0;
+                let _ = app.emit("schedule-changed", ());
+                let _ = app.emit("clock-changed", ());
+            }
+            last = now;
             if cycle == 0 {
                 let foreground = ["main", "quick"].iter().any(|label| {
                     app.get_webview_window(label)
@@ -360,6 +370,7 @@ pub fn run() {
             app.manage(backup);
             app.manage(memos::MemoDb::new(Some(active)));
             app.manage(schedule::Previews::default());
+            app.manage(schedule::exchange::LastBatch::default());
             app.manage(schedule::planning::Pending::default());
             app.manage(course_import::Pending::default());
             resident::init(app.handle(), Some(paths.root));
@@ -438,6 +449,12 @@ pub fn run() {
             _ => {}
         })
         .invoke_handler(tauri::generate_handler![
+            schedule::exchange::exchange_catalog,
+            schedule::exchange::exchange_apply,
+            schedule::exchange::exchange_undo,
+            backups::write_exchange,
+            backups::migration,
+            backups::preferences_sync,
             backups::first_run,
             backups::backup_status,
             backups::backup_create,

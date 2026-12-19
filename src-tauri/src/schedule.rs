@@ -1,3 +1,4 @@
+pub(crate) mod exchange;
 pub(crate) mod planning;
 
 use crate::{
@@ -275,9 +276,17 @@ fn sorted_notes(store: &Store, day: &str) -> Result<Vec<ScheduleItem>, String> {
             p.rank,
         )
     });
+    let kinds = store.import_kinds()?;
     Ok(notes
         .into_iter()
-        .map(|(p, n)| note_item(n, p, day))
+        .map(|(p, n)| {
+            let kind = kinds.get(&n.id);
+            let mut item = note_item(n, p, day);
+            if let Some(k) = kind {
+                item.bucket = Some(if k == "task" { "action" } else { "note" });
+            }
+            item
+        })
         .collect())
 }
 

@@ -302,8 +302,147 @@ pub(crate) async fn backup_restore(
     apply(window, move |state, _| state.schedule(id)).await
 }
 
+#[tauri::command]
+pub(crate) fn write_exchange(
+    window: WebviewWindow,
+    backups: State<'_, Backups>,
+    content: String,
+) -> Result<String, String> {
+    if window.label() != "main" || content.len() > 4_000_000 {
+        return Err("invalid_input".into());
+    }
+    let folder = backups.root.join("exports");
+    check_chain(&backups.root).map_err(|_| "snapshot_path")?;
+    if !folder.exists() {
+        fs::create_dir(&folder).map_err(|_| "write_failed")?;
+    }
+    check_chain(&folder).map_err(|_| "snapshot_path")?;
+    let path = folder.join(format!("Mimo-{}.mimo.json", now()));
+    let mut file = File::create_new(&path).map_err(|_| "write_failed")?;
+    file.write_all(content.as_bytes())
+        .and_then(|_| file.sync_all())
+        .map_err(|_| "write_failed")?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+pub(crate) fn preferences_sync(
+    window: WebviewWindow,
+    backups: State<'_, Backups>,
+    db: State<'_, MemoDb>,
+    payload: Option<String>,
+) -> Result<Option<String>, String> {
+    if window.label() != "main" {
+        return Err("wrong_window".into());
+    }
+    if let Some(text) = payload {
+        db.with(|s| s.set_local_preferences(&text))?;
+        return Ok(None);
+    }
+    let restored = backups
+        .session
+        .lock()
+        .map_err(|_| "unavailable")?
+        .outcome
+        .as_deref()
+        == Some("restored");
+    if restored {
+        db.with(|s| s.local_preferences())
+    } else {
+        Ok(None)
+    }
+}
+
+fn source_vault(path: &str) -> Result<PathBuf, String> {
+    let folder = PathBuf::from(path.trim().trim_matches('"'));
+    if !folder.is_absolute() || folder.to_string_lossy().starts_with(r"\\") {
+        return Err("snapshot_path".into());
+    }
+    check_chain(&folder).map_err(|_| "snapshot_path")?;
+    let vault = if folder.ends_with("backups") {
+        folder
+    } else if folder.ends_with("data") {
+        folder.join("backups")
+    } else {
+        folder.join("data").join("backups")
+    };
+    check_chain(&vault).map_err(|_| "snapshot_path")?;
+    Ok(vault)
+}
+
+fn migrate(backups: &Backups, path: &str, id: Option<String>) -> Result<Vec<Snapshot>, String> {
+    let vault = source_vault(path)?;
+    let list = snapshots::list(&vault)?;
+    if let Some(id) = id {
+        if backups
+            .session
+            .lock()
+            .map_err(|_| "unavailable")?
+            .pointer
+            .pending
+            .is_some()
+        {
+            return Err("restore_pending".into());
+        }
+        if !list.iter().any(|s| s.id == id) {
+            return Err("snapshot_invalid".into());
+        }
+        let stage = backups.root.join(format!(".migration-{}", Uuid::new_v4()));
+        snapshots::restore(&vault, &id, &stage)?;
+        let result = Store::open(&stage).and_then(|s| s.snapshot(&backups.vault, now()));
+        // Only retire our own generated staging directory, never a supplied path.
+        if stage.parent() == Some(backups.root.as_path()) && check_chain(&stage).is_ok() {
+            let _ = fs::remove_dir_all(&stage);
+        }
+        backups.schedule(Some(result?.id))?;
+    }
+    Ok(list)
+}
+
+#[tauri::command]
+pub(crate) async fn migration(
+    window: WebviewWindow,
+    path: String,
+    id: Option<String>,
+) -> Result<Vec<Snapshot>, String> {
+    if window.label() != "main" {
+        return Err("wrong_window".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || migrate(&window.state::<Backups>(), &path, id))
+        .await
+        .map_err(|_| "unavailable")?
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn migration_keeps_source_and_current_copy() {
+        let old = tempdir().unwrap();
+        let new = tempdir().unwrap();
+        let from = old.path().join("data");
+        let mut original = Store::open(&from).unwrap();
+        original.set_local_preferences("teaching-week").unwrap();
+        original.save(Save{request_id:Uuid::new_v4().to_string(),id:None,expected_revision:None,title:String::new(),plain:"原库".into(),body:serde_json::json!({"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"原库"}]}]}),images:vec![]}).unwrap();
+        let item = original.snapshot(&from.join("backups"), now()).unwrap();
+        let (b, root) = Backups::init(new.path(), true).unwrap();
+        let db = MemoDb::new(Some(root));
+        save(&db, "当前库");
+        let path = old.path().to_str().unwrap();
+        assert_eq!(migrate(&b, path, None).unwrap().len(), 1);
+        migrate(&b, path, Some(item.id)).unwrap();
+        assert_eq!(db.with(|s| s.agenda_notes()).unwrap()[0].plain, "当前库");
+        drop((db, b));
+        let (b, root) = Backups::init(new.path(), true).unwrap();
+        let restored = Store::open(&root).unwrap();
+        assert_eq!(
+            restored.local_preferences().unwrap().as_deref(),
+            Some("teaching-week")
+        );
+        assert_eq!(restored.agenda_notes().unwrap()[0].plain, "原库");
+        assert_eq!(original.agenda_notes().unwrap()[0].plain, "原库");
+        assert_eq!(b.report().unwrap().items.len(), 2);
+    }
+
     use super::*;
     use deskplan_storage::Save;
     use tempfile::tempdir;

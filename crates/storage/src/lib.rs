@@ -11,7 +11,7 @@ pub mod policy;
 pub mod snapshots;
 
 pub use agenda::AgendaNote;
-pub use entries::Confirmation;
+pub use entries::{BatchEvent, BatchUndo, Confirmation};
 
 use images::StoredImage;
 use rusqlite::{params, Connection, OptionalExtension, Row, TransactionBehavior};
@@ -96,6 +96,9 @@ impl Store {
         migrations::upgrade(&mut connection, root, existing)?;
         connection
             .execute_batch(include_str!("activity.sql"))
+            .map_err(unavailable)?;
+        connection
+            .execute_batch(include_str!("portable.sql"))
             .map_err(unavailable)?;
         expire_trash(&mut connection, now_ms())?;
         let _ = clean_retired_images(&connection, root, None);

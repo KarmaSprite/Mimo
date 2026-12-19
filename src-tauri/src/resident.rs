@@ -281,9 +281,15 @@ fn refresh(app: &AppHandle, previous: Option<View>, retry: bool) -> View {
 }
 
 pub(crate) fn tick(app: &AppHandle) {
+    // Avoid queuing an unbounded number of callbacks when the UI thread stalls.
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static QUEUED: AtomicBool = AtomicBool::new(false);
+    if QUEUED.swap(true, Ordering::AcqRel) {
+        return;
+    }
     let ui = app.clone();
     let (tx, rx) = mpsc::sync_channel(1);
-    let _ = app.run_on_main_thread(move || {
+    let posted = app.run_on_main_thread(move || {
         let old = resident_read(ui.clone());
         let sample = game::sample(&old.prefs);
         with(&ui, |s| s.detector.update(sample));
@@ -314,8 +320,12 @@ pub(crate) fn tick(app: &AppHandle) {
                 }
             }
         }
+        QUEUED.store(false, Ordering::Release);
         let _ = tx.send(());
     });
+    if posted.is_err() {
+        QUEUED.store(false, Ordering::Release);
+    }
     let _ = rx.recv_timeout(Duration::from_secs(2));
 }
 
