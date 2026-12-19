@@ -1,9 +1,11 @@
 import { firstScheduleDay, lastScheduleDay, localDay, shiftDay, stamp } from './ScheduleEditor';
+import { localTime } from './dates';
 import type { Memo } from './memos';
 
 export interface TimeRange {
   start: string;
   end: string;
+  nextDay?: true;
 }
 
 type Intent =
@@ -56,7 +58,7 @@ function numberOf(value: string) {
 
 const clock = /(\d{1,2}|[零〇一二两三四五六七八九十]{1,3})(?::(\d{2})|[点时](?:(半|一刻|三刻)|(\d{1,2}|[零〇一二三四五六七八九十]{1,3})分?)?整?)/;
 const separator = /(?:到|至|[-–—~～])/;
-const rangePattern = new RegExp(clock.source + '(?:' + separator.source + '(?:' + partPattern.source + ')?' + clock.source + ')?');
+const rangePattern = new RegExp(clock.source + '(?:' + separator.source + '(?:次日|第二天)?(?:' + partPattern.source + ')?' + clock.source + ')?');
 const clean = (s: string) => s.normalize('NFKC').replace(/\s/g, '');
 
 function readClock(value: string, context: string) {
@@ -73,7 +75,8 @@ function readClock(value: string, context: string) {
   if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return null;
   // Respect a 24-hour answer such as 06:30 even when the original note says 晚上.
   const period = part || (match[2] && /^0\d/.test(match[1]) ? '' : context);
-  if (period === '中午' && hour === 1) hour = 13;
+  if (period === '凌晨' && hour === 12) hour = 0;
+  else if (period === '中午' && hour === 1) hour = 13;
   else if (pm.test(period) && hour > 0 && hour < 12) hour += 12;
   else if ((part && /早|上午|凌晨/.test(part) && hour > 12) || (pm.test(period) && hour === 12)) return null;
   else if (!period && !match[2] && hour > 0 && hour <= 12) return null;
@@ -89,6 +92,11 @@ export function parseTimeReply(value: string, context = ''): TimeRange | null {
   const start = readClock(parts[0], context);
   if (!start) return null;
   if (parts.length === 1) return { start: start.time, end: '' };
+  if (/^(次日|第二天)/.test(parts[1])) {
+    const end = readClock(parts[1].replace(/^(次日|第二天)/, ''), '');
+    if (!end || end.time >= start.time) return null;
+    return { start: start.time, end: end.time, nextDay: true };
+  }
   const end = readClock(parts[1], start.period || (start.time >= '13:00' ? '下午' : ''));
   return end && end.time > start.time ? { start: start.time, end: end.time } : null;
 }
@@ -101,7 +109,48 @@ export type TimeDraft = { day: string; period: string; range: TimeRange | null }
 export type TimeAnswer = TimeDraft & { options?: TimeRange[]; hint?: string; partial?: boolean };
 
 export function rangeText(range: TimeRange) {
-  return range.start + (range.end ? '–' + range.end : '');
+  return range.start + (range.end ? (range.nextDay ? '–次日 ' : '–') + range.end : '');
+}
+
+// Only complete, bounded amounts are accepted. A bare number still means a clock reply.
+function durationMinutes(text: string) {
+  if (text === '半小时' || text === '半个小时') return 30;
+  if (text === '一刻钟') return 15;
+  if (text === '三刻钟') return 45;
+  const m = /^([零〇一二两三四五六七八九十\d]{1,3})(分钟|分|个半小时|个?小时半|个?小时|天)$/.exec(text);
+  if (!m) return 0;
+  const n = numberOf(m[1]);
+  if (n <= 0) return 0;
+  if (m[2] === '天') return n <= 31 ? n * 1440 : 0;
+  const minutes = m[2].startsWith('分') ? n : n * 60 + (m[2].includes('半') ? 30 : 0);
+  return minutes < 1440 ? minutes : 0;
+}
+
+export function relativeChange(input: string) {
+  const match = /^(?:再)?(推迟|延后|往后挪|往后移|提前|往前挪|往前移|持续|时长改成|时长改为)(.+)$/.exec(input);
+  if (!match) return null;
+  const amount = durationMinutes(match[2]);
+  const duration = /^(持续|时长)/.test(match[1]);
+  if (!amount || (duration && amount >= 1440)) return null;
+  return { duration, minutes: /^(提前|往前)/.test(match[1]) ? -amount : amount };
+}
+
+function adjustTime(change: NonNullable<ReturnType<typeof relativeChange>>, draft: TimeDraft): TimeAnswer {
+  const invalid = (hint: string) => ({ ...draft, range: null, hint });
+  const range = draft.range;
+  if (!range?.start || !isValidDay(draft.day)) return invalid('先告诉我几点开始');
+  const original = stamp(draft.day, range.start);
+  const amount = change.minutes * 60_000;
+  const start = original + (change.duration ? 0 : amount);
+  const end = change.duration ? original + amount : range.end
+    ? stamp(range.nextDay ? shiftDay(draft.day, 1) : draft.day, range.end) + amount : null;
+  if (!Number.isFinite(start) || (end !== null && (!Number.isFinite(end) || end <= start || end - start >= 86_400_000)))
+    return invalid('请核对起止时间');
+  const day = localDay(start);
+  if (!isValidDay(day) || (end !== null && !isValidDay(localDay(end)))) return invalid('请核对日期');
+  const next: TimeRange = { start: localTime(start), end: end === null ? '' : localTime(end) };
+  if (end !== null && localDay(end) !== day) next.nextDay = true;
+  return { day, period: next.start >= '13:00' ? '晚上' : '上午', range: next };
 }
 
 // A turn is just a preview. Only the user can advance its context or commit a schedule.
@@ -113,6 +162,8 @@ export function timeAnswer(raw: string, reference: string, draft: TimeDraft, kee
   const body = input.replace(/^(?:还是|改成|换到|改到|改为|改在|就定在|定在|改一下|挪到|推迟到|提前到|改回|换成|再改到),?/, '');
   const dates = body.match(datePattern) ?? [];
   if (dates.length > 1 || /或|左右|大概|不确定|也许|可能|[?？]/.test(body)) return invalid('请只选一个确定的时间');
+  const change = relativeChange(body);
+  if (change) return adjustTime(change, draft);
   if (noAction.test(body) || /别改|不要|不对|待定|没定|算了|取消/.test(body)) return invalid('保留原文，稍后再定');
   const day = dates[0] ? dateFor(dates[0], reference) : draft.day;
   if (!day || !isValidDay(day)) return invalid('请核对日期');
@@ -129,12 +180,19 @@ export function timeAnswer(raw: string, reference: string, draft: TimeDraft, kee
   if (until) {
     if (!draft.range) return invalid('先告诉我几点开始');
     const start = draft.range.start;
-    const end = parseTimeReply(rest.slice(until[0].length), start >= '13:00' ? '晚上' : '上午');
+    const tail = rest.slice(until[0].length);
+    if (/^(次日|第二天)/.test(tail)) {
+      const range = parseTimeReply(start + '到' + tail);
+      return range && isValidDay(shiftDay(day, 1)) ? {day, period: draft.period, range}
+        : invalid('请写明次日的结束时间，例如次日凌晨两点');
+    }
+    const end = parseTimeReply(tail, start >= '13:00' ? '晚上' : '上午');
     if (!end || end.end || end.start <= start) return invalid('请填写更晚的结束时间');
     return { day, period: draft.period, range: { start, end: end.start } };
   }
   const period = implicit || draft.period;
   const range = parseTimeReply(rest, period);
+  if (range?.nextDay && !isValidDay(shiftDay(day, 1))) return invalid('请核对结束日期');
   if (range) return { day, period: range.start >= '13:00' ? '晚上' : '上午', range };
   if (!period && !explicit && !rest.includes(':') && !/^(?:十二|12)点/.test(rest)) {
     const options = [parseTimeReply(rest, '上午'), parseTimeReply(rest, '晚上')];
@@ -147,7 +205,7 @@ export function timeAnswer(raw: string, reference: string, draft: TimeDraft, kee
 export function memoIntent(memo: Memo): Intent {
   const note = { kind: 'note' } as const;
   const text = clean(memo.plain.trim() || memo.title);
-  if (!text || text.length > 200 || noAction.test(text)) return note;
+  if (!text || text.length > 200 || noAction.test(text) || /别提前|不提前|别延后|不延后|不往[前后]|别往[前后]/.test(text)) return note;
   const dates = text.match(datePattern) ?? [];
   if (dates.length > 1) return note;
   const reference = memoReference(memo);

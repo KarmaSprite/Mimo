@@ -5,7 +5,7 @@ import { Choice } from './Choice';
 import { TimeField } from './TimeField';
 import { localDay, localTime, dayLabel } from './dates';
 import { DayPicker } from './DayPicker';
-import { timeAnswer, rangeText, type TimeRange } from './timeIntent';
+import { relativeChange, timeAnswer, rangeText, type TimeRange } from './timeIntent';
 import { moveRows, repeatRows, type Shift } from './shifts';
 import './exchange.css';
 
@@ -32,10 +32,15 @@ export function BatchPanel({shift, reference, bundle, close, changed}: Props) {
   const candidates = data?.events.filter(e => shift?.kind === 'move' && e.id && !e.masked && !e.readonly &&
     localDay(e.startMs) === shift.day && e.title.includes(shift.title)) ?? [];
   const target = id ? candidates.find(e => e.id === id) : candidates.length === 1 ? candidates[0] : undefined;
-  const originalStart = target && !needsTime && /^(?:到|至|结束于|结束时间|下班时间)/.test(reply.trim())
-    ? localTime(target.startMs) : '';
+  const raw = reply.normalize('NFKC').replace(/\s+/g,'').replace(/[。!]$/, '');
+  const relative = relativeChange(raw);
+  const useOriginal = !!target && !start && (!needsTime || (move?.question && relativeChange(move.question)))
+    && (relative || /^(?:到|至|结束于|结束时间|下班时间)/.test(raw));
+  const baseStart = start || (useOriginal && target ? localTime(target.startMs) : '');
+  const baseEnd = end || (useOriginal && target?.endMs != null ? localTime(target.endMs) : '');
   const answer = timeAnswer(reply, reference ?? localDay(), {
-    day: destination, period, range: start || originalStart ? { start: start || originalStart, end } : null,
+    day: destination, period, range: baseStart ? { start: baseStart, end: baseEnd,
+      nextDay: baseEnd && baseEnd < baseStart ? true : undefined } : null,
   }, !needsTime);
   function revise(value: TimeRange | null, date = answer.day) {
     setDestination(date);
@@ -107,7 +112,16 @@ export function BatchPanel({shift, reference, bundle, close, changed}: Props) {
         </>}
         {shift?.kind === 'move' && <>
           {!candidates.length && <p>{shift.day} 没找到可修改的「{shift.title}」。原文已保存。</p>}
-          {candidates.length > 1 && <Choice aria-label="要修改的安排" value={id} onChange={e => {choose(e.target.value); extend(false);}}>
+          {candidates.length > 1 && <Choice aria-label="要修改的安排" value={id} onChange={e => {
+            choose(e.target.value);
+            extend(false);
+            setStart(move?.start ?? '');
+            setEnd(move?.end ?? '');
+            setDestination(move?.to ?? '');
+            setReply(move?.question ?? '');
+            setPeriod(move?.start ? (move.start >= '13:00' ? '晚上' : '上午') : '');
+            requireTime(!!move?.question);
+          }}>
             <option value="">找到多项，请选择</option>
             {candidates.map(e => <option key={e.id} value={e.id!}>{e.title} · {localTime(e.startMs)} {e.place}</option>)}
           </Choice>}

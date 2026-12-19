@@ -79,6 +79,16 @@ describe('排班与回顾', () => {
     expect(updated[0]).toMatchObject({endMs: stamp('2026-12-20','03:00'), reminderMin:10});
     expect(prepareBundle({version:1, events:[original,next], notes:[]}, {events: updated,notes:[]}).conflicts).toHaveLength(1);
   });
+  it('相对改期要等待匹配原安排，否定和假设不能触发', () => {
+    const ref = '2026-12-14';
+    expect(parseShift('周六上班推迟半小时', ref)).toMatchObject({
+      kind:'move', title:'上班', day:'2026-12-19', to:'2026-12-19', question:'推迟半小时',
+    });
+    expect(parseShift('周六上班改成明晚七点半', ref)).toMatchObject({to:'2026-12-15',start:'19:30'});
+    for (const raw of ['周六上班别推迟半小时','周六上班不提前一刻钟','周六上班推迟半小时吗？','周六如果上班推迟半小时','周六上班持续25小时'])
+      expect(parseShift(raw,ref),raw).toBeNull();
+  });
+
   it('改到六点需要先补充，改期不误作取消，不擅自更改被遮挡的后续安排', () => {
     const ref = '2026-12-14';
     const ambiguous = parseShift('这周六上班改到周日六点', ref);

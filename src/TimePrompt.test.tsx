@@ -70,6 +70,26 @@ describe('本地识别', () => {
     }
   });
 
+  it('接着调整起止、保留时长、跨天和跨年，拒绝越界或不确定的改口', () => {
+    const draft = {day:'2026-12-31', period:'晚上', range:{start:'23:45', end:''}};
+    expect(timeAnswer('到次日凌晨十二点', reference, draft).range).toEqual({ start:'23:45',end:'00:00',nextDay:true });
+    const late = timeAnswer('持续一个半小时', reference, draft);
+    expect(late.range).toEqual({start:'23:45',end:'01:15',nextDay:true});
+    const next = timeAnswer('推迟半小时', reference, late);
+    expect(next).toMatchObject({day:'2027-01-01',range:{start:'00:15',end:'01:45'}});
+    expect(next.range?.nextDay).toBeUndefined();
+    expect(timeAnswer('提前一刻钟', reference, next).range).toEqual({start:'00:00',end:'01:30'});
+    expect(timeAnswer('往后挪两天', reference, late)).toMatchObject({day:'2027-01-02',range:late.range});
+    expect(timeAnswer('改成明晚七点半', reference, draft)).toMatchObject({day:'2026-12-16',range:{start:'19:30'}});
+    expect(timeAnswer('推迟半小时', reference, {...draft,day:'2099-12-31'}).range).toBeNull();
+    for (const input of ['先别推迟半小时','推迟半小时左右','推迟半小时或一小时','提前0分钟','往后挪两个月','持续24小时','到两点','到次日25:00']) {
+      expect(timeAnswer(input, reference, draft).range,input).toBeNull();
+    }
+    expect(memoIntent({...memo,plain:'周六晚上十点到次日凌晨两点值班'})).toMatchObject({
+      title:'值班', day, range:{start:'22:00',end:'02:00',nextDay:true},
+    });
+  });
+
   it('改口时接受分隔逗号，十二月提及一月时仅推断未指明的年份', () => {
     const nextYear = { ...memo, reference: '2026-12-30', plain: '1月2号晚上上班' };
     expect(memoIntent(nextYear)).toMatchObject({ kind: 'work', day: '2027-01-02', period: '晚上' });
@@ -191,6 +211,27 @@ describe('右侧补时间', () => {
       startMs: stamp('2026-12-20', '18:00'), endMs: stamp('2026-12-20', '22:00'),
     })});
     expect(invoke).toHaveBeenCalledTimes(2);
+  });
+
+  it('跨夜补问必须显式确认，遇冲突先核对，之后能撤销', async () => {
+    conflicts = [meeting];
+    await save();
+    await fill('晚上七点');
+    await click('再补充');
+    await fill('到次日凌晨两点');
+    expect(container.textContent).toContain('19:00–次日 02:00');
+    await click('再补充');
+    await fill('再推迟半小时');
+    expect(container.textContent).toContain('19:30–次日 02:30');
+    expect(invoke).not.toHaveBeenCalled();
+    await click('加入日程');
+    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(invoke).toHaveBeenLastCalledWith('schedule_preview',{input:expect.objectContaining({
+      startMs: stamp(day,'19:30'), endMs: stamp('2026-12-20','02:30'),
+    })});
+    await click('仍然加入');
+    await click('撤销');
+    expect(invoke).toHaveBeenLastCalledWith('schedule_undo',{undoId:'undo-1'});
   });
 
   it('只说日期和时段先接着问，否定、矛盾和不合法的时间不沿用旧答案', async () => {

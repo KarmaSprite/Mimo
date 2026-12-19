@@ -9,7 +9,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEve
 import { setAgendaIntent } from './agenda';
 import { watchMemos, type Memo } from './memos';
 import { confirmSchedule, previewSchedule, undoSchedule, type SchedulePreview } from './schedule';
-import { dayLabel, localDay, stamp, timeRange } from './ScheduleEditor';
+import { dayLabel, localDay, shiftDay, stamp, timeRange } from './ScheduleEditor';
 import { isValidDay, memoIntent, memoReference, rangeText, timeAnswer, type TimeDraft, type TimeRange } from './timeIntent';
 import { readProfile } from './welcomeProfile';
 import './time-prompt.css';
@@ -115,7 +115,12 @@ function TimePrompt({ question, close, onChanged }: {
   const parsed = timeAnswer(manual ? '' : reply, question.reference, context);
   const { day, period } = parsed;
   const range = manual ? picked : parsed.range;
-  const invalid = !range?.start || (range.end && range.end <= range.start);
+  const endDay = range?.nextDay ? shiftDay(day, 1) : day;
+  const invalid = !range?.start || !isValidDay(endDay)
+    || (range.end && (range.nextDay ? range.end >= range.start : range.end <= range.start));
+  const manualHint = invalid && picked.end
+    ? (picked.nextDay ? '请核对次日结束时间' : '结束时间应晚于开始时间')
+    : (picked.nextDay ? rangeText(picked) : '结束时间可选');
   const date = dayLabel(day).replace('星期', ' 周');
 
   useLayoutEffect(() => {
@@ -170,7 +175,7 @@ function TimePrompt({ question, close, onChanged }: {
       }
       const preview = conflict ?? await previewSchedule({
         action: 'add', title, sourceId: id, sourceRev: rev,
-        startMs: stamp(day, range.start), endMs: range.end ? stamp(day, range.end) : undefined,
+        startMs: stamp(day, range.start), endMs: range.end ? stamp(endDay, range.end) : undefined,
       });
       if (!active.current) return;
       if (!conflict && preview.conflicts.length) {
@@ -251,12 +256,12 @@ function TimePrompt({ question, close, onChanged }: {
           {manual ? <>
             <TimeField required aria-label="开始时间" value={picked.start} disabled={busy}
               onChange={(value) => { setError(''); setPicked({ ...picked, start: value }); }} />
-            <span>至</span>
+            <span>{picked.nextDay ? '至次日' : '至'}</span>
             <TimeField aria-label="结束时间（选填）" value={picked.end} disabled={busy}
-              onChange={(value) => { setError(''); setPicked({ ...picked, end: value }); }} />
+              onChange={(value) => { setError(''); setPicked(value ? { ...picked, end: value } : { start: picked.start, end: '' }); }} />
           </> : (
             <input ref={replyField} type="text" aria-label="补充时间" autoComplete="off" spellCheck={false} maxLength={50}
-              placeholder={context.range ? '到十点，或改到周日' : period ? '六点，或 6 到 10' : '几点开始？'} value={reply} readOnly={busy}
+              placeholder={context.range ? '到十点，或推迟半小时' : period ? '六点，或 6 到 10' : '几点开始？'} value={reply} readOnly={busy}
               onChange={(event) => { setError(''); setReply(event.target.value); }} />
           )}
           <button type="button" className="icon-button" disabled={busy} onClick={toggleManual}
@@ -269,7 +274,7 @@ function TimePrompt({ question, close, onChanged }: {
           {parsed.options.map(option => <button type="button" className="button subtle" key={option.start}
             onClick={() => advance(option)}>{rangeText(option)}</button>)}
         </div> : <div className="time-prompt-actions">
-          <span aria-live="polite" data-parsed={!manual && !!range || undefined}>{manual ? (picked.end && invalid ? '结束时间应晚于开始时间' : '结束时间可选')
+          <span aria-live="polite" data-parsed={!manual && !!range || undefined}>{manual ? manualHint
             : range ? rangeText(range) : parsed.hint ?? '原文已保存'}</span>
           {!manual && range && reply && <button className="button subtle" type="button" disabled={busy}
             onClick={() => advance(range)}>再补充</button>}

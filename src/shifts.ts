@@ -1,5 +1,5 @@
 import { localDay, shiftDay, stamp, validDayInput } from './dates';
-import { dateFor, isValidDay, parseTimeReply, timeAnswer } from './timeIntent';
+import { dateFor, isValidDay, parseTimeReply, relativeChange, timeAnswer } from './timeIntent';
 import type { EventRow } from './exchange';
 
 type Series = {kind: 'repeat'; day: string; title: string; start: string; end: string};
@@ -23,6 +23,11 @@ export function parseShift(raw: string, reference: string): Shift | null {
   const source = new RegExp('^(' + weekday + ')(不用|取消|不去)?(.+)$').exec(text);
   if (!source) return null;
   const day = dateFor(source[1], reference);
+  const relative = /^(.+?)((?:再)?(?:推迟|延后|往后挪|往后移|提前|往前挪|往前移|持续|时长改成|时长改为).+)$/.exec(source[3]);
+  if (relative && relativeChange(relative[2])) {
+    if (!day || !isValidDay(day) || source[2] || /[,。]|改|取消|不|别|算了|或|可能|推迟|提前/.test(relative[1])) return null;
+    return { kind: 'move', day, to: day, title: relative[1], start:'', end:'', question:relative[2] };
+  }
   const parts = source[3].split(/(?:改到|改为|改成|换到|挪到|推迟到|提前到|调到)/);
   const title = parts[0].replace(/,?$/, '').replace(/了$/, '');
   if (!day || !isValidDay(day) || !title || /[,。]|改|取消|换到|挪到|推迟|提前|也不|不用|算了|不去/.test(title)) return null;
@@ -37,9 +42,9 @@ export function parseShift(raw: string, reference: string): Shift | null {
   const time = parts[1].slice(date.length).replace(/^,/, '');
   if (!time) return { ...base, to };
   const parsed = timeAnswer(time, reference, { day: to, period: '', range: null });
-  if (parsed.day !== to) return null;
+  if (parsed.day !== to && (date || !/^明[早晚]/.test(time))) return null;
   if (parsed.options || parsed.partial) return { ...base, to, question: time };
-  return parsed.range ? { ...base, to, ...parsed.range } : null;
+  return parsed.range ? { ...base, to: parsed.day, ...parsed.range } : null;
 }
 
 export function repeatRows(intent: Series, count: number, reminderMin: number | null) {
