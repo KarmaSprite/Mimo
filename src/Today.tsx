@@ -19,7 +19,12 @@ export function Navigation({ current, narrow, toggle, choose, unread }: {
   // Reflow the columns just once. Only translate live content, never scale text.
   const before = useRef<{ node: HTMLElement; x: number; width: number }[]>([]);
   const moving = useRef<Animation[]>([]);
+  function stopRail() {
+    moving.current.forEach(animation => animation.cancel());
+    moving.current = [];
+  }
   function resizeRail() {
+    before.current = [];
     const shell = track.current?.closest('.desktop-shell');
     if (shell && !document.hidden && document.documentElement.dataset.motion !== 'reduced'
       && !window.matchMedia?.('(prefers-reduced-motion: reduce), (forced-colors: active)').matches) {
@@ -32,6 +37,8 @@ export function Navigation({ current, narrow, toggle, choose, unread }: {
         return { node, x, width };
       });
     }
+    // Measure the presented position before cancelling an interrupted transition.
+    stopRail();
     toggle();
   }
   useLayoutEffect(() => {
@@ -49,12 +56,30 @@ export function Navigation({ current, narrow, toggle, choose, unread }: {
         ? [{ transformOrigin: 'left', transform: 'scaleX(' + width / rect.width + ')' },
            { transformOrigin: 'left', transform: 'scaleX(1)' }]
         : [{ translate: dx + 'px 0' }, { translate: '0px 0' }];
-      moving.current.push(node.animate(frames, { duration: 215, easing: 'cubic-bezier(.18,.78,.22,1)' }));
+      const distance = trackOnly ? Math.abs(width - rect.width) : Math.abs(dx);
+      const duration = Math.min(215, 95 + distance * 1.35);
+      moving.current.push(node.animate(frames, { duration, easing: 'cubic-bezier(.18,.78,.22,1)' }));
     }
-    return () => {
-      moving.current.forEach(animation => animation.cancel());
-      moving.current = [];
+    const media = window.matchMedia?.('(prefers-reduced-motion: reduce), (forced-colors: active)');
+    const stopIfNeeded = () => {
+      if (document.hidden || media?.matches || document.documentElement.dataset.motion === 'reduced') stopRail();
     };
+    const changes = new MutationObserver(stopIfNeeded);
+    changes.observe(document.documentElement, { attributes: true, attributeFilter: ['data-motion'] });
+    media?.addEventListener?.('change', stopIfNeeded);
+    document.addEventListener('visibilitychange', stopIfNeeded);
+    let active = true;
+    function release() {
+      active = false;
+      changes.disconnect();
+      media?.removeEventListener?.('change', stopIfNeeded);
+      document.removeEventListener('visibilitychange', stopIfNeeded);
+      stopRail();
+    }
+    void Promise.allSettled(moving.current.map(animation => animation.finished)).then(() => {
+      if (active) release();
+    });
+    return release;
   }, [narrow]);
   const last = useRef(index);
   useLayoutEffect(() => {
