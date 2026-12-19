@@ -157,7 +157,14 @@ export function MainWindow({ desktop, initialPage }: {
       }
     }
     function escape(event: KeyboardEvent) {
-      if (compact.matches && event.key === 'Escape' && !event.isComposing && !event.defaultPrevented) setNarrow(true);
+      if (compact.matches && event.key === 'Escape' && !event.isComposing && !event.defaultPrevented) {
+        const trigger = document.querySelector<HTMLButtonElement>('.mimo-nav .nav-toggle[aria-expanded=true]');
+        if (trigger) {
+          event.preventDefault();
+          trigger.focus({ preventScroll: true });
+          setNarrow(true);
+        }
+      }
     }
     compact.addEventListener?.('change', adapt);
     document.addEventListener('pointerdown', outside);

@@ -71,7 +71,8 @@ it('冲突提示提供改键选项，真正暂停时不误报冲突', async () =
   vi.mocked(invoke).mockResolvedValue(prefs);
   await act(async () => { await setResident({ shortcut: 'Alt+Q' }); root.render(<ResidentSettings />); });
   expect(host.querySelector('[role="alert"]')?.textContent).toContain('Alt+Q 不可用');
-  const shortcut = host.querySelectorAll('select')[1];
+  const shortcut = Array.from(host.querySelectorAll('select')).find(field =>
+    field.closest('label')?.textContent?.includes('划词快捷键'))!;
   vi.mocked(invoke).mockResolvedValue({ ...prefs, shortcut: 'Alt+M', hotkey: true });
   await act(async () => { shortcut.value = 'Alt+M'; shortcut.dispatchEvent(new Event('change', { bubbles: true })); });
   expect(invoke).toHaveBeenLastCalledWith('resident_write', { patch: { shortcut: 'Alt+M' } });

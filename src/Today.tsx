@@ -16,6 +16,46 @@ export function Navigation({ current, narrow, toggle, choose, unread }: {
 }) {
   const index = links.findIndex(([id]) => id === current);
   const track = useRef<HTMLDivElement>(null);
+  // Reflow the columns just once. Only translate live content, never scale text.
+  const before = useRef<{ node: HTMLElement; x: number; width: number }[]>([]);
+  const moving = useRef<Animation[]>([]);
+  function resizeRail() {
+    const shell = track.current?.closest('.desktop-shell');
+    if (shell && !document.hidden && document.documentElement.dataset.motion !== 'reduced'
+      && !window.matchMedia?.('(prefers-reduced-motion: reduce), (forced-colors: active)').matches) {
+      const elements = shell.querySelectorAll<HTMLElement>(
+        '.nav-toggle, .nav-track, .mimo-nav button:not(.nav-toggle) > svg, ' +
+        ':scope > :is(.agenda,.activity-page,.main-workspace,.understanding-settings):not([hidden])',
+      );
+      before.current = Array.from(elements, node => {
+        const { x, width } = node.getBoundingClientRect();
+        return { node, x, width };
+      });
+    }
+    toggle();
+  }
+  useLayoutEffect(() => {
+    const initial = before.current;
+    before.current = [];
+    if (!initial.length) return;
+    const final = initial.map(({ node }) => node.getBoundingClientRect());
+    for (const [i, { node, x, width }] of initial.entries()) {
+      const rect = final[i];
+      if (!rect.width || !node.animate) continue;
+      const dx = x - rect.x;
+      const trackOnly = node === track.current;
+      if (Math.abs(dx) < .5 && (!trackOnly || width === rect.width)) continue;
+      const frames = trackOnly
+        ? [{ transformOrigin: 'left', transform: 'scaleX(' + width / rect.width + ')' },
+           { transformOrigin: 'left', transform: 'scaleX(1)' }]
+        : [{ translate: dx + 'px 0' }, { translate: '0px 0' }];
+      moving.current.push(node.animate(frames, { duration: 215, easing: 'cubic-bezier(.18,.78,.22,1)' }));
+    }
+    return () => {
+      moving.current.forEach(animation => animation.cancel());
+      moving.current = [];
+    };
+  }, [narrow]);
   const last = useRef(index);
   useLayoutEffect(() => {
     const element = track.current;
@@ -43,7 +83,7 @@ export function Navigation({ current, narrow, toggle, choose, unread }: {
     <div ref={track} aria-hidden="true" className="nav-track" data-pinned={current === 'settings' || undefined}
       style={{ '--nav-index': index } as CSSProperties} />
     <button type="button" className="nav-toggle" title={narrow ? '展开导航' : '收起导航'}
-      aria-label={narrow ? '展开导航' : '收起导航'} aria-expanded={!narrow} onClick={toggle}>
+      aria-label={narrow ? '展开导航' : '收起导航'} aria-expanded={!narrow} onClick={resizeRail}>
       <PanelLeft size={17} />
     </button>
     {links.map(([id, name, Icon]) => <button key={id} type="button" className={'nav-' + id}

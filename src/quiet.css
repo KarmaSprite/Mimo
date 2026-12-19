@@ -370,7 +370,6 @@
   :root [data-narrow=true] .mimo-nav .nav-toggle { right: -40px; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  :root:not([data-motion=reduced]) .main-window.desktop-shell { transition: grid-template-columns var(--motion-date) var(--ease-settle); }
   :root:not([data-motion=reduced]) .current-track i { transition: transform var(--motion-check) linear; }
   :root:not([data-motion=reduced]) .current-remaining { animation: mimo-arrive var(--motion-pop) var(--ease-settle); }
 }
