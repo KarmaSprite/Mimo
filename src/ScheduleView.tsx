@@ -530,7 +530,10 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
   const memos = items.filter((item) => item.kind === 'unassigned' && (!item.id.startsWith('entry:') || item.day === ''));
   const orderedIds = memos.filter(editableMemo).map((item) => item.id);
   const confirmed = memos.filter((item) => !editableMemo(item));
-  const visibleIds = [...tasks, ...notes].map((item) => item.id);
+  const visibleIds = new Set([...tasks, ...notes].map(item => item.id));
+  const positions = new Map<ScheduleItem, number>();
+  tasks.forEach((item, index) => positions.set(item, index));
+  notes.forEach((item, index) => positions.set(item, index));
   const recent = tasks.filter((item) => item.missed || item.bucket !== 'later');
   const later = tasks.filter((item) => !item.missed && item.bucket === 'later');
   const manualOrder = tasks.some((item) => item.locked);
@@ -651,7 +654,7 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
   }
 
   function reorder(from: string, target: string, after: boolean, fromGap?: ScheduleItem) {
-    if (from === target || !orderedIds.includes(from) || !visibleIds.includes(target)) return;
+    if (from === target || !orderedIds.includes(from) || !visibleIds.has(target)) return;
     const next = orderedIds.filter((id) => id !== from);
     const index = next.indexOf(target);
     if (index < 0) return;
@@ -891,7 +894,7 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
     const note = item.bucket === 'note';
     const task = editable && !note && item.bucket !== 'goal';
     const list = note ? notes : tasks;
-    const index = list.indexOf(item);
+    const index = positions.get(item) ?? -1;
     const saving = completion.pending(item);
     const checked = item.done || saving;
     const due = item.dueMs;
@@ -960,10 +963,10 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
   }
 
   function group(title: string, entries: ScheduleItem[]) {
-    return entries.length ? <section className="agenda-group" aria-label={title}>
-      <h3>{title}<span className="group-count" key={entries.length}>{entries.length}</span></h3>
-      <ul>{entries.map((item) => memoCard(item))}</ul>
-    </section> : null;
+    const focusId = restoreOrderFocus.current || (!moveFocus.current?.timeline ? moveFocus.current?.id : undefined);
+    const moveTo = keyboardMove.current?.location === 'memo' ? keyboardMove.current.target?.id : undefined;
+    return entries.length ? <AgendaGroup key={title} title={title} entries={entries}
+      focusId={focusId} moveTo={moveTo} card={item => memoCard(item)} /> : null;
   }
 
   const feedback = (text: string, error?: boolean) => (
@@ -1170,4 +1173,54 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
       </ScheduleDialog>}
     </section>
   );
+}
+// Grow a group as it approaches the viewport. Rows already visited stay mounted
+// so a focused grip, an open menu or an in-flight checkoff keeps its identity.
+const groupStep = 32;
+
+function AgendaGroup({ title, entries, card, focusId, moveTo }: {
+  title: string;
+  entries: ScheduleItem[];
+  card: (item: ScheduleItem) => ReactNode;
+  focusId?: string;
+  moveTo?: string;
+}) {
+  const [limit, setLimit] = useState(groupStep);
+  const more = useRef<HTMLButtonElement>(null);
+  const host = useRef<HTMLElement>(null);
+  const firstNew = useRef<number | null>(null);
+  const reveal = focusId || moveTo;
+  const required = reveal ? entries.findIndex(item => item.id === reveal) + 1 : 0;
+  const count = Math.max(limit, required);
+  const remaining = entries.length - count;
+  useLayoutEffect(() => {
+    if (required > limit) setLimit(required);
+    if (moveTo && required) {
+      host.current?.querySelectorAll('li[data-memo-id]')[required - 1]?.scrollIntoView?.({block:'nearest'});
+    }
+    if (firstNew.current !== null) {
+      const row = host.current?.querySelectorAll<HTMLElement>('li[data-memo-id]')[firstNew.current];
+      firstNew.current = null;
+      row?.querySelector<HTMLElement>('input:enabled, .agenda-row-name:enabled, .agenda-grip')?.focus();
+    }
+  }, [required, limit, moveTo]);
+  useEffect(() => {
+    const button = more.current;
+    if (!button || remaining <= 0 || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting && button.isConnected && document.activeElement !== button) {
+        setLimit(current => Math.max(current, count + groupStep));
+      }
+    }, {root:button.closest('.agenda-scroll'), rootMargin:'220px 0px'});
+    observer.observe(button);
+    return () => observer.disconnect();
+  }, [count, remaining]);
+  return <section ref={host} className="agenda-group" aria-label={title}>
+    <h3>{title}<span className="group-count" key={entries.length}>{entries.length}</span></h3>
+    <ul>{entries.slice(0, count).map(card)}</ul>
+    {remaining > 0 && <button ref={more} type="button" className="button subtle" onClick={() => {
+      firstNew.current = count;
+      setLimit(count + groupStep);
+    }}>继续显示{title} · 还有 {remaining} 项</button>}
+  </section>;
 }

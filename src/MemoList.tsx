@@ -1,5 +1,5 @@
 import { FileImage, FileText, Pin, Search, X } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { maskPreview, memoTitle } from './memoUi';
 import { listMemos, watchMemos, type Memo, type Scope } from './memos';
 
@@ -95,7 +95,9 @@ export function SearchField({ query, onQuery }: { query: string; onQuery: (query
           if (event.key === 'ArrowDown' || event.key === 'Enter') {
             event.preventDefault();
             if (event.repeat) return;
-            const first = event.currentTarget.closest('aside')?.querySelector<HTMLButtonElement>('.memo-row');
+            const aside = event.currentTarget.closest('aside');
+            const first = aside?.querySelector<HTMLButtonElement>('.memo-row[tabindex="0"]') ??
+              aside?.querySelector<HTMLButtonElement>('.memo-row');
             first?.focus();
             if (event.key === 'Enter') first?.click();
           }
@@ -115,30 +117,89 @@ export function MemoList({ memos, selectedId, onSelect, empty, compact = false }
   empty: ReactNode;
   compact?: boolean;
 }) {
-  if (memos.length === 0) return <div className="list-empty" role="status">{empty}</div>;
+  const list = useRef<HTMLUListElement>(null);
+  const [viewport, setViewport] = useState({ top: 0, count: 12 });
+  const [focused, setFocused] = useState<string | null>(null);
+  const pendingFocus = useRef<number | null>(null);
+  const stride = compact ? 42 : 74;
+  const length = memos.length;
+  const windowed = length > 64;
+  const top = Math.min(viewport.top, Math.max(0, length - viewport.count));
+  const first = windowed ? Math.max(0, top - 6) : 0;
+  const until = windowed ? Math.min(length, top + viewport.count + 6) : length;
+  const indexes = Array.from({length: until - first}, (_, offset) => first + offset);
+  // Keep the keyboard target mounted even while scrolling with the mouse.
+  const active = windowed && focused ? memos.findIndex(item => item.id === focused) : -1;
+  if (active >= 0 && active < first) indexes.unshift(active);
+  if (active >= until) indexes.push(active);
+
+  useLayoutEffect(() => {
+    const node = list.current;
+    if (!windowed || !node) return;
+    let parent = node.parentElement;
+    while (parent && !/auto|scroll/.test(getComputedStyle(parent).overflowY)) parent = parent.parentElement;
+    const scroller = parent ?? node.parentElement!;
+    const update = () => {
+      const offset = scroller.getBoundingClientRect().top - node.getBoundingClientRect().top;
+      const top = Math.max(0, Math.floor(offset / stride));
+      const count = Math.ceil((scroller.clientHeight || 600) / stride) + 1;
+      setViewport(old => old.top === top && old.count === count ? old : {top, count});
+    };
+    update();
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update);
+    observer?.observe(scroller);
+    scroller.addEventListener('scroll', update, { passive: true });
+    return () => {
+      observer?.disconnect();
+      scroller.removeEventListener('scroll', update);
+    };
+  }, [windowed, stride, length]);
+
+  useLayoutEffect(() => {
+    if (pendingFocus.current === null) return;
+    const row = list.current?.querySelector<HTMLButtonElement>('[data-index="' + pendingFocus.current + '"]');
+    pendingFocus.current = null;
+    row?.focus();
+    row?.scrollIntoView?.({block:'nearest'});
+  });
+
+  if (length === 0) return <div className="list-empty" role="status">{empty}</div>;
 
   return (
-    <ul className={`memo-list${compact ? ' compact-list' : ''}`} aria-label="备忘结果" onKeyDown={(event) => {
+    <ul ref={list} style={windowed ? {position:'relative', height: length * stride, display:'block'} : undefined}
+      onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(null); }}
+      className={`memo-list${compact ? ' compact-list' : ''}`} aria-label="备忘结果" onKeyDown={(event) => {
       if (event.nativeEvent.isComposing) return;
       if (event.key === 'Escape') {
         const field = event.currentTarget.closest('aside')?.querySelector<HTMLInputElement>('input[type=search]');
         if (field) { event.preventDefault(); field.focus(); }
         return;
       }
-      if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+      const n = Number((event.target as HTMLButtonElement).dataset.index);
+      if (!Number.isInteger(n)) return;
+      const moves: Record<string, number> = { ArrowDown: n + 1, ArrowUp: n - 1, Home: 0, End: length - 1,
+        PageUp: n - viewport.count + 1, PageDown: n + viewport.count - 1 };
+      if (!Object.hasOwn(moves, event.key)) return;
       event.preventDefault();
-      const rows = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('.memo-row')];
-      const n = rows.indexOf(event.target as HTMLButtonElement);
-      const index = event.key === 'Home' ? 0 : event.key === 'End' ? rows.length - 1 :
-        Math.min(rows.length - 1, Math.max(0, n + (event.key === 'ArrowDown' ? 1 : -1)));
-      rows[index]?.focus();
+      const index = Math.max(0, Math.min(length - 1, moves[event.key]));
+      const row = event.currentTarget.querySelector<HTMLButtonElement>('[data-index="' + index + '"]');
+      if (row) row.focus();
+      else {
+        pendingFocus.current = index;
+        setViewport(old => ({ ...old, top:index }));
+      }
     }}>
-      {memos.map((memo) => {
+      {indexes.map(index => {
+        const memo = memos[index];
         const title = memoTitle(memo);
         const snippet = memo.masked ? '' : memo.plain.trim().slice(0, 120);
         return (
-          <li key={memo.id}>
-            <button type="button" className="memo-row" data-masked={memo.masked || undefined}
+          <li key={memo.id} aria-posinset={index + 1} aria-setsize={length}
+            style={windowed ? {position:'absolute', insetInline:0, top:index * stride} : undefined}>
+            <button type="button" className="memo-row" data-index={index}
+              style={windowed ? {height:stride - (compact ? 1 : 3)} : undefined}
+              tabIndex={windowed && index !== (active >= 0 ? active : top) ? -1 : 0}
+              onFocus={() => { if (windowed) setFocused(memo.id); }} data-masked={memo.masked || undefined}
               aria-current={memo.id === selectedId || undefined} onClick={() => onSelect(memo)}>
               <span className="row-symbol" aria-hidden="true">
                 {memo.pinned ? <Pin size={15} /> : memo.attachments.length > 0 ? <FileImage size={16} /> : <FileText size={16} />}
