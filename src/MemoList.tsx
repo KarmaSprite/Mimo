@@ -8,7 +8,7 @@ const blank = { scope: '', query: '', memos: [] as Memo[], error: false };
 
 export type MemoChange = Parameters<Parameters<typeof watchMemos>[0]>[0];
 
-export function useMemoCollection(scope: Scope, query: string, enabled: boolean, onChange: (change: MemoChange) => void) {
+export function useMemoCollection(scope: Scope, query: string, enabled: boolean, onChange: (change: MemoChange) => void, showList = true) {
   const [result, setResult] = useState(blank);
   const [version, setVersion] = useState(0);
   const generation = useRef(0);
@@ -42,7 +42,12 @@ export function useMemoCollection(scope: Scope, query: string, enabled: boolean,
       }
     }).catch(() => { /* A focus refresh also covers a temporarily unavailable listener. */ });
 
-    const wake = () => { if (!document.hidden) refresh(); };
+    // Keep the current list mounted across a hide so its scroller and
+    // keyboard anchor survive. Discard it when leaving the list page.
+    const wake = () => {
+      if (document.hidden) generation.current += 1;
+      else refresh();
+    };
     document.addEventListener('visibilitychange', wake);
     window.addEventListener('focus', wake);
     return () => {
@@ -56,7 +61,11 @@ export function useMemoCollection(scope: Scope, query: string, enabled: boolean,
   useEffect(() => {
     // Keep the masking subscription and editor invalidation active even
     // when the host is hidden. Only the full collection read can wait.
-    if (!enabled || document.hidden) return;
+    if (!enabled || !showList) {
+      setResult(blank);
+      return;
+    }
+    if (document.hidden) return;
     const attempt = ++generation.current;
     const timer = window.setTimeout(async () => {
       if (document.hidden) return;
@@ -74,9 +83,9 @@ export function useMemoCollection(scope: Scope, query: string, enabled: boolean,
       generation.current += 1;
       window.clearTimeout(timer);
     };
-  }, [enabled, scope, query, version]);
+  }, [enabled, scope, query, version, showList]);
 
-  const ready = result.scope === scope && result.query === query;
+  const ready = enabled && showList && result.scope === scope && result.query === query;
   return { ready, error: ready && result.error, memos: ready ? result.memos : [], refresh };
 }
 

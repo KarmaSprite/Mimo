@@ -113,6 +113,45 @@ fn memo_input(text: &str, reference: &str, selected: bool) -> Value {
     })
 }
 
+#[test]
+fn widget_receives_tasks_and_local_promotions_but_no_private_or_unrelated_notes() {
+    let ipc = ScheduleIpc::new();
+    let ordinary = ipc.save_memo(memo_input("乐谱摘抄", MONDAY, false));
+    let promoted = ipc.save_memo(memo_input("洗衣液", MONDAY, false));
+    let task = ipc.save_memo(memo_input("记得交报告", MONDAY, false));
+    assert_eq!(ipc.day(MONDAY).len(), 3);
+    let widget = |ids: Value| {
+        invoke(
+            &ipc.quick,
+            "schedule_day",
+            json!({"day":MONDAY,"widgetTaskIds":ids}),
+        )
+        .unwrap()
+    };
+    let first = widget(json!([]));
+    assert_eq!(first["items"].as_array().unwrap().len(), 1);
+    assert_eq!(first["items"][0]["sourceId"], task["id"]);
+    let next = widget(json!([promoted["id"]]));
+    let items = next["items"].as_array().unwrap();
+    assert_eq!(items.len(), 2);
+    assert_eq!(item_with_source(items, &promoted["id"])["title"], "洗衣液");
+    assert!(items.iter().all(|i| i["evidence"].is_null()));
+    assert!(items.iter().all(|i| i["sourceId"] != ordinary["id"]));
+    ipc.app
+        .state::<MemoDb>()
+        .with(|store| {
+            store.change(Change {
+                id: promoted["id"].as_str().unwrap().into(),
+                request_id: uuid::Uuid::new_v4().to_string(),
+                action: "mask".into(),
+                expected_revision: 1,
+            })
+        })
+        .unwrap();
+    assert_eq!(widget(json!([promoted["id"]])), first);
+    assert_eq!(ipc.day(MONDAY).len(), 2);
+}
+
 fn timestamp(text: &str) -> i64 {
     DateTime::parse_from_rfc3339(text)
         .unwrap()

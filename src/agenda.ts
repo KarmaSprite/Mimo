@@ -211,6 +211,13 @@ export function projectAgenda(items: ScheduleItem[], day: string, now: number, r
   return { before: (eventId: string | null) => groups.get(eventId) ?? [], loose, tasks, notes, work, complete };
 }
 
+// Only the desktop widget can omit plain notes. A locally promoted note
+// must reappear even when the database still classifies it as a note.
+export function useWidgetTaskIds() {
+  const raw = useSyncExternalStore(subscribe, snapshot);
+  return useMemo(() => read(raw).filter(r => r.intent?.kind === 'task').map(r => r.id), [raw]);
+}
+
 export function useAgenda(items: ScheduleItem[], day: string, now: number) {
   const raw = useSyncExternalStore(subscribe, snapshot);
   return useMemo(() => projectAgenda(items, day, now, raw), [items, day, now, raw]);

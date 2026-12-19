@@ -213,7 +213,8 @@ export function MainWindow({ desktop, initialPage }: {
     changed(change);
     editor.current?.changed(change);
   }, [changed]);
-  const collection = useMemoCollection(scope, query, desktop, memoChanged);
+  const collection = useMemoCollection(scope, query, desktop, memoChanged,
+    startup === 'ready' && page.kind !== 'schedule' && page.kind !== 'stats');
   const timing = useTimePrompt(reset);
   const [capture, setCapture] = useState<Capture | null>(null);
   const [captureWarning, setCaptureWarning] = useState('');
@@ -510,7 +511,7 @@ export function QuickWindow({ initialMode = 'quick' }: { initialMode?: 'capsule'
     changed(change);
     editor.current?.changed(change);
   }, [changed]);
-  const collection = useMemoCollection('active', '', true, memoChanged);
+  const collection = useMemoCollection('active', '', true, memoChanged, view.mode === 'quick' && !selectedId);
   const { refresh } = collection;
   const composer = useComposer((memo, context) => {
     refresh();
@@ -604,7 +605,7 @@ export function QuickWindow({ initialMode = 'quick' }: { initialMode?: 'capsule'
 
   return (
     <FloatingWindow view={view} stamp={refreshStamp} busy={busy} error={error} selectedId={selectedId}
-      memos={collection.memos} onOpen={openSource} onMain={() => void nativeAction('open_main')} onHide={() => void nativeAction('hide_window')}>
+      onMain={() => void nativeAction('open_main')} onHide={() => void nativeAction('hide_window')}>
       {selectedId ? (
         <MemoEditor key={selectedId} id={selectedId} quick editorRef={editor} onBack={returnToComposer} onSaved={collection.refresh}
           onAction={afterAction} interpretation={interpretation} onSource={openSource} />

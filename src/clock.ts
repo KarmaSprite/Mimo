@@ -27,19 +27,26 @@ export function clockDuration(ms: number) {
 }
 
 // Invalidate the old view synchronously on a change, including a source being masked.
-export function useDayItems(day: string, stamp: number) {
+export function useDayItems(day: string, stamp: number, widgetTaskIds?: string[]) {
   const [version, setVersion] = useState(0);
   const [view, setView] = useState<{ key: string; items: ScheduleItem[] | null }>();
   const key = [day, stamp].join('/');
   const refresh = useCallback(() => setVersion((value) => value + 1), []);
   useEffect(() => {
-    if (!day) return;
+    if (!day) {
+      setView(undefined);
+      return;
+    }
     let active = true;
-    if (!document.hidden) void listSchedule(day).then(
-      (result) => { if (active) setView({ key, items: result.items }); },
-      () => { if (active) setView({ key, items: null }); },
+    if (!document.hidden) void listSchedule(day, widgetTaskIds).then(
+      (result) => { if (active && !document.hidden) setView({ key, items: result.items }); },
+      () => { if (active && !document.hidden) setView({ key, items: null }); },
     );
-    const wake = () => { if (!document.hidden) refresh(); };
+    const wake = () => {
+      active = false;
+      if (document.hidden) setView(undefined);
+      else refresh();
+    };
     document.addEventListener('visibilitychange', wake);
     window.addEventListener('focus', wake);
     window.addEventListener('pageshow', wake);
@@ -49,7 +56,7 @@ export function useDayItems(day: string, stamp: number) {
       window.removeEventListener('focus', wake);
       window.removeEventListener('pageshow', wake);
     };
-  }, [key, day, version, refresh]);
+  }, [key, day, version, refresh, widgetTaskIds]);
   function remove(item: ScheduleItem) {
     setView((old) => !old?.items ? old : { ...old, items: old.items.filter((entry) =>
       entry.id !== item.id || (entry.sourceRev ?? entry.rev) !== (item.sourceRev ?? item.rev)) });

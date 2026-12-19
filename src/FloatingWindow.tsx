@@ -3,11 +3,10 @@ import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { ArrowUpRight, Check, ChevronDown, Pin, PinOff, X } from 'lucide-react';
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
-import { dueToday, eventStripe, retireSlot, useAgenda } from './agenda';
+import { dueToday, eventStripe, retireSlot, useAgenda, useWidgetTaskIds } from './agenda';
 import { clockDuration, useClock, useDayItems } from './clock';
 import { useCompletion } from './useCompletion';
 import { ClockButton, ClockPanel } from './ClockControl';
-import type { Memo } from './memos';
 import { setResident, useResident } from './resident';
 import type { ScheduleItem } from './schedule';
 import { dayLabel, localDay, localTime, timeRange } from './ScheduleEditor';
@@ -218,7 +217,8 @@ function DailyWidget({ view, stamp, onMain, clock, openClock, error }: {
   const [now, setNow] = useState(Date.now);
   const day = localDay(now);
   const week = useTeachingWeek(day);
-  const { items, loading, failed, refresh, remove } = useDayItems(day, stamp);
+  const taskIds = useWidgetTaskIds();
+  const { items, loading, failed, refresh, remove } = useDayItems(day, stamp, taskIds);
   function archived(item: ScheduleItem) {
     remove(item);
     refresh();
@@ -380,8 +380,6 @@ export function FloatingWindow({ view, stamp, busy, error, selectedId, onMain, o
   busy: boolean;
   error: string;
   selectedId: string | null;
-  memos: Memo[];
-  onOpen: (id: string) => void;
   onMain: () => void;
   onHide: () => void;
   children: ReactNode;

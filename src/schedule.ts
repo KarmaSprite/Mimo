@@ -89,8 +89,8 @@ export interface PlanPreview {
   free: PlanInterval[];
 }
 
-export const listSchedule = (day: string) =>
-  invoke<ScheduleView>('schedule_day', { day });
+export const listSchedule = (day: string, widgetTaskIds?: string[]) =>
+  invoke<ScheduleView>('schedule_day', widgetTaskIds ? { day, widgetTaskIds } : { day });
 export const previewSchedule = (input: ScheduleDraft) =>
   invoke<SchedulePreview>('schedule_preview', { input });
 export const confirmSchedule = (token: string) =>

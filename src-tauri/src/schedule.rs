@@ -345,8 +345,19 @@ pub(crate) fn widget_rows(
 pub(crate) async fn schedule_day(
     db: State<'_, MemoDb>,
     day: String,
+    widget_task_ids: Option<std::collections::HashSet<String>>,
 ) -> Result<ScheduleView, String> {
-    db.with(|store| project(store, day))
+    let mut view = db.with(|store| project(store, day))?;
+    // Narrow only the already redacted projection. The clock picker, week
+    // and full schedule still need the complete day, even in the quick HWND.
+    if let Some(tasks) = widget_task_ids {
+        view.items.retain_mut(|item| {
+            item.evidence = None;
+            item.bucket != Some("note")
+                || item.source_id.as_ref().is_some_and(|id| tasks.contains(id))
+        });
+    }
+    Ok(view)
 }
 
 #[derive(Deserialize)]

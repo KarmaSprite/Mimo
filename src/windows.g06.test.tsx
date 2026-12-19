@@ -141,9 +141,70 @@ describe('G06 悬浮窗', () => {
     hidden.mockReturnValue(false);
     await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
     await act(async () => vi.advanceTimersByTimeAsync(20));
-    expect(reads()).toContain('memo_list');
+    expect(reads()).not.toContain('memo_list');
     expect(host.textContent).toContain('实验报告讨论');
     expect(host.textContent).toContain('专注中');
+    await emit('float-mode', 'quick');
+    await act(async () => vi.advanceTimersByTimeAsync(20));
+    expect(reads().filter(name => name === 'memo_list')).toHaveLength(1);
+  });
+
+  it('切换到日程时只刷新当天事项，回到备忘时读取列表', async () => {
+    vi.useFakeTimers();
+    await act(async () => root.render(<MainWindow desktop initialPage="schedule" />));
+    await act(async () => vi.advanceTimersByTimeAsync(30));
+    const lists = () => vi.mocked(invoke).mock.calls.filter(([name]) => name === 'memo_list');
+    expect(lists()).toHaveLength(0);
+    expect(invoke).toHaveBeenCalledWith('schedule_day', { day: event.day });
+    await emit('open-memo', 'm1');
+    await act(async () => vi.advanceTimersByTimeAsync(30));
+    expect(lists()).toHaveLength(1);
+    await click('今天');
+    await emit('memo-changed', { id: 'm1', rev: 3, masked: true, source: 'quick' });
+    await act(async () => vi.advanceTimersByTimeAsync(30));
+    expect(lists()).toHaveLength(1);
+  });
+
+  it('暂时隐藏备忘页保留列表节点和滚动位置，后台遮罩仍立即生效', async () => {
+    vi.useFakeTimers();
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    const original = vi.mocked(invoke).getMockImplementation()!;
+    let masked = false;
+    vi.mocked(invoke).mockImplementation(async (cmd, args) => cmd === 'memo_list'
+      ? [{ id: 'm1', rev: 2, title: masked ? '' : '隔离测试文本', plain: '', masked,
+        pinned: false, attachments: [], updatedMs: now }] as never : original(cmd, args));
+    await act(async () => root.render(<MainWindow desktop initialPage="list" />));
+    await act(async () => vi.advanceTimersByTimeAsync(30));
+    const list = find<HTMLElement>('.memo-row').closest('ul')!;
+    const parent = list.parentElement!;
+    parent.scrollTop = 80;
+    expect(list.textContent).toContain('隔离测试文本');
+    hidden.mockReturnValue(true);
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    masked = true;
+    await emit('memo-changed', { id: 'm1', rev: 3, masked: true, source: 'quick' });
+    await act(async () => vi.advanceTimersByTimeAsync(50));
+    expect(list.isConnected).toBe(true);
+    expect(list.textContent).not.toContain('隔离测试文本');
+    hidden.mockReturnValue(false);
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    await act(async () => vi.advanceTimersByTimeAsync(50));
+    expect(find('.memo-row').closest('ul')).toBe(list);
+    expect(parent.scrollTop).toBe(80);
+    expect(list.textContent).not.toContain('隔离测试文本');
+  });
+
+  it('小窗接收跨窗普通备忘转待办，专注选择器仍能关联完整日程', async () => {
+    await act(async () => root.render(<QuickWindow initialMode="capsule" />));
+    expect(invoke).toHaveBeenCalledWith('schedule_day', { day: event.day, widgetTaskIds: [] });
+    localStorage.setItem('mimo.agenda.v1', JSON.stringify([{ id: 'm1', intent: { kind: 'task' } }]));
+    await act(async () => { window.dispatchEvent(new StorageEvent('storage', { key: 'mimo.agenda.v1' })); });
+    expect(invoke).toHaveBeenCalledWith('schedule_day', { day: event.day, widgetTaskIds: ['m1'] });
+    expect(find('.float-note').textContent).toContain('交报告');
+    state.focus = focus;
+    await emit('clock-changed');
+    await click('专注详情');
+    expect(invoke).toHaveBeenCalledWith('schedule_day', { day: event.day });
   });
 
   it('主窗划词进入右侧，保留原草稿，输入法确认不发送，回车成功才切回', async () => {
