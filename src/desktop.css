@@ -329,11 +329,37 @@
   .day-memos .schedule-action-check input:checked { width: 18px; height: 18px; }
 }
 @media (hover: hover) and (pointer: fine) {
-  .desktop-shell :is(.schedule-memo, .schedule-timed-row):not(:hover,:focus-within,:has(details[open]))
-    :is(.schedule-memo-actions, .schedule-item-source, .schedule-reorder, .schedule-drag, .time-end),
+  .desktop-shell .schedule-memo:not(:hover,:focus-within,:has(details[open]))
+    :is(.schedule-memo-actions, .schedule-item-source, .schedule-reorder, .schedule-drag),
   .desktop-shell .schedule-memo:not(:hover,:focus-within) :is(.schedule-bucket,.schedule-memo-reason):not(:has(time)) {
     position: absolute;
     height: 1px; width: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%);
+  }
+
+  /* Keep the title anchored. A quick pass should never move the next event. */
+  .desktop-shell .schedule-timed-row .event-reveal {
+    display: grid;
+    grid-template-rows: 0fr;
+    overflow: clip;
+    opacity: 0;
+    pointer-events: none;
+    transition: grid-template-rows 180ms 25ms ease-in-out, opacity 105ms ease-out;
+  }
+  .desktop-shell .event-reveal > * {
+    min-height: 0;
+    min-width: 0;
+    align-self: start;
+  }
+  .desktop-shell .schedule-timed-row:where(:hover:not([data-drop]),:focus-within,:has(details[open])) .event-reveal {
+    grid-template-rows: 1fr;
+    opacity: 1;
+    pointer-events: auto;
+    transition: grid-template-rows 230ms 110ms cubic-bezier(.25,.68,.26,1), opacity 145ms 170ms ease-out;
+  }
+  /* Tab must expose the focused control and its outline immediately. */
+  .desktop-shell .schedule-timed-row:has(:focus-visible) .event-reveal {
+    overflow: visible;
+    transition: none;
   }
 }
 @media (max-width: 759px) {

@@ -942,6 +942,26 @@ describe('G05 本地排程', () => {
     expect(find('.schedule-timeline').textContent).toContain('另一窗口已更新');
   });
 
+  it('日程收起时保留标题、地点和冲突提示，原文与编辑跟随同一项展开', async () => {
+    entries.push(item({ id: 'entry:manual', kind: 'fixed', title: '手动会议', sourceLabel: '手动安排',
+      place: '小会议室', startMs: time(today, '11:30'), endMs: time(today, '12:15'),
+      evidence: '周四开会', sourceId: 'meeting' }));
+    await render();
+    await click(button('今天'));
+    const edit = button('编辑安排');
+    const row = edit.closest('.schedule-timed-row')!;
+    const tools = find('.schedule-event .event-reveal', row);
+    expect(tools.contains(edit)).toBe(true);
+    expect(find('.time-end.event-reveal', row).textContent).toContain('12:15');
+    for (const selector of ['h3', '.schedule-item-meta', '.schedule-conflict-detail']) {
+      expect(tools.contains(find(selector, row))).toBe(false);
+    }
+    await click(find('summary', tools));
+    expect(find<HTMLDetailsElement>('details', tools).open).toBe(true);
+    await click(button('打开原文', tools));
+    expect(onSource).toHaveBeenCalledWith('meeting');
+  });
+
   it('点击编辑手动固定安排，保留当前修订与提醒，经预览确认保存', async () => {
     entries.push(item({ id: 'entry:manual', kind: 'fixed', title: '手动会议', sourceLabel: '手动安排',
       startMs: time(today, '14:00'), endMs: time(today, '14:30'), reminderMin: 15 }));

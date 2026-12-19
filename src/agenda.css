@@ -404,7 +404,7 @@
 .float-note:has(input:checked) span { text-decoration: line-through; opacity: .72; }
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-motion=reduced]) .agenda :is(.agenda-row-line, .schedule-timed-row > *) {
-    transition: translate var(--motion-drop) var(--ease-settle);
+    transition: translate var(--motion-drop) var(--ease-settle), background-color var(--motion-hover);
   }
   :root:not([data-motion=reduced]) .agenda [data-drop=before] > :is(.agenda-row-line,.schedule-time,.schedule-event) { translate: 0 7px; }
   :root:not([data-motion=reduced]) .agenda [data-drop=after] > :is(.agenda-row-line,.schedule-time,.schedule-event) { translate: 0 -7px; }

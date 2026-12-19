@@ -64,23 +64,27 @@ function rememberOffset(day: string, offset: number) {
 type Region = 'timeline' | 'memo';
 type Destination = { id: string; location: Region; target?: ScheduleItem; next?: ScheduleItem | null; after: boolean };
 
-function ItemDetails({ item, onSource, current }: { item: ScheduleItem; onSource: (id: string) => void; current?: boolean }) {
-  const { sourceId } = item;
+function ItemMeta({ item, current }: { item: ScheduleItem; current?: boolean }) {
   return (
-    <>
-      <div className="schedule-item-meta">
-        {current && item.startMs != null && <time className="current-range">{localTime(item.startMs)}{item.endMs !== null && ' – ' + localTime(item.endMs)}</time>}
-        {item.place && <span><MapPin size={14} />{item.place}</span>}
-        {item.reminderMin !== null && <span><Bell size={13} />提前 {item.reminderMin} 分钟提醒</span>}
-      </div>
-      {(item.evidence || sourceId) && <div className="schedule-item-source">
-        {item.evidence && <details className="schedule-evidence">
-          <summary><Link2 size={13} />回查原文</summary>
-          <blockquote>{item.evidence}</blockquote>
-        </details>}
-        {sourceId && <button type="button" className="button subtle schedule-source-button" onClick={() => onSource(sourceId)}>打开原文</button>}
-      </div>}
-    </>
+    <div className="schedule-item-meta">
+      {current && item.startMs != null && <time className="current-range">{localTime(item.startMs)}{item.endMs !== null && ' – ' + localTime(item.endMs)}</time>}
+      {item.place && <span><MapPin size={14} />{item.place}</span>}
+      {item.reminderMin !== null && <span><Bell size={13} />提前 {item.reminderMin} 分钟提醒</span>}
+    </div>
+  );
+}
+
+function ItemSource({ item, onSource }: { item: ScheduleItem; onSource: (id: string) => void }) {
+  const { sourceId, evidence } = item;
+  if (!evidence && !sourceId) return null;
+  return (
+    <div className="schedule-item-source">
+      {evidence && <details className="schedule-evidence">
+        <summary><Link2 size={13} />回查原文</summary>
+        <blockquote>{evidence}</blockquote>
+      </details>}
+      {sourceId && <button type="button" className="button subtle schedule-source-button" onClick={() => onSource(sourceId)}>打开原文</button>}
+    </div>
   );
 }
 
@@ -102,7 +106,7 @@ function EventCard({ item, items, onSource, past, current, children }: {
         {(item.kind === 'course' || item.kind === 'block') && item.locked && <span className="planner-lock"><Lock size={12} />已锁定</span>}
         {item.conflict && <span className="schedule-conflict"><AlertTriangle size={14} />时间冲突</span>}
       </div>
-      <ItemDetails item={item} onSource={onSource} current={current} />
+      <ItemMeta item={item} current={current} />
       {item.conflictWith.length > 0 && <p className="schedule-conflict-detail">
         与 {item.conflictWith.map((name) => {
           const other = items.find((entry) => entry.id !== item.id && (entry.id === name || entry.title === name));
@@ -110,7 +114,12 @@ function EventCard({ item, items, onSource, past, current, children }: {
         }).join('、')} 重叠
       </p>}
       {item.kind === 'course' && item.reason && <p className="schedule-memo-reason">{item.reason}</p>}
-      {children}
+      {(item.evidence || item.sourceId || children) && <div className="event-reveal">
+        <div>
+          <ItemSource item={item} onSource={onSource} />
+          {children}
+        </div>
+      </div>}
     </article>
   );
 }
@@ -954,7 +963,8 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
               </button>}
               {editable && item.bucket === 'goal' && <button type="button" className="button subtle" disabled={busy}
                 onClick={() => openPanel({ kind: 'goal', item })}><Flag size={14} />{item.goalDay ? '修改考试日期' : '补充考试日期'}</button>}
-              <ItemDetails item={item} onSource={onSource} />
+              <ItemMeta item={item} />
+              <ItemSource item={item} onSource={onSource} />
             </div>
           </details>
         </div>
@@ -1030,7 +1040,12 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
                 {...dropArea('timeline', item, timed[index + 1])}>
                 {primary === item && <CurrentTime item={item} running={!!ongoing}
                   threshold={countdownMinutes} onBoundary={setNow} />}
-                <div className="schedule-time" title={timeRange(item, day)}>{item.startMs !== null ? <><span>{localTime(item.startMs)}</span><span className="time-end">{item.endMs ? '–' + localTime(item.endMs) : ''}</span></> : timeRange(item,day)}</div>
+                <div className="schedule-time" title={timeRange(item, day)}>
+                  {item.startMs !== null ? <>
+                    <span>{localTime(item.startMs)}</span>
+                    {item.endMs != null && <span className="time-end event-reveal"><span>–{localTime(item.endMs)}</span></span>}
+                  </> : timeRange(item, day)}
+                </div>
                 <EventCard item={item} items={items} onSource={onSource}
                   current={primary === item} past={item.startMs !== null && (day < today || (isToday && (item.endMs ?? item.startMs) <= now))}>
                   {timedActions(item)}
