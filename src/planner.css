@@ -143,3 +143,6 @@
 
 .planner-preview section + section,
 .schedule-preview-changes section + section { margin-top: 7px; }
+
+.planner-drop-time > * { pointer-events: none; font-variant-numeric: tabular-nums; }
+.planner-drop-time strong[data-busy] { color: var(--danger); }

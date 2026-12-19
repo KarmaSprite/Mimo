@@ -53,7 +53,7 @@ function PlaceForm({ item, day, start, busy, hidden, onClose, onPreview }: FormC
   const block = item.kind === 'block';
   const initialStart = start ?? item.startMs;
   const [time, setTime] = useState(initialStart == null ? '' : localTime(initialStart));
-  const [minutes, setMinutes] = useState(block ? String(itemMinutes(item) ?? '') : '');
+  const [minutes, setMinutes] = useState(String(itemMinutes(item) ?? ''));
   const [locked, setLocked] = useState(block && item.locked);
   const [error, setError] = useState('');
 

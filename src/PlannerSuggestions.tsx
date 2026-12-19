@@ -71,7 +71,14 @@ export function PlannerSuggestions({ day, items, busy, onPlace, onDragStart, onD
 
 const quarter = 15 * 60_000;
 
-export function PlannerDrop({ item, day, now, onPlace, onRemove }: {
+export function busyDuring(items: ScheduleItem[], id: string, start: number, minutes?: number | null) {
+  const end = start + Math.max(1, minutes ?? 0) * 60_000;
+  return items.some(entry => entry.id !== id && entry.startMs != null && entry.endMs != null &&
+    ['course', 'fixed', 'block'].includes(entry.kind) && entry.startMs < end && entry.endMs > start);
+}
+
+export function PlannerDrop({ item, occupied, day, now, onPlace, onRemove }: {
+  occupied: ScheduleItem[];
   item: ScheduleItem; day: string; now: number; onPlace: (time?: number) => void; onRemove: () => void;
 }) {
   const [hovered, setHovered] = useState<number>();
@@ -85,18 +92,24 @@ export function PlannerDrop({ item, day, now, onPlace, onRemove }: {
     return start + Math.round((end - start) * proportion / quarter) * quarter;
   }
 
+  const occupiedHere = hovered != null && busyDuring(occupied, item.id, hovered, item.minutes);
   return <div className="planner-drop-sticky">
     <div className="planner-drop">
       {start <= end && <div className="planner-drop-time" aria-label="拖到以下时间" onDragOver={(event) => {
         event.preventDefault();
         event.dataTransfer.dropEffect = 'move';
         setHovered(timeAt(event));
-      }} onDragLeave={() => setHovered(undefined)} onDrop={(event) => {
+      }} onDragLeave={event => {
+        if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setHovered(undefined);
+      }} onDrop={(event) => {
         event.preventDefault();
-        onPlace(timeAt(event));
+        const time = timeAt(event);
+        if (time != null) onPlace(time);
       }}>
         <span>{localTime(start)}</span>
-        <strong>{hovered === undefined ? '拖到开始时间' : localTime(hovered)}</strong>
+        <strong data-busy={occupiedHere || undefined}>
+          {hovered === undefined ? '拖到开始时间' : localTime(hovered) + (occupiedHere ? ' 有安排' : '')}
+        </strong>
         <span>{localTime(end)}</span>
       </div>}
       {item.kind === 'block' && <div className="planner-drop-memo" onDragOver={(event) => {

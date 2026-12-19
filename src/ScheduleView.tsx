@@ -555,6 +555,7 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
   }
 
   function revert(change: Undo) {
+    if (busy || !undo || undo.id !== change.id) return;
     void run(async () => {
       try {
         await undoSchedule(change.id);
@@ -1165,7 +1166,7 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
           {visible && !panel && message && !undoMessage && !message.reverted && feedback(message.text, message.error)}
           {visible && view?.cancelledCourseReview && feedback('已停课的课程在来源中有变动。请核对当天课表，本地仍保留停课记录。')}
           {invalidated && !message && feedback(errorText('stale_revision', ''), true)}
-          {visible && planningDrag?.key === key && <PlannerDrop item={planningDrag.item} day={day} now={now}
+          {visible && planningDrag?.key === key && <PlannerDrop occupied={timed} item={planningDrag.item} day={day} now={now}
             onPlace={(start) => dropPlanningDrag(planningDrag.item, start)} onRemove={() => {
               if (!draggingPlan.current || currentKey.current !== key) return;
               endPlanningDrag();
