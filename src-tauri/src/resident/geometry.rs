@@ -108,8 +108,17 @@ impl Anchor {
     }
 }
 
+fn usable(work: Rect, scale: f64) -> bool {
+    work.w > 0 && work.h > 0 && scale.is_finite() && scale > 0.0
+}
+
 pub(super) fn capture(window: &WebviewWindow) -> Option<Anchor> {
     let monitor = window.current_monitor().ok()??;
+    // During a display transition Windows can briefly report an empty work area.
+    // Retain the last anchor until the next resident tick.
+    if !usable(area(&monitor), monitor.scale_factor()) {
+        return None;
+    }
     Some(Anchor::from_rect(
         name(&monitor),
         area(&monitor),
@@ -139,6 +148,9 @@ pub(super) fn position(
         .or_else(|| window.primary_monitor().ok().flatten())
         .or_else(|| window.current_monitor().ok().flatten())
         .ok_or("monitor_unavailable")?;
+    if !usable(area(&display), display.scale_factor()) {
+        return Err("monitor_unavailable".into());
+    }
     let saved = anchor
         .map(Anchor::restore)
         .unwrap_or_else(|| Anchor::top_right(name(&display)));
@@ -165,6 +177,25 @@ pub(super) fn position(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn transient_monitor_samples_do_not_replace_dpi_aware_anchors() {
+        let mut work = Rect {
+            x: -1600,
+            y: 0,
+            w: 0,
+            h: 900,
+        };
+        assert!(!usable(work, 1.25));
+        work.w = 1600;
+        for invalid in [0.0, f64::NAN, f64::INFINITY] {
+            assert!(!usable(work, invalid));
+        }
+        assert!(usable(work, 1.25));
+        let placed = Anchor::top_right("left".into()).place(work, 1.25, Mode::Next, None);
+        assert_eq!(placed.w, 400);
+        assert!(placed.x >= work.x && placed.x + placed.w <= 0);
+    }
 
     #[test]
     fn top_right_stays_fixed_above_all_widget_heights_and_focus_panel() {

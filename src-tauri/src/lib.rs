@@ -318,6 +318,12 @@ fn install_tray(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+fn resync_due(last: i64, now: i64) -> bool {
+    const OFFSET: i64 = 8 * 3_600_000;
+    let day = |t: i64| t.saturating_add(OFFSET).div_euclid(86_400_000);
+    !(0..=6000).contains(&now.saturating_sub(last)) || day(last) != day(now)
+}
+
 fn start_worker(app: AppHandle) {
     std::thread::spawn(move || {
         let mut cycle = 0u8;
@@ -325,9 +331,7 @@ fn start_worker(app: AppHandle) {
         loop {
             resident::tick(&app);
             let now = chrono::Utc::now().timestamp_millis();
-            let elapsed = now.saturating_sub(last);
-            let resumed = !(0..=6000).contains(&elapsed);
-            if resumed || (last + 28_800_000) / 86_400_000 != (now + 28_800_000) / 86_400_000 {
+            if resync_due(last, now) {
                 cycle = 0;
                 let _ = app.emit("schedule-changed", ());
                 let _ = app.emit("clock-changed", ());
@@ -514,6 +518,16 @@ pub fn taskbar_probe() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn resume_clock_correction_and_local_midnight_refresh_both_windows() {
+        let midnight = 16 * 3_600_000;
+        assert!(!super::resync_due(0, 6000));
+        assert!(super::resync_due(0, 6001));
+        assert!(super::resync_due(5000, 1000));
+        assert!(super::resync_due(midnight - 1, midnight));
+        assert!(!super::resync_due(midnight, midnight + 2000));
+    }
 
     #[test]
     fn only_a_recent_open_picker_suppresses_dismiss() {

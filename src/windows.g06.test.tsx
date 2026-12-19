@@ -89,6 +89,36 @@ afterEach(async () => {
 });
 
 describe('G06 悬浮窗', () => {
+  it('唤醒风暴合并为一次读取和一次追读，隐藏再显示后丢弃迟到的结果', async () => {
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    await act(async () => root.render(<QuickWindow initialMode="capsule" />));
+    const original = vi.mocked(invoke).getMockImplementation()!;
+    let reads = 0;
+    let resolve!: () => void;
+    vi.mocked(invoke).mockImplementation(async (name, args) => {
+      if (name === 'clock_read' && ++reads === 2) {
+        await new Promise<void>(done => { resolve = done; });
+        return { focus: null, reminders: [] } as never;
+      }
+      return original(name, args);
+    });
+    await act(async () => {
+      for (let i = 0; i < 60; i++) {
+        window.dispatchEvent(new Event('focus'));
+        window.dispatchEvent(new Event('pageshow'));
+      }
+    });
+    expect(reads).toBe(2);
+    hidden.mockReturnValue(true);
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    hidden.mockReturnValue(false);
+    state.focus = focus;
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    await act(async () => resolve());
+    expect(reads).toBe(3);
+    expect(host.textContent).toContain('专注中');
+  });
+
   it('小窗首次打开直接显示日程，隐藏时跳过列表读取，恢复后重新获取记录和专注', async () => {
     vi.useFakeTimers();
     const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);

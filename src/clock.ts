@@ -66,26 +66,31 @@ export function useClock(stamp: number) {
   const [visible, setVisible] = useState(() => !document.hidden);
   const generation = useRef(0);
   const sending = useRef(false);
-  const readAfterAction = useRef(false);
+  const reading = useRef<number | null>(null);
+  const refreshPending = useRef(false);
   const mounted = useRef(true);
 
   const request = useCallback(async function syncClock(input?: ClockInput): Promise<void> {
     // Focus, wake and native broadcasts may race with a pending pause/resume.
     // Collapse them into one fresh read after the action has committed.
-    if (sending.current) {
-      if (!input) readAfterAction.current = true;
+    if (!input && document.hidden) return;
+    if (sending.current || (!input && reading.current !== null)) {
+      if (!input) refreshPending.current = true;
       return;
     }
     const attempt = ++generation.current;
     if (input) {
+      // A user action supersedes an outstanding read, even if its reply arrives last.
+      reading.current = null;
+      refreshPending.current = false;
       sending.current = true;
       setBusy(true);
-    }
+    } else reading.current = attempt;
     try {
       const value = input
         ? await invoke<ClockState>('clock_action', { input })
         : await invoke<ClockState>('clock_read');
-      if (attempt !== generation.current) return;
+      if (attempt !== generation.current || (!input && refreshPending.current)) return;
       const readAt = Date.now();
       setSnapshot({ value, readAt });
       setNow(readAt);
@@ -98,10 +103,12 @@ export function useClock(stamp: number) {
       if (input) {
         sending.current = false;
         setBusy(false);
-        if (readAfterAction.current && mounted.current) {
-          readAfterAction.current = false;
-          void syncClock();
-        }
+      } else if (reading.current === attempt) {
+        reading.current = null;
+      }
+      if (!sending.current && reading.current === null && refreshPending.current && mounted.current) {
+        refreshPending.current = false;
+        void syncClock();
       }
     }
   }, []);
@@ -111,7 +118,12 @@ export function useClock(stamp: number) {
     mounted.current = true;
     setSnapshot(undefined);
     if (!document.hidden) void request();
-    return () => { mounted.current = false; generation.current += 1; };
+    return () => {
+      mounted.current = false;
+      generation.current += 1;
+      reading.current = null;
+      refreshPending.current = false;
+    };
   }, [request, stamp]);
 
   useEffect(() => {
@@ -120,7 +132,11 @@ export function useClock(stamp: number) {
     function sync() {
       if (disposed) return;
       setVisible(!document.hidden);
-      if (!document.hidden) void request();
+      if (document.hidden) {
+        if (reading.current !== null) generation.current += 1;
+        reading.current = null;
+        refreshPending.current = false;
+      } else void request();
     }
     const subscription = listen('clock-changed', sync);
     void subscription.catch(() => undefined);
