@@ -45,7 +45,7 @@ const actionFailures = {
 type Page =
   | { kind: 'list' | 'compose' }
   | { kind: 'stats'; pin?: string }
-  | { kind: 'schedule'; suggestionEntry?: number }
+  | { kind: 'schedule'; suggestionEntry?: number; week?: boolean }
   | { kind: 'memo'; id: string; fromSchedule?: boolean };
 
 const scopeInfo = {
@@ -393,7 +393,7 @@ export function MainWindow({ desktop, initialPage }: {
             if (!inSchedule || page.suggestionEntry) navigate({ kind: 'schedule' }, 'active');
           } else {
             setTodaySelected(false);
-            navigate({ kind: 'schedule', suggestionEntry: ++scheduleEntries.current });
+            navigate({ kind: 'schedule', suggestionEntry: ++scheduleEntries.current, week: true });
           }
         }} />
       {utility === 'focus' && <RailFocus stamp={refreshStamp} close={() => setUtility(null)} />}
@@ -437,7 +437,8 @@ export function MainWindow({ desktop, initialPage }: {
                 void invoke('return_capture', { captureId: capture.captureId }).catch(() => {});
               }}>取消</button></div>}
             <DeskEntry controller={entry} input={input} status={captureWarning} /></>}
-          suggestionEntry={page.suggestionEntry}
+          suggestionEntry={page.suggestionEntry} requestWeek={page.week}
+          onWeekShown={() => setPage(current => current.kind === 'schedule' ? { ...current, week: false } : current)}
           onSource={(id) => navigate({ kind: 'memo', id, fromSchedule: true }, 'active')}
           onCompose={() => navigate({ kind: 'compose' }, 'active')} />
       )}

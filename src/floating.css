@@ -370,14 +370,14 @@
 
 /* The arrow keeps its hit target when the count disappears. */
 :root .quick-window .float-bar .icon-button.float-fold {
-  flex: 0 0 46px;
-  width: 46px;
+  flex: 0 0 auto;
+  width: auto; white-space: nowrap;
   justify-content: flex-end;
   gap: 2px;
   padding-inline: 0 4px;
   font-size: 12px;
 }
-:root .quick-window .float-bar .float-fold span { min-width: 0; text-align: right; }
+:root .quick-window .float-bar .float-fold span { min-width: 0; letter-spacing: 0; text-align: right; }
 :root .quick-window .float-bar .float-fold[aria-expanded=true] span { opacity: 0; }
 :root .quick-window .float-bar .float-fold:focus-visible { outline-offset: -2px; }
 :root .quick-window .float-content .float-note:has(input:focus-visible) { background: var(--selected); }

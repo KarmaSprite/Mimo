@@ -168,9 +168,10 @@ function previewTasks(items: ScheduleItem[], today: string) {
   return [...items.slice(0, 2), ...(due ? [due] : [])];
 }
 
-function TaskList({ open, items, complete, refresh, label, expanded, closing, extra = false }: {
+function TaskList({ open, items, preview, complete, refresh, label, expanded, closing, extra = false }: {
   open: (id?: string) => void;
   items: ScheduleItem[];
+  preview: ScheduleItem[];
   complete: (item: ScheduleItem) => Promise<void>;
   refresh: (item: ScheduleItem) => void;
   label: string;
@@ -182,8 +183,8 @@ function TaskList({ open, items, complete, refresh, label, expanded, closing, ex
   const [error, setError] = useState('');
   if (!items.length) return null;
   const today = localDay(Date.now());
-  const preview = previewTasks(items, today);
   const visible = expanded || closing ? items : preview;
+  if (!visible.length) return null;
   return <section className="float-tasks" aria-label={label} data-extra={extra || undefined} inert={closing && extra}>
     {visible.map((item) =>
       <div key={item.id} className="float-note" data-saving={pending(item) || undefined} data-missed={!!item.missed} title={item.title}
@@ -238,13 +239,20 @@ function DailyWidget({ view, stamp, onMain, clock, openClock, error }: {
   const { content, closing } = useWidgetLayout(mode, loading, courseStart, reduced, setError);
   const visible = expanded || closing ? events : events.slice(0, previewCount);
   const gapTasks = (id: string | null) => before(id).filter((item) => !item.missed && !item.done);
-  function hiddenTasks(tasks: ScheduleItem[], shown: boolean) {
-    return shown ? tasks.length - previewTasks(tasks, day).length : tasks.length;
+  // Spend the folded rows in reading order. Gaps belong to their following event.
+  const groups = events.map(item => gapTasks(item.id));
+  groups.push(gapTasks(null));
+  let slots = showNext ? 1 : 2;
+  const preview = new Set<ScheduleItem>();
+  for (const group of [...groups.slice(0, previewCount + (previewCount >= events.length ? 1 : 0)), loose]) {
+    if (slots <= 0) break;
+    const take = !current && slots === 2 ? previewTasks(group, day) : group.slice(0, slots);
+    take.forEach(item => preview.add(item));
+    slots -= take.length;
   }
-  const hiddenCount = Math.max(0, events.length - previewCount) + hiddenTasks(loose, true)
-    + hiddenTasks(gapTasks(null), previewCount >= events.length)
-    + events.reduce((count, item, index) =>
-      count + hiddenTasks(gapTasks(item.id), index < previewCount), 0);
+  const hidden = [...groups.flat(), ...loose].filter(item => !preview.has(item));
+  const hiddenCount = Math.max(0, events.length - previewCount) + hidden.length;
+  const inPreview = (item: ScheduleItem) => preview.has(item);
   const boundary = Math.min(...[current?.startMs, current?.endMs, next?.startMs,
     next && next.startMs - lead, courseStart].filter((time): time is number => time != null && time > now));
 
@@ -271,7 +279,8 @@ function DailyWidget({ view, stamp, onMain, clock, openClock, error }: {
   }, [boundary]);
 
   function gap(id: string | null, extra: boolean) {
-    return <TaskList open={onMain} key={'gap:' + (id ?? 'tail')} items={gapTasks(id)}
+    const tasks = gapTasks(id);
+    return <TaskList open={onMain} key={'gap:' + (id ?? 'tail')} items={tasks} preview={tasks.filter(inPreview)}
       label="间隔待办" complete={complete} refresh={archived} expanded={expanded} closing={closing} extra={extra} />;
   }
   // A single event can need more room even when there are no hidden rows.
@@ -296,11 +305,7 @@ function DailyWidget({ view, stamp, onMain, clock, openClock, error }: {
   }, [content, expanded, closing, items, day, now, hiddenCount, showNext]);
 
   const fold = expanded ? '收起日程' : '展开日程';
-  const hiddenDue = [loose, gapTasks(null), ...events.map((item) => gapTasks(item.id))].reduce((sum, group, index) => {
-    const shown = index === 0 || (index === 1 ? previewCount >= events.length : index - 2 < previewCount);
-    const preview = shown ? previewTasks(group, day) : [];
-    return sum + group.filter((item) => !preview.includes(item) && dueToday(item, day)).length;
-  }, 0);
+  const hiddenDue = hidden.filter(item => dueToday(item, day)).length;
   const foldHint = expanded ? fold : !hiddenCount ? '展开查看完整安排' : '另有 ' + hiddenCount + ' 项' + (hiddenDue ? '，其中 ' + hiddenDue + ' 项今天截止' : '');
   const focus = clock.state?.focus;
   const focusStatus = focus?.finished ? '本轮已结束' : focus?.running ? '专注中' : '已暂停';
@@ -335,7 +340,7 @@ function DailyWidget({ view, stamp, onMain, clock, openClock, error }: {
         {(expanded || hiddenCount > 0 || clipped) && <button type="button" className="icon-button float-fold" ref={foldButton}
           title={expanded ? '收起日程（Esc）' : foldHint} data-due={!!hiddenDue && !expanded || undefined} aria-label={fold} aria-description={expanded ? undefined : foldHint}
           aria-expanded={expanded} aria-keyshortcuts={expanded ? 'Escape' : undefined} onClick={() => expanded ? collapse() : resize('next')}>
-          <span aria-hidden="true">{expanded || !hiddenCount ? '' : hiddenCount > 99 ? '99+' : hiddenCount}</span>
+          <span aria-hidden="true">{expanded || !hiddenCount ? '' : '另有' + (hiddenCount > 99 ? '99+' : hiddenCount) + '项'}</span>
           <ChevronDown size={17} />
         </button>}
       </header>
@@ -373,7 +378,7 @@ function DailyWidget({ view, stamp, onMain, clock, openClock, error }: {
         </div>
       </Fragment>)}
       {!loading && visible.length === events.length && gap(null, previewCount < events.length)}
-      <TaskList open={onMain} items={loose} label="未安排待办" complete={complete} refresh={archived} expanded={expanded} closing={closing} />
+      <TaskList open={onMain} items={loose} preview={loose.filter(inPreview)} label="未安排待办" complete={complete} refresh={archived} expanded={expanded} closing={closing} />
     </div>
   </div>;
 }

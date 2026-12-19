@@ -37,6 +37,8 @@ interface ScheduleViewProps {
   onCompose: () => void;
   refreshStamp: number;
   suggestionEntry?: number;
+  requestWeek?: boolean;
+  onWeekShown?: () => void;
   todayEntry?: number;
   onTodayShown?: () => void;
   onDayState?: (today: boolean) => void;
@@ -197,7 +199,7 @@ function errorText(reason: unknown, fallback: string) {
   return fallback;
 }
 
-export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, archive, suggestionEntry = 0, todayEntry = 0, onTodayShown, onDayState, countdownMinutes = 10 }: ScheduleViewProps) {
+export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, archive, requestWeek, onWeekShown, suggestionEntry = 0, todayEntry = 0, onTodayShown, onDayState, countdownMinutes = 10 }: ScheduleViewProps) {
   const [collapsed, setCollapsed] = useState(false);
   const restoreButton = useRef<HTMLButtonElement>(null);
   const memoPane = useRef<HTMLElement>(null);
@@ -219,6 +221,12 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
   }, []);
   const [historyDay, setHistoryDay] = useState('');
   const [weekOpen, showWeek] = useState(false);
+  useLayoutEffect(() => {
+    if (requestWeek && visible && !busy) {
+      showWeek(true);
+      onWeekShown?.();
+    }
+  });
   const [day, setDay] = useState(() => position.followsToday ? localDay() : position.day || localDay());
   const previousToday = useRef(localDay());
 
@@ -1143,7 +1151,11 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
             <button type="button" className="icon-button" aria-label="后一天" title="后一天" disabled={busy || day >= lastScheduleDay} onClick={() => pickDay(shiftDay(day, 1))}><ChevronRight size={17} /></button>
           </div>
         </div>
-        {weekOpen && visible && <WeekView key={refreshStamp} day={day} today={today} close={() => showWeek(false)} pick={date => { showWeek(false); pickDay(date); }}/>}
+        {weekOpen && visible && <WeekView key={refreshStamp} day={day} today={today} close={() => { showWeek(false); onDayState?.(isToday); }} pick={date => {
+          showWeek(false);
+          if (day === date) onDayState?.(isToday);
+          else pickDay(date);
+        }}/>}
         <div className="agenda-scroll" aria-busy={!loaded} ref={scroller} {...dropArea('timeline')} onScroll={(event) => {
           if (!view) return;
           position.day = day;

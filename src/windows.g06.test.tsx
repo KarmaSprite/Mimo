@@ -439,7 +439,7 @@ describe('G06 悬浮窗', () => {
     await emit('float-mode', 'capsule');
     await act(async () => find<HTMLButtonElement>('.float-read').click());
     expect(invoke).toHaveBeenCalledWith('open_main', { memoId: 'm1' });
-    expect(invoke.mock.calls.filter(([command]) => command === 'memo_change')).toHaveLength(0);
+    expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'memo_change')).toHaveLength(0);
   });
 
   it('勾选待办先核对版本再归档，不会进入快记编辑器', async () => {
@@ -453,7 +453,7 @@ describe('G06 悬浮窗', () => {
     expect(host.querySelector('.float-note,.memo-editor')).toBeNull();
   });
 
-  it('当前课优先，间隔待办位于两课之间，未安排默认两项，过时项不重复', async () => {
+  it('当前课优先，间隔待办位于两课之间，收起普通待办并保留所有未安排项的计数', async () => {
     localStorage.setItem('mimo.agenda.v1', JSON.stringify([
       { id: 'm1', slot: { day: event.day, before: event.id, until: now + 240_000 } },
       { id: 'late', slot: { day: event.day, before: 'current', until: now - 240_000 } },
@@ -470,11 +470,11 @@ describe('G06 悬浮窗', () => {
     expect(find('.course-time').textContent).toBe('03:00');
     expect(find('.float-next + .float-tasks').textContent).toBe('交报告');
     expect(find('.float-tasks + .float-follow').textContent).toContain('排练');
-    expect(host.querySelectorAll('.float-note[data-missed=true]')).toHaveLength(1);
-    expect(host.querySelectorAll('[aria-label="未安排待办"] .float-note')).toHaveLength(2);
+    expect(host.querySelector('[aria-label="未安排待办"]')).toBeNull();
     expect(find('.float-follow time').textContent).toBe('13:24');
-    expect(find('.float-fold').getAttribute('title')).toBe('另有 1 项');
+    expect(find('.float-fold').textContent).toContain('另有3项');
     await click('展开日程');
+    expect(host.querySelectorAll('.float-note[data-missed=true]')).toHaveLength(1);
     expect(host.querySelectorAll('[aria-label="未安排待办"] .float-note')).toHaveLength(3);
   });
 
@@ -1104,7 +1104,7 @@ describe('G06 番茄钟和提醒', () => {
     await emit('float-mode', 'next');
     state = { focus, reminders: [] };
     await click('番茄钟和提醒');
-    expect(invoke.mock.calls.filter(([command]) => command === 'clock_action')).toHaveLength(0);
+    expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'clock_action')).toHaveLength(0);
     await click('开始专注');
     await click('关闭');
     expect(invoke).toHaveBeenCalledWith('clock_action', { input: { action: 'start', minutes: 25 } });
