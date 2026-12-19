@@ -75,7 +75,7 @@ export function UnderstandingSettings({ onBack, onChanged }: { onBack: () => voi
     ['appearance', '外观与桌面', SlidersHorizontal],
     ['home', '首页与偏好', Home],
     ['courses', '导入课表', CalendarDays],
-    ['backups', '本地备份', HardDrive],
+    ['backups', '导入与备份', HardDrive],
     ['intelligence', '智能理解', Sparkles],
   ] as const;
   const [section, setSection] = useState<string>('appearance');

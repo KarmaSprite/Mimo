@@ -1,3 +1,5 @@
+import { ExchangeSettings } from './ExchangeSettings';
+import { syncPrefs } from './portable';
 import { invoke } from '@tauri-apps/api/core';
 import { useEffect, useRef, useState } from 'react';
 import './backups.css';
@@ -36,6 +38,7 @@ export function BackupSettings() {
     setError('');
     setNotice('');
     try {
+      if (command === 'backup_create' || (command === 'backup_restore' && id)) await syncPrefs();
       const response = await invoke<Report>(command, id === undefined ? undefined : { id });
       if (!Array.isArray(response?.items)) throw new Error();
       setReport(response);
@@ -54,13 +57,14 @@ export function BackupSettings() {
   const scheduled = report?.items.find((item) => item.id === report.pending);
 
   return <section className="backup-settings" aria-labelledby="backup-title">
+    {report && !report.pending && !selected && <ExchangeSettings refresh={() => void run('backup_status')}/>}
     <h2 id="backup-title">本地备份</h2>
     <p>有记录时，运行期间每 24 小时自动备份一次，手动和自动合计保留最近 7 份。图片、回收站和遮挡内容均以明文保存。</p>
-    {report && <p>位置为{report.portable ? '便携版目录下的 data\\backups' : '%LOCALAPPDATA%\\' + report.profile + '\\data\\backups'}。仅恢复自己保管的备份。</p>}
+    {report && <p>位置为{report.portable ? '便携版目录下的 data\\backups' : report.profile ? '%LOCALAPPDATA%\\' + report.profile + '\\data\\backups' : '本机应用数据目录下的 backups'}。仅恢复自己保管的备份。</p>}
     {report?.portable && <details>
       <summary>更新便携版时怎样保留数据？</summary>
       <p>先点“立即备份”，确认成功后从托盘彻底退出。复制整个旧版文件夹，在副本中用新版文件替换程序，保留 portable.flag、data 和 webview。打开副本核对日程、附件和教学周，确认前保留旧版。</p>
-      <p>备份包含数据库和图片。课间排序、教学周和部分偏好单独保存在本机，恢复备份不会回退这些设置。</p>
+      <p>新版备份包含数据库、图片、教学周、课间排序和首页等偏好。设备上的热键、显示器和授权设置单独管理。</p>
     </details>}
     {report?.outcome === 'restored' && <p role="status">上次启动已恢复数据。智能理解已切回仅本地。</p>}
     {report?.outcome && report.outcome !== 'restored' && <p role="alert">恢复未完成，仍使用原库。{detail(report.outcome)}</p>}

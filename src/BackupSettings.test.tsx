@@ -34,8 +34,9 @@ it('requires confirmation, then allows cancellation before the next start', asyn
   expect(invoke).toHaveBeenCalledTimes(1);
   await click('返回列表');
   await click('恢复');
-  vi.mocked(invoke).mockResolvedValueOnce({ ...fixture, pending: 'local' });
+  vi.mocked(invoke).mockResolvedValueOnce(null).mockResolvedValueOnce({ ...fixture, pending: 'local' });
   await click('确认下次启动恢复');
+  expect(invoke).toHaveBeenNthCalledWith(2, 'preferences_sync', {payload: expect.any(String)});
   expect(invoke).toHaveBeenLastCalledWith('backup_restore', { id: 'local' });
   expect(container.textContent).toContain('彻底退出');
   expect([...container.querySelectorAll('button')].some((el) => el.textContent === '立即备份')).toBe(false);
@@ -45,7 +46,7 @@ it('requires confirmation, then allows cancellation before the next start', asyn
 });
 
 it('keeps the list on write failure and distinguishes recovery failure from success', async () => {
-  vi.mocked(invoke).mockRejectedValueOnce('snapshot_space');
+  vi.mocked(invoke).mockResolvedValueOnce(null).mockRejectedValueOnce('snapshot_space');
   await click('立即备份');
   expect(container.textContent).toContain('空间不足');
   expect(container.textContent).toContain('2 KB');

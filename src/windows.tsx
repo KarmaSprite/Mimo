@@ -419,7 +419,7 @@ export function MainWindow({ desktop, initialPage }: {
         <button type="button" className="button subtle" onClick={() => setStartupWarning('')}>知道了</button></p>}
       {error && <p className="workspace-error error-text" role="alert">{error}</p>}
 
-      {settingsOpen && <UnderstandingSettings onBack={() => setSettingsOpen(false)} onChanged={reset} />}
+      {settingsOpen && <UnderstandingSettings onBack={() => { setSettingsOpen(false); collection.refresh(); }} onChanged={reset} />}
       {inSchedule && !settingsOpen && (
         <ScheduleView refreshStamp={refreshStamp} todayEntry={todayEntry} onTodayShown={consumeToday} onDayState={setTodaySelected}
           countdownMinutes={resident.countdownMinutes}

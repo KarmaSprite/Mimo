@@ -1,0 +1,20 @@
+.exchange-settings { padding-bottom: 18px; margin-bottom: 18px; border-bottom: 1px solid color-mix(in srgb,currentColor 12%,transparent); }
+.exchange-settings input[type=file][hidden] { display:none; }
+.exchange-settings .bundle-choice { display:flex; align-items:center; gap:8px; font-size:13px; line-height:1.65; margin:12px 0 5px; }
+.exchange-settings .bundle-choice input { width:15px; height:15px; accent-color:var(--accent); }
+.exchange-settings input[type=text] { margin:8px 8px 8px 0; padding:8px 10px; max-width:100%; width:min(340px,100%); font:inherit; background:var(--hover); color:inherit; border-radius:9px; border:1px solid color-mix(in srgb,currentColor 18%,transparent); }
+.export-path { user-select:text; overflow-wrap:anywhere; }
+.batch-panel { display:grid; gap:12px; font-size:14px; line-height:1.6; min-width:0; }
+.batch-panel p { margin:0; }
+.shift-line { display:flex; gap:10px; align-items:center; }
+.shift-line > span { flex-shrink:0; }
+.shift-line > :not(span) { flex:1; min-width:0; }
+.batch-rows { max-height: min(39vh,288px); scrollbar-width: thin; overflow:auto; overscroll-behavior:contain; font-size:13px; font-variant-numeric:tabular-nums; }
+.batch-rows > * { line-height: 21px; padding:7px 0; overflow-wrap:anywhere; border-top:1px solid color-mix(in srgb,currentColor 9%,transparent); }
+.batch-conflict { font-weight:600; color:var(--danger, #c76b30); }
+.exchange-settings .backup-actions { flex-wrap:wrap; }
+@media (max-height: 625px) { .batch-rows { max-height: 180px; } }
+.schedule-dialog:has(.batch-panel) .schedule-dialog-heading h2:focus { outline: none; }
+.exchange-settings .bundle-choice input[type=checkbox] { appearance:none; border-radius:5px; background:var(--hover); border:1px solid color-mix(in srgb, currentColor 35%, transparent); display:grid; place-content:center; }
+.exchange-settings .bundle-choice input:checked { background:var(--accent); }
+.exchange-settings .bundle-choice input:checked::after { content:""; width:7px; height:4px; border:solid white; border-width:0 0 2px 2px; transform:translateY(-1px) rotate(-45deg); }

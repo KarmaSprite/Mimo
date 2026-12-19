@@ -1,3 +1,4 @@
+import { connectPrefs } from './portable';
 import { isTauri } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { createRoot } from 'react-dom/client';
@@ -31,7 +32,12 @@ if (desktop) {
   document.documentElement.classList.add(quick ? 'acrylic' : 'workspace');
   connectResident();
 }
-createRoot(container).render(<>
+const root = createRoot(container);
+function render() {
+  root.render(<>
   {quick ? <QuickWindow initialMode="capsule" /> : <><MainWindow desktop={desktop} />{desktop && <Frame />}</>}
   {desktop && <ContextMenu />}
-</>);
+  </>);
+}
+if (desktop && !quick) void connectPrefs().then(render);
+else render();

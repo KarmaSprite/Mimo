@@ -1,3 +1,5 @@
+import { BatchPanel } from './BatchPanel';
+import { parseShift, type Shift } from './shifts';
 import { fieldError } from './fieldError';
 import { DayPicker } from './DayPicker';
 import { TimeField } from './TimeField';
@@ -13,6 +15,7 @@ import { readProfile } from './welcomeProfile';
 import './time-prompt.css';
 
 interface Question {
+  shift?: Shift;
   reference: string;
   id: string;
   rev: number;
@@ -43,6 +46,11 @@ export function useTimePrompt(onChanged?: () => void) {
 
   const saved = useCallback((memo: Memo, finishCapture?: () => void) => {
     if (!available(memo)) return false;
+    const shift = parseShift(memo.plain.trim() || memo.title, memoReference(memo));
+    if (shift && readProfile()?.questions !== 'quiet') {
+      setQuestion({ ...questionFor(memo, shift.day, {kind:'note'}), shift, finishCapture });
+      return true;
+    }
     const intent = memoIntent(memo);
     // Only the classification and date belong in local preferences.
     try {
@@ -78,7 +86,8 @@ export function useTimePrompt(onChanged?: () => void) {
   }, [question]);
 
   const close = useCallback(() => setQuestion((current) => current === question ? null : current), [question]);
-  const panel = question && (
+  const panel = question?.shift ? <BatchPanel key={question.id} shift={question.shift} changed={onChanged}
+    close={() => { close(); question.finishCapture?.(); }}/> : question && (
     <TimePrompt key={[question.id, question.rev, question.day].join('/')}
       question={question} close={close} onChanged={onChanged} />
   );
