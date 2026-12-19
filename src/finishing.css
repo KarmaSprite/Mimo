@@ -8,30 +8,30 @@
   top: 20px; background: color-mix(in srgb,var(--secondary) 48%,var(--paper));
 }
 :root .agenda .agenda-left .schedule-timeline .schedule-timed-row[data-future] .schedule-time {
-  font-size: 14px; line-height: 23px; padding-top: 9px; color: var(--secondary); font-variant-numeric: tabular-nums;
+  font-size: var(--type-control); line-height: 23px; padding-top: 9px; color: var(--secondary); font-variant-numeric: tabular-nums;
 }
 :root .agenda .agenda-left .schedule-timed-row.is-current { border-color: transparent; padding: 15px 17px 17px; }
 :root .agenda .agenda-left .schedule-timed-row.is-current .schedule-item-heading h3 {
-  font-size: clamp(18px, 2.05vw, 22px); line-height: 1.45; letter-spacing: .012em;
+  font-size: var(--type-section); line-height: 1.45; letter-spacing: var(--reading-space);
 }
 :root .agenda .agenda-left .is-current .current-range { white-space: nowrap; font-variant-numeric: tabular-nums; }
-:root .agenda .current-track { height: 4px; border-radius: 9px; }
+:root .agenda .current-track { height: 4px; border-radius: var(--radius-compact); }
 :root .agenda .current-remaining { font-variant-numeric: tabular-nums; line-height: 1.32; }
 :root .agenda .agenda-right .agenda-group > h3 {
   display: flex; align-items: baseline; gap: 8px; padding-bottom: 4px;
-  color: var(--secondary); font-size: 14px; letter-spacing: .035em; font-weight: 550;
+  color: var(--secondary); font-size: var(--type-control); letter-spacing: .035em; font-weight: 550;
 }
-:root .agenda .agenda-right .group-count { font-variant-numeric: tabular-nums; font-size: 12px; }
-:root .agenda .agenda-right .agenda-row-name { letter-spacing: .012em; line-height: 1.55; }
+:root .agenda .agenda-right .group-count { font-variant-numeric: tabular-nums; font-size: var(--type-caption); }
+:root .agenda .agenda-right .agenda-row-name { letter-spacing: var(--reading-space); line-height: 1.55; }
 :root .agenda .agenda-right .agenda-row-name small { font-variant-numeric: tabular-nums; line-height: 1.45; }
 :root .agenda .agenda-right .agenda-group + .agenda-group { margin-top: clamp(16px, 3.5vh, 30px); }
-:root .agenda .agenda-right .agenda-group .agenda-row { border-radius: 10px; }
+:root .agenda .agenda-right .agenda-group .agenda-row { border-radius: var(--radius); }
 :root .agenda .agenda-right .agenda-group .agenda-row:has(.agenda-row-name:hover,.agenda-check:hover) { background: var(--hover); }
 :root .agenda .agenda-date .schedule-date-controls { gap: 3px; }
-:root .agenda .agenda-date .schedule-date-controls .icon-button { border-radius: 9px; min-height: 30px; min-width: 30px; }
+:root .agenda .agenda-date .schedule-date-controls .icon-button { border-radius: var(--radius-compact); min-height: 30px; min-width: 30px; }
 :root .agenda .schedule-date-controls .jump-today { white-space: nowrap; padding-inline: 6px; }
-:root .agenda .agenda-left .day-history { min-height: 30px; font-size: 13px; }
-:root .agenda .agenda-left .day-history:hover { background: var(--hover); border-radius: 9px; }
+:root .agenda .agenda-left .day-history { min-height: 30px; font-size: var(--type-small); }
+:root .agenda .agenda-left .day-history:hover { background: var(--hover); border-radius: var(--radius-compact); }
 @media (forced-colors: none) {
   :root.workspace .mimo-nav .nav-track::before {
     background: linear-gradient(115deg, color-mix(in srgb, var(--accent) 20%,transparent), color-mix(in srgb, var(--accent) 10%,transparent));
@@ -45,7 +45,11 @@
     box-shadow: 0 6px 20px #080e181f;
   }
 }
+@media (max-width: 960px) {
+  :root .agenda .agenda-left .schedule-timed-row.is-current .schedule-item-heading h3 { font-size: 20px; }
+}
 @media (max-width: 820px) {
+  :root .agenda .agenda-left .schedule-timed-row.is-current .schedule-item-heading h3 { font-size: 18px; }
   :root .agenda .agenda-date .schedule-date-controls { gap: 0; }
   :root .agenda .agenda-date .schedule-date-controls .icon-button { min-width: 27px; }
   :root .agenda .agenda-left .schedule-timed-row.is-current { padding: 12px 13px 14px; }
@@ -56,8 +60,8 @@
 }
 
 :root .quick-window .float-content .float-bar:has(.float-fold) { gap: 3px; }
-:root .quick-window .float-content .float-bar:has(.float-fold) h1 { gap: 4px; font-size: 13px; }
-:root .quick-window .float-content .float-bar:has(.float-fold) h1 span { font-size: 12px; }
+:root .quick-window .float-content .float-bar:has(.float-fold) h1 { gap: 4px; font-size: var(--type-small); }
+:root .quick-window .float-content .float-bar:has(.float-fold) h1 span { font-size: var(--type-caption); }
 :root .quick-window .float-content .float-bar .float-fold[data-due] { color: var(--danger); }
 
 /* Completion only exposes the number just filed, never reads private archive contents. */
@@ -74,19 +78,19 @@
 :root .quick-window .float-content .float-next { gap: 4px; padding-inline: 14px 8px; }
 :root .quick-window .float-content .float-next .float-summary { padding: 2px 2px 2px 7px; gap: 1px; }
 :root .quick-window .float-content .float-next .float-summary strong {
-  font-size: 16px; text-wrap: balance; line-height: 1.45; font-weight: 600;
+  font-size: var(--type-item); letter-spacing: var(--reading-space); text-wrap: balance; line-height: 1.45; font-weight: 600;
 }
-:root .quick-window .float-content .float-next .float-summary time { font-size: 13px; line-height: 1.5; }
-:root .quick-window .float-content .float-next .float-summary > span { font-size: 12px; line-height: 1.55; }
+:root .quick-window .float-content .float-next .float-summary time { font-size: var(--type-small); line-height: 1.5; }
+:root .quick-window .float-content .float-next .float-summary > span { font-size: var(--type-small); line-height: 1.5; }
 :root .quick-window .float-content .course-time { padding-inline: 3px; min-width: 61px; }
 :root .quick-window .float-content .course-time:has(.course-detail) { min-width: 86px; }
-:root .quick-window .float-next .course-time .course-detail time { font-size: 14px; }
+:root .quick-window .float-next .course-time .course-detail time { font-size: var(--type-control); }
 :root .quick-window .float-next .course-time .course-detail > span { font: 400 12px/1.4 var(--desktop-font); }
 :root .quick-window .float-next .course-time .course-end { font-size: 22px; }
 :root .quick-window .float-next .float-progress { inset-inline: 21px 11px; }
-:root .quick-window .float-focus .clock-button { font-size: 14px; color: var(--accent); }
-:root .quick-window .float-focus strong { font-size: 12px; font-weight: 400; color: var(--secondary); }
-:root .quick-window .float-content .float-bar .float-fold { color: var(--secondary); font-size: 12px; gap: 3px; }
+:root .quick-window .float-focus .clock-button { font-size: var(--type-control); color: var(--accent); }
+:root .quick-window .float-focus strong { font-size: var(--type-caption); font-weight: 400; color: var(--secondary); }
+:root .quick-window .float-content .float-bar .float-fold { color: var(--secondary); font-size: var(--type-caption); gap: 3px; }
 :root .quick-window .float-bar .float-fold:is(:hover,:focus-visible) { background: var(--hover); color: var(--ink); }
 :root .quick-window .float-content .float-follow .float-summary { gap: 2px 6px; padding-inline: 5px 8px; }
 :root .quick-window .float-content .float-follow .float-summary time { white-space: nowrap; }

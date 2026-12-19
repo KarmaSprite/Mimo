@@ -1,7 +1,11 @@
 /* Shared palette and motion for Mimo's Windows surfaces. */
 :root {
   --desktop-font: "Segoe UI Variable Text", "Segoe UI", "Noto Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  --type-caption: 12px;
   --type-small: 13px;
+  --type-control: 14px;
+  --radius-compact: 8px;
+  --reading-space: .018em;
   --type-body: 15px;
   --type-item: 16px;
   --type-section: 22px;
@@ -29,7 +33,7 @@
     --soft: #f3f5f8;
     --ink: #202633;
     --secondary: #606b7c;
-    --faint: #768194;
+    --faint: #616d80;
     --rule: #e2e6ee;
     --line: #d5dbe6;
     --blue: #7d9bdd;
@@ -99,6 +103,20 @@
   :root .welcome #welcome-heading:focus, :root .entry-area .entry textarea:focus-visible { outline: none; }
 }
 :root svg.lucide { stroke-width: 1.7; flex: none; }
+/* Keep short strokes legible at 14–16 px without changing the larger nav icons. */
+:root :is(.main-window,.quick-window) :where(.icon-button,.button,.clock-button) > svg.lucide:is([width="14"],[width="15"],[width="16"]) { stroke-width: 1.85; }
+:root :is(.main-window,.quick-window) :is(.button,.choice-button,.scope-button) {
+  letter-spacing: var(--reading-space);
+  gap: calc(1.5 * var(--space));
+}
+:root :is(.main-window,.quick-window) :is(.icon-button,.choice-button,.scope-button):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+:root :is(.main-window,.quick-window) :is(.schedule-time,.current-range,.course-time,.clock-button,.float-summary time,.float-bar h1) {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: normal;
+}
 
 
 :root .main-window.desktop-shell {
