@@ -1,3 +1,4 @@
+import { checkpoint, readRecovery } from './recovery';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { ArrowUp, ClipboardCopy, ClipboardPaste, FileImage, Paperclip, X } from 'lucide-react';
@@ -29,14 +30,23 @@ interface SavedDraft {
   organize: boolean;
 }
 
-export function useComposer(onSaved: (memo: Memo, context: SavedDraft) => void, onSaving: () => void) {
+export function useComposer(onSaved: (memo: Memo, context: SavedDraft) => void, onSaving: () => void, recover = false) {
+  const [pending, setPending] = useState(() => recover ? readRecovery() : null);
+  const [unprotected, setUnprotected] = useState(false);
   const [draft, setDraft] = useState(blankDraft);
   const current = useRef(draft);
 
   const replace = useCallback((next: Draft) => {
     current.current = next;
     setDraft(next);
-  }, []);
+    if (recover) setUnprotected(!checkpoint(next));
+  }, [recover]);
+
+  function resolveRecovery(restore: boolean) {
+    if (!pending) return;
+    setPending(null);
+    replace(restore ? { ...blankDraft(pending.text), requestId: pending.requestId } : blankDraft());
+  }
 
   // A preview can be dismissed or replaced by Alt+Q. A pending or failed write is retained.
   const loadPreview = useCallback((text = '', selected = false) => {
@@ -89,7 +99,7 @@ export function useComposer(onSaved: (memo: Memo, context: SavedDraft) => void, 
     onSaved(memo, { reference: previous.reference, selected: previous.selected, actionId: requestId, organize: !onlySave });
   }
 
-  return { draft, update, loadPreview, discard, setReference, send };
+  return { draft, update, loadPreview, discard, setReference, send, pending, resolveRecovery, unprotected };
 }
 
 export function FilePicker({ onFiles, onError, disabled = false }: {

@@ -265,5 +265,10 @@ mod tests {
         assert!(db
             .apply_batch(version, vec![], vec![("task".into(), "旧预览".into())])
             .is_err());
+        drop(db);
+        let reopened = Store::open(tmp.path()).unwrap();
+        let after = catalog(&reopened, true).unwrap();
+        assert_eq!(after.events.len(), result.events.len());
+        assert_eq!(after.notes.len(), result.notes.len());
     }
 }

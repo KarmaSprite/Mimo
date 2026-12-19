@@ -147,3 +147,15 @@
   outline-offset: -2px;
   background-color: var(--selected);
 }
+
+.draft-recovery {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px;
+  background: var(--soft);
+  border-radius: var(--radius);
+}
+.draft-recovery span { flex: 1 1 92px; font-size: var(--type-small); color: var(--secondary); }
+.draft-recovery .button { white-space: nowrap; }

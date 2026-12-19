@@ -60,7 +60,19 @@ export function DeskEntry({ controller, input, status }: {
       void send(true);
     }
   }
+  if (controller.pending) {
+    const resolve = (restore: boolean) => {
+      controller.resolveRecovery(restore);
+      requestAnimationFrame(() => input.current?.focus({ preventScroll: true }));
+    };
+    return <div className="draft-recovery" role="group" aria-label="上次的草稿">
+      <span>{controller.pending.attachments ? '有未保存的文字，图片需要重新添加' : '有一条未保存的草稿'}</span>
+      <button type="button" className="button subtle" onClick={() => resolve(false)}>丢弃</button>
+      <button type="button" className="button primary" onClick={() => resolve(true)}>恢复</button>
+    </div>;
+  }
   return <div className="entry-area" data-ready={ready} data-saving={saving}>
+    {controller.unprotected && <p className="entry-status" role="status">无法暂存草稿，请及时保存。</p>}
     {dictating && <VoiceHelp id="desk-voice" onClose={() => setDictating(false)} />}
     {(problem || draft.error || status || saving) && <p className="entry-status" role="status">
       {saving ? '正在保存…' : problem || draft.error || status}

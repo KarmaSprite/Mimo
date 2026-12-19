@@ -1,3 +1,4 @@
+import { checkpoint } from './recovery';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
@@ -54,7 +55,15 @@ export function useExitGuard(editor: RefObject<MemoEditorHandle | null>, main: b
     token, sources,
     decide: async (discard: boolean) => {
       if (!discard) ask(old => old?.token === token ? undefined : old);
-      await invoke('exit_decision', { token, discard });
+      const ordinary = latest.current[0];
+      const clear = discard && !!ordinary && !!(ordinary.text || ordinary.images.length);
+      if (clear) checkpoint();
+      try {
+        await invoke('exit_decision', { token, discard });
+      } catch (error) {
+        if (clear) checkpoint({ ...ordinary, selected: false, requestId: null });
+        throw error;
+      }
       ask(old => old?.token === token ? undefined : old);
     },
   };

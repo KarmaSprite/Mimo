@@ -244,7 +244,7 @@ export function MainWindow({ desktop, initialPage }: {
     if (context.organize && !memo.masked) interpretation.begin({
       id: memo.id, rev: memo.rev, actionId: context.actionId, selected: context.selected, reference: context.reference, trigger: 'save',
     });
-  }, interpretation.clear);
+  }, interpretation.clear, desktop && isTauri());
   const entry = capture ? captureComposer : composer;
   const { notice, leaving, hold, dismiss } = usePinNotice(desktop && startup === 'ready',
     resident.paused || resident.silent || !!utility || !!capture, page.kind === 'stats' && !settingsOpen);
