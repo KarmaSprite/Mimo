@@ -64,6 +64,22 @@ fn no_popup(_: usize) -> bool {
 }
 
 #[test]
+fn idle_poll_needs_no_writer_and_the_next_poll_observes_new_work() {
+    let root = tempdir().unwrap();
+    let mut store = Store::open(root.path()).unwrap();
+    let other = Connection::open(root.path().join("deskplan.sqlite3")).unwrap();
+    other.execute_batch("BEGIN IMMEDIATE").unwrap();
+    assert!(!store.clock_tick(MIN, false, false, no_popup).unwrap());
+    other.execute_batch("ROLLBACK").unwrap();
+
+    add_reminder(&mut store, "取资料", 3 * MIN);
+    assert!(!store.clock_tick(2 * MIN, false, false, no_popup).unwrap());
+    assert!(store.clock_tick(3 * MIN, false, true, no_popup).unwrap());
+    assert_eq!(store.clock_read(3 * MIN).unwrap().reminders.len(), 1);
+    assert!(!store.clock_tick(3 * MIN, false, true, no_popup).unwrap());
+}
+
+#[test]
 fn m48_bound_pause_extend_sleep_and_restart_keep_one_session_and_an_open_task() {
     let root = tempdir().unwrap();
     let mut store = Store::open(root.path()).unwrap();

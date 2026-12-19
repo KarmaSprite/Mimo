@@ -321,6 +321,26 @@ impl Store {
         foreground: bool,
         deliver: impl FnOnce(usize) -> bool,
     ) -> Result<bool, String> {
+        // During idle polls avoid a write lock, a claim UUID and the batch
+        // updates. Check live data each time: imports, edits and clock jumps
+        // must be seen on the next poll. A positive result is rechecked in
+        // the original transaction before any state change or notification.
+        let pending: bool = self
+            .connection
+            .prepare_cached(
+                "SELECT EXISTS(SELECT 1 FROM focus_sessions WHERE current=1 AND state='running')
+                 OR EXISTS(SELECT 1 FROM clock_reminders
+                           WHERE state IN ('held','claimed') OR (state='pending' AND due_ms<=?1))
+                 OR EXISTS(SELECT 1 FROM clock_sources s WHERE fire_ms<=?1 AND NOT EXISTS (
+                     SELECT 1 FROM clock_reminders r WHERE r.task_id=s.task_id
+                     AND r.fire_ms=s.fire_ms AND r.occurrence=0))",
+            )
+            .map_err(unavailable)?
+            .query_row([now], |r| r.get(0))
+            .map_err(unavailable)?;
+        if !pending {
+            return Ok(false);
+        }
         let tx = self
             .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)

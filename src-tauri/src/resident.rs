@@ -292,8 +292,22 @@ pub(crate) fn tick(app: &AppHandle) {
     let posted = app.run_on_main_thread(move || {
         let old = resident_read(ui.clone());
         let sample = game::sample(&old.prefs);
-        with(&ui, |s| s.detector.update(sample));
-        let view = refresh(&ui, Some(old), false);
+        let refresh_needed = with(&ui, |s| {
+            let previous = s.detector.active;
+            s.detector.update(sample);
+            #[cfg(windows)]
+            if s.blur.is_none() {
+                return true;
+            }
+            previous != s.detector.active || s.binding.release_failed
+        });
+        // A stable foreground needs neither shortcut registration nor a new
+        // preferences snapshot. Still track display changes and timed raises.
+        let view = if refresh_needed {
+            refresh(&ui, Some(old), false)
+        } else {
+            old
+        };
         #[cfg(all(windows, feature = "native-widget"))]
         native::tick(&ui);
         // A page that never completes its handshake must not strand a user
@@ -313,10 +327,15 @@ pub(crate) fn tick(app: &AppHandle) {
             }
             false
         });
-        if !moving && !view.paused {
+        if !view.paused && with(&ui, |s| s.widget == Widget::Live) {
             if let Some(window) = ui.get_webview_window("quick") {
                 if window.is_visible().unwrap_or(false) {
-                    let _ = position(&window, view.mode);
+                    if !refresh_needed {
+                        let _ = layer::sync(&window, false);
+                    }
+                    if !moving {
+                        let _ = position(&window, view.mode);
+                    }
                 }
             }
         }
