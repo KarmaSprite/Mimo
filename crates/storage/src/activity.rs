@@ -7,6 +7,8 @@ use std::collections::BTreeMap;
 #[serde(rename_all = "camelCase")]
 pub struct Day {
     day: String,
+    #[serde(skip)]
+    monday: String,
     completed: i64,
     recorded: i64,
     focus_ms: i64,
@@ -16,15 +18,102 @@ pub struct Day {
 pub struct Activity {
     days: Vec<Day>,
     pins: BTreeMap<String, String>,
+    #[serde(rename = "pinTimes", skip_serializing_if = "BTreeMap::is_empty")]
+    times: BTreeMap<String, String>,
 }
 
-fn award(db: &Connection, code: &str, day: &str) -> Result<(), String> {
+fn award(db: &Connection, code: &str, day: &str, at: Option<i64>) -> Result<(), String> {
+    // Preserve the v5 schema for older backups. Live awards use local ISO
+    // minutes. A historical day never acquires the time of a later retry.
     db.execute(
-        "INSERT OR IGNORE INTO activity_pins(code,earned) VALUES(?1,?2)",
-        [code, day],
+        "INSERT OR IGNORE INTO activity_pins(code,earned)
+         VALUES(?1,coalesce(strftime('%Y-%m-%dT%H:%M',?3/1000,'unixepoch','+8 hours'),?2))",
+        params![code, day, at],
     )
     .map_err(write_failed)?;
     Ok(())
+}
+
+const FOCUS_DAY: i64 = 25 * 60_000;
+
+#[derive(Clone, Copy)]
+enum Weekly {
+    Done,
+    Focus,
+    Record,
+}
+const WEEKLY: [Weekly; 3] = [Weekly::Done, Weekly::Focus, Weekly::Record];
+
+impl Weekly {
+    fn code(self, monday: &str) -> String {
+        let name = match self {
+            Self::Done => "week-done",
+            Self::Focus => "week-focus",
+            Self::Record => "week-record",
+        };
+        format!("{name}@{monday}")
+    }
+
+    fn target(self) -> i64 {
+        match self {
+            Self::Focus => 3,
+            _ => 5,
+        }
+    }
+
+    fn qualifies(self, day: &Day) -> bool {
+        match self {
+            Self::Done => day.completed > 0,
+            Self::Focus => day.focus_ms >= FOCUS_DAY,
+            Self::Record => day.recorded > 0,
+        }
+    }
+
+    // Only scan this week's entries, bounded by the actual event day. A week
+    // is identified by its Monday, even if Thursday belongs to another year.
+    fn check(self, db: &Connection, ms: i64, increment: i64) -> Result<(), String> {
+        let (day, monday, start, end): (String, String, i64, i64) = db
+            .query_row(
+                "WITH d AS (SELECT date(?1/1000,'unixepoch','+8 hours') AS day)
+             SELECT day,date(day,'weekday 0','-6 days'),
+                    unixepoch(day,'weekday 0','-6 days','-8 hours')*1000,
+                    unixepoch(day,'+16 hours')*1000 FROM d",
+                [ms],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .map_err(unavailable)?;
+        if end - start < self.target() * 24 * HOUR {
+            return Ok(());
+        }
+        let (n, new_day): (i64, bool) = match self {
+            // The caller already checked this is the first checkoff today.
+            Self::Done => db.query_row(
+                "SELECT count(DISTINCT day) FROM activity_checkoffs WHERE day BETWEEN ?1 AND ?2",
+                [&monday, &day],
+                |r| Ok((r.get(0)?, true)),
+            ),
+            Self::Record => db.query_row(
+                "SELECT count(DISTINCT date(created_ms/1000,'unixepoch','+8 hours')),
+                        count(*) FILTER (WHERE created_ms>=?3)=1 FROM notes
+                  WHERE created_ms>=?1 AND created_ms<?2",
+                [start, end, end - 24 * HOUR],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            ),
+            Self::Focus => db.query_row(
+                "SELECT count(*), coalesce(max(d=?3 AND total-?4<?5),0) FROM (
+                    SELECT date(ended_ms/1000,'unixepoch','+8 hours') d, sum(elapsed_ms) total
+                    FROM focus_sessions WHERE ended_ms>=?1 AND ended_ms<?2
+                    GROUP BY d HAVING total>=?5)",
+                params![start, end, day, increment, FOCUS_DAY],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            ),
+        }
+        .map_err(unavailable)?;
+        if new_day && n == self.target() {
+            award(db, &self.code(&monday), &day, Some(ms))?;
+        }
+        Ok(())
+    }
 }
 
 // Called inside the same revision-checked transaction as the archive.
@@ -52,18 +141,21 @@ pub(super) fn complete(db: &Connection, id: &str, ms: i64) -> Result<(), String>
         )
         .map_err(unavailable)?;
     if matches!(total, 1 | 10 | 50 | 100 | 500 | 1000) {
-        award(db, &format!("done-{total}"), &day)?;
+        award(db, &format!("done-{total}"), &day, Some(ms))?;
     }
     if matches!(today, 3 | 5 | 10 | 20) {
-        award(db, &format!("daily-{today}"), &day)?;
+        award(db, &format!("daily-{today}"), &day, Some(ms))?;
     }
     match (ms / 3_600_000 + 8) % 24 {
-        5..=8 if today == 1 => award(db, "dawn", &day)?,
-        21..=23 => award(db, "night", &day)?,
+        5..=8 if today == 1 => award(db, "dawn", &day, Some(ms))?,
+        21..=23 => award(db, "night", &day, Some(ms))?,
         _ => (),
     }
     if old {
-        award(db, "return", &day)?;
+        award(db, "return", &day, Some(ms))?;
+    }
+    if today == 1 {
+        Weekly::Done.check(db, ms, 1)?;
     }
     Ok(())
 }
@@ -81,9 +173,9 @@ pub(super) fn recorded(db: &Connection, ms: i64) -> Result<(), String> {
                 r.get(0)
             })
             .map_err(unavailable)?;
-        award(db, &format!("record-{n}"), &day)?;
+        award(db, &format!("record-{n}"), &day, Some(ms))?;
     }
-    Ok(())
+    Weekly::Record.check(db, ms, 1)
 }
 
 const HOUR: i64 = 3_600_000;
@@ -104,10 +196,10 @@ pub(super) fn focused(db: &Connection, elapsed: i64, ended: i64) -> Result<(), S
         .map_err(unavailable)?;
     for n in HOURS {
         if sum - elapsed < n * HOUR && sum >= n * HOUR {
-            award(db, &format!("focus-{n}"), &day)?;
+            award(db, &format!("focus-{n}"), &day, Some(ended))?;
         }
     }
-    Ok(())
+    Weekly::Focus.check(db, ended, elapsed)
 }
 
 impl Store {
@@ -128,9 +220,12 @@ impl Store {
             let mut query = self.connection.prepare(
                 "SELECT code FROM activity_pins WHERE rowid > ?1
                  AND NOT EXISTS(SELECT 1 FROM focus_sessions WHERE current=1 AND state='running')
-                 ORDER BY rowid LIMIT 22",
+                 ORDER BY rowid LIMIT 25",
             )?;
-            let rows = query.query_map([cursor], |r| r.get(0))?;
+            let rows = query.query_map([cursor], |r| {
+                let code: String = r.get(0)?;
+                Ok(code.split('@').next().unwrap_or_default().to_owned())
+            })?;
             rows.collect()
         };
         read().unwrap_or_default()
@@ -142,7 +237,7 @@ impl Store {
         // even after a pause, an early stop or an extension of the same session.
         let days = tx
             .prepare(
-                "SELECT d, sum(done), sum(recorded), sum(focus) FROM (
+                "SELECT d, sum(done), sum(recorded), sum(focus), date(d,'weekday 0','-6 days') FROM (
                     SELECT day d, count(*) done, 0 recorded, 0 focus
                       FROM activity_checkoffs GROUP BY day
                     UNION ALL
@@ -160,6 +255,7 @@ impl Store {
                     completed: r.get(1)?,
                     recorded: r.get(2)?,
                     focus_ms: r.get(3)?,
+                    monday: r.get(4)?,
                 })
             })
             .map_err(unavailable)?
@@ -174,7 +270,26 @@ impl Store {
             .map_err(unavailable)?;
         let mut records = 0;
         let mut focus = 0;
+        let mut monday = "";
+        let mut counts = [0; WEEKLY.len()];
         for day in &days {
+            if day.monday != monday {
+                counts.fill(0);
+                monday = &day.monday;
+            }
+            for (rule, n) in WEEKLY.iter().zip(&mut counts) {
+                if !rule.qualifies(day) {
+                    continue;
+                }
+                *n += 1;
+                if *n == rule.target() {
+                    let code = rule.code(monday);
+                    if !pins.contains_key(&code) {
+                        award(&tx, &code, &day.day, None)?;
+                        pins.insert(code, day.day.clone());
+                    }
+                }
+            }
             for (prefix, before, after, targets) in [
                 ("record", records, records + day.recorded, RECORDS),
                 ("focus", focus / HOUR, (focus + day.focus_ms) / HOUR, HOURS),
@@ -183,7 +298,7 @@ impl Store {
                     if before < *n && after >= *n {
                         let code = format!("{prefix}-{n}");
                         if !pins.contains_key(&code) {
-                            award(&tx, &code, &day.day)?;
+                            award(&tx, &code, &day.day, None)?;
                             pins.insert(code, day.day.clone());
                         }
                     }
@@ -192,7 +307,14 @@ impl Store {
             records += day.recorded;
             focus += day.focus_ms;
         }
+        let mut times = BTreeMap::new();
+        for (key, earned) in &mut pins {
+            if let Some((date, time)) = earned.split_once('T') {
+                times.insert(key.clone(), time.to_owned());
+                *earned = date.to_owned();
+            }
+        }
         tx.commit().map_err(write_failed)?;
-        Ok(Activity { days, pins })
+        Ok(Activity { days, pins, times })
     }
 }

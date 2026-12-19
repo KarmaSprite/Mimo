@@ -139,6 +139,101 @@ fn activity_groups_by_beijing_midnight_and_keeps_the_first_milestone_day() {
 }
 
 #[test]
+fn weekly_pins_count_distinct_days_once_across_new_year_and_keep_the_first_minute() {
+    let dir = tempdir().unwrap();
+    let mut db = Store::open(dir.path()).unwrap();
+    let monday: i64 = db
+        .connection
+        .query_row("SELECT unixepoch('2026-12-28 02:16:00')*1000", [], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    let day = 86_400_000;
+    for week in 0..2 {
+        let cursor = db.pin_cursor().unwrap();
+        for (i, d) in [0, 0, 1, 3, 4, 6, 6].into_iter().enumerate() {
+            let note = db
+                .save(save_input(&format!("w{week}-{i}"), "test"))
+                .unwrap();
+            let at = monday + (week * 7 + d) * day + i as i64 * 60_000;
+            activity::complete(&db.connection, &note.id, at).unwrap();
+            if i < 5 {
+                assert!(!db.new_pins(cursor).contains(&"week-done".into()));
+            }
+        }
+        assert_eq!(
+            db.new_pins(cursor)
+                .iter()
+                .filter(|c| *c == "week-done")
+                .count(),
+            1
+        );
+    }
+    drop(db);
+    let mut db = Store::open(dir.path()).unwrap();
+    let cursor = db.pin_cursor().unwrap();
+    let view = serde_json::to_value(db.activity().unwrap()).unwrap();
+    assert_eq!(view["pins"]["week-done@2026-12-28"], "2027-01-03");
+    assert_eq!(view["pinTimes"]["week-done@2026-12-28"], "10:21");
+    assert_eq!(view["pins"]["week-done@2027-01-04"], "2027-01-10");
+    assert_eq!(view["pinTimes"]["done-1"], "10:16");
+    assert!(db.new_pins(cursor).is_empty());
+}
+
+#[test]
+fn weekly_focus_uses_summed_minutes_and_backfills_only_known_dates() {
+    let dir = tempdir().unwrap();
+    let mut db = Store::open(dir.path()).unwrap();
+    let monday: i64 = db
+        .connection
+        .query_row("SELECT unixepoch('2026-12-14 02:00:00')*1000", [], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    let day = 86_400_000;
+    let cursor = db.pin_cursor().unwrap();
+    for (d, mins) in [(0, 50), (1, 25), (3, 24), (3, 1)] {
+        let end = monday + d * day + (60 - mins) * 60_000;
+        let elapsed = mins * 60_000;
+        db.connection.execute(
+            "INSERT INTO focus_sessions(state,started_ms,checkpoint_ms,elapsed_ms,target_ms,ended_ms,current)
+             VALUES ('finished',?1-?2,?1,?2,?2,?1,0)", [end, elapsed]).unwrap();
+        activity::focused(&db.connection, elapsed, end).unwrap();
+        assert_eq!(
+            db.new_pins(cursor).contains(&"week-focus".into()),
+            mins == 1
+        );
+    }
+    // Create every fixture before relocating any of them into the test week.
+    let notes: Vec<_> = (0..5)
+        .map(|d| db.save(save_input(&format!("weekly-{d}"), "test")).unwrap())
+        .collect();
+    for (d, note) in notes.into_iter().enumerate() {
+        let ms = monday + d as i64 * day;
+        db.connection
+            .execute(
+                "UPDATE notes SET created_ms=?1 WHERE id=?2",
+                params![ms, note.id],
+            )
+            .unwrap();
+        activity::recorded(&db.connection, ms).unwrap();
+    }
+    assert!(db.new_pins(cursor).contains(&"week-record".into()));
+    db.connection.execute("INSERT INTO activity_checkoffs(day) SELECT date(created_ms/1000,'unixepoch','+8 hours') FROM notes", []).unwrap();
+    let view = serde_json::to_value(db.activity().unwrap()).unwrap();
+    assert_eq!(view["pinTimes"]["week-focus@2026-12-14"], "10:59");
+    assert_eq!(view["pinTimes"]["week-record@2026-12-14"], "10:00");
+    assert_eq!(view["pins"]["week-done@2026-12-14"], "2026-12-18");
+    assert!(view["pinTimes"]["week-done@2026-12-14"].is_null());
+    db.connection
+        .execute("DELETE FROM activity_checkoffs", [])
+        .unwrap();
+    let repeated = serde_json::to_value(db.activity().unwrap()).unwrap();
+    assert_eq!(view["pins"], repeated["pins"]);
+    assert_eq!(view["pinTimes"], repeated["pinTimes"]);
+}
+
+#[test]
 fn pins_do_not_wait_for_stats_or_replay_after_restore_and_retries() {
     let dir = tempdir().unwrap();
     let mut db = Store::open(dir.path()).unwrap();
