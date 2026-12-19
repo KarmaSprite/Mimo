@@ -90,12 +90,25 @@ export function useMemoCollection(scope: Scope, query: string, enabled: boolean,
 }
 
 export function SearchField({ query, onQuery }: { query: string; onQuery: (query: string) => void }) {
+  // Keep unfinished IME syllables local so results and selection stay in place.
+  const [composition, setComposition] = useState<string | null>(null);
   return (
-    <div className="search-field">
+    <div className="search-field" role="search">
       <Search aria-hidden="true" size={16} />
-      <input type="search" aria-label="搜索备忘" placeholder="搜索备忘…" value={query} spellCheck={false} onChange={(event) => onQuery(event.currentTarget.value)}
+      <input type="search" aria-label="搜索备忘" placeholder="搜索备忘…" value={composition ?? query} spellCheck={false}
+        onCompositionStart={event => setComposition(event.currentTarget.value)}
+        onCompositionEnd={event => {
+          setComposition(null);
+          onQuery(event.currentTarget.value);
+        }}
+        onBlur={() => setComposition(null)}
+        onChange={event => {
+          if (composition != null) setComposition(event.currentTarget.value);
+          else onQuery(event.currentTarget.value);
+        }}
         onKeyDown={(event) => {
           if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+          if (composition != null) return;
           if (event.key === 'Escape' && query) {
             event.preventDefault();
             event.stopPropagation();

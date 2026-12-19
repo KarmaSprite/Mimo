@@ -141,3 +141,9 @@
   }
   :root:not([data-motion=reduced]) :is(.planner-check,.schedule-action-check):active:hover input[type=checkbox]:enabled:not(.mimo-switch) { scale: .9; }
 }
+
+:root .agenda .entry[data-files] {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  background-color: var(--selected);
+}

@@ -19,7 +19,9 @@ export function DeskEntry({ controller, input, status }: {
   const ready = Boolean(draft.text.trim() || draft.images.length);
   const failed = draft.status === 'failed';
   const composing = useRef(false);
+  const [dragFiles, setDragFiles] = useState(false);
   function attach(files: File[]) {
+    if (saving || !files.length) return;
     const next = addImages(draft.images, files);
     setProblem(next.error);
     if (!next.error) {
@@ -66,10 +68,27 @@ export function DeskEntry({ controller, input, status }: {
     <PendingImages images={draft.images} disabled={saving} onRemove={(index) => {
       setProblem('');
       update({ images: draft.images.filter((_, i) => i !== index) });
+      input.current?.focus({ preventScroll: true });
     }} />
-    <form className="entry" data-filled={ready || undefined} aria-busy={saving} onSubmit={(e) => { e.preventDefault(); submit(); }}>
+    <form className="entry" data-files={dragFiles || undefined}
+      onDragOver={event => {
+        if (!event.dataTransfer.types.includes('Files')) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = saving ? 'none' : 'copy';
+        setDragFiles(!saving);
+      }}
+      onDragLeave={event => {
+        if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDragFiles(false);
+      }}
+      onDrop={event => {
+        setDragFiles(false);
+        if (!event.dataTransfer.types.includes('Files')) return;
+        event.preventDefault();
+        attach(Array.from(event.dataTransfer.files));
+      }}
+      data-filled={ready || undefined} aria-busy={saving} onSubmit={(e) => { e.preventDefault(); submit(); }}>
       <FilePicker onFiles={attach} disabled={saving} onError={setProblem} />
-      <textarea rows={1} ref={input} placeholder="想到什么，记下来…" aria-label="随手记" autoComplete="off" spellCheck={false}
+      <textarea rows={1} ref={input} placeholder={dragFiles ? '松开添加图片' : '想到什么，记下来…'} aria-label="随手记" autoComplete="off" spellCheck={false}
         readOnly={saving} value={draft.text} onChange={(e) => { setProblem(''); update({ text: e.currentTarget.value }); }}
         onCompositionStart={() => { composing.current = true; }}
         onCompositionEnd={() => { composing.current = false; }}
