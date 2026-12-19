@@ -65,6 +65,7 @@ pub(crate) struct Preview {
     existing: usize,
     count: usize,
     removed: usize,
+    changes: Vec<String>,
 }
 
 struct Ticket {
@@ -225,7 +226,113 @@ fn prepare(store: &Store, pending: &Pending, input: Draft) -> Result<Preview, St
     let occurrences = expand(input, first)?;
     let version = store.plan_version()?;
     let existing = store.course_sources(start, end)?;
+    let mut changes = Vec::new();
+    let mut old: Vec<_> = store
+        .course_bases()?
+        .into_iter()
+        .filter(|(_, c, _)| c.start_ms < end && c.end_ms > start)
+        .collect();
+    let entries = store.entries()?;
+    let fmt = |ms| {
+        chrono::DateTime::from_timestamp_millis(ms)
+            .map(|d| {
+                d.with_timezone(&deskplan_core::TimeZone::Asia__Shanghai)
+                    .format("%m-%d %H:%M")
+                    .to_string()
+            })
+            .unwrap_or_default()
+    };
+    for c in occurrences.values() {
+        let time = c.start.timestamp_millis();
+        let finish = c.end.timestamp_millis();
+        let desc = format!("{} {}", fmt(time), c.title);
+        let exact = old.iter().position(|(id, _, _)| id == &c.id);
+        // Infer a move only for a unique unmatched occurrence in the same teaching week.
+        let unmatched = |id: &String, title: &str, at: i64| {
+            !occurrences.contains_key(id)
+                && title == c.title
+                && (at - start) / 604_800_000 == (time - start) / 604_800_000
+        };
+        let found = exact.or_else(|| {
+            let mut iter = old
+                .iter()
+                .enumerate()
+                .filter(|(_, (id, b, _))| unmatched(id, &b.title, b.start_ms));
+            let (index, _) = iter.next()?;
+            if iter.next().is_some()
+                || occurrences
+                    .values()
+                    .filter(|n| {
+                        n.title == c.title
+                            && !existing.contains(&n.id)
+                            && (n.start.timestamp_millis() - start) / 604_800_000
+                                == (time - start) / 604_800_000
+                    })
+                    .count()
+                    != 1
+            {
+                return None;
+            }
+            Some(index)
+        });
+        if let Some(index) = found {
+            let (_, b, local) = old.remove(index);
+            let note = if local {
+                " · 保留本地调整，请核对"
+            } else {
+                ""
+            };
+            if b.start_ms != time || b.end_ms != finish {
+                changes.push(format!(
+                    "调时　{} {}–{} → {}–{}{note}",
+                    c.title,
+                    fmt(b.start_ms),
+                    fmt(b.end_ms),
+                    fmt(time),
+                    fmt(finish)
+                ));
+            }
+            if b.room != c.room {
+                changes.push(format!(
+                    "换教室　{desc}　{} → {}{note}",
+                    b.room.as_deref().unwrap_or("未定"),
+                    c.room.as_deref().unwrap_or("未定")
+                ));
+            }
+        } else {
+            changes.push(format!("新增　{desc}"));
+        }
+        for event in &entries {
+            if event.value.kind == deskplan_core::CandidateKind::Event
+                && event.value.start_ms.is_some_and(|at| {
+                    deskplan_core::agenda::overlaps(time, Some(finish), at, event.value.end_ms)
+                })
+            {
+                changes.push(format!(
+                    "冲突　{desc} 与 {}",
+                    if event.masked {
+                        "忙碌"
+                    } else {
+                        &event.value.title
+                    }
+                ));
+            }
+        }
+    }
+    for (_, b, local) in old {
+        changes.push(format!(
+            "取消　{} {}{}",
+            fmt(b.start_ms),
+            b.title,
+            if local {
+                " · 保留本地调整，请核对"
+            } else {
+                ""
+            }
+        ));
+    }
     let preview = Preview {
+        changes,
         token: Uuid::new_v4().to_string(),
         start_date: first.to_string(),
         end_date: last.to_string(),

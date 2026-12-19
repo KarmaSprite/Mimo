@@ -170,6 +170,18 @@ impl Store {
         tx.commit().map_err(write_failed)
     }
 
+    pub fn course_bases(&self) -> Result<Vec<(String, Class, bool)>, String> {
+        let mut q = self.connection.prepare("SELECT id,base_json,local_json IS NOT NULL FROM course_instances WHERE NOT missing ORDER BY id").map_err(unavailable)?;
+        let rows = q
+            .query_map([], |r| Ok((r.get(0)?, r.get::<_, String>(1)?, r.get(2)?)))
+            .map_err(unavailable)?;
+        rows.map(|row| {
+            let (id, base, local) = row.map_err(unavailable)?;
+            Ok((id, serde_json::from_str(&base).map_err(unavailable)?, local))
+        })
+        .collect()
+    }
+
     pub fn courses(&self) -> Result<Vec<Instance>, String> {
         let mut query = self
             .connection

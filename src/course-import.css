@@ -53,3 +53,5 @@
 .course-browser textarea:focus { outline: none; box-shadow: inset 0 -2px var(--accent); }
 .course-import-preview { background: var(--selected); padding: 12px; border-radius: 8px; }
 .course-import-preview strong, .course-import .error-text { color: var(--danger); }
+.change-list { list-style: none; padding: 0; max-height: 200px; overflow: auto; font-size: 13px; line-height: 1.65; }
+.change-list li { padding: 5px 0; border-bottom: 1px solid color-mix(in srgb,currentColor 10%,transparent); overflow-wrap: anywhere; }

@@ -7,7 +7,7 @@ export interface CourseRow {
 }
 export interface CourseDraft { startDate: string; maxWeek: number; times: CourseTime[]; rows: CourseRow[] }
 export interface CoursePreview {
-  token: string; startDate: string; endDate: string; existing: number; count: number; removed: number;
+  changes?: string[]; token: string; startDate: string; endDate: string; existing: number; count: number; removed: number;
 }
 interface WeekRange { startWeek: number; endWeek: number; type: 0 | 1 | 2 }
 

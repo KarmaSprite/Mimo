@@ -218,3 +218,35 @@ fn restart_retains_confirmed_weeks_and_discards_an_unconfirmed_replacement() {
     confirm(&mut store, &pending, &repeated.token).unwrap();
     assert_eq!(store.courses().unwrap().len(), 2);
 }
+
+#[test]
+fn reimport_distinguishes_room_move_and_cancellation() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(dir.path()).unwrap();
+    let pending = Pending::default();
+    let make = || {
+        draft(
+            vec![course(vec![Weeks {
+                start_week: 1,
+                end_week: 2,
+                parity: 0,
+            }])],
+            period(),
+        )
+    };
+    let initial = prepare(&store, &pending, make()).unwrap();
+    assert_eq!(initial.changes.len(), 2);
+    confirm(&mut store, &pending, &initial.token).unwrap();
+    assert!(prepare(&store, &pending, make())
+        .unwrap()
+        .changes
+        .is_empty());
+    let mut new = make();
+    new.rows[0].day = 2;
+    new.rows[0].room = "西楼".into();
+    new.rows[0].weeks[0].end_week = 1;
+    let preview = prepare(&store, &pending, new).unwrap();
+    for label in ["调时", "换教室", "取消"] {
+        assert!(preview.changes.iter().any(|s| s.starts_with(label)));
+    }
+}

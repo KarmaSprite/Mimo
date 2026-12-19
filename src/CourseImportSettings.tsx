@@ -167,6 +167,7 @@ export function CourseImportSettings() {
         </div>}
         {preview && <div className="course-import-preview" role="status">
           <p>{preview.startDate} 至 {preview.endDate} 已有 {preview.existing} 个来源时段。本次将写入 {preview.count} 个课程时段。</p>
+          {preview.changes && (preview.changes.length ? <ul className="change-list">{preview.changes.map((line,i) => <li key={i}>{line}</li>)}</ul> : <p>与上次课表相同。</p>)}
           {preview.removed > 0 && <strong>旧课表中有 {preview.removed} 个时段将移除。本地调整过的课程会保留，需核对。</strong>}
         </div>}
         <div className="settings-actions">
