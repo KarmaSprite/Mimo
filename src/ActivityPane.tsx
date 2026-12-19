@@ -66,18 +66,31 @@ export function ActivityPane({ revision, initialPin, onInspect }: {
       }, () => { if (!disposed && token === generation) fail(true); });
     }
     read();
+    // Focus, pageshow and visibility frequently arrive together on restore.
+    let resumeTimer: number | undefined;
+    const resume = () => {
+      if (document.hidden) {
+        window.clearTimeout(resumeTimer);
+        resumeTimer = undefined;
+        read();
+      } else if (resumeTimer === undefined) {
+        read();
+        resumeTimer = window.setTimeout(() => { resumeTimer = undefined; }, 32);
+      }
+    };
     const sub = isTauri() ? listen('clock-changed', read) : undefined;
     void sub?.catch(() => undefined);
-    window.addEventListener('focus', read);
-    window.addEventListener('pageshow', read);
-    document.addEventListener('visibilitychange', read);
+    window.addEventListener('focus', resume);
+    window.addEventListener('pageshow', resume);
+    document.addEventListener('visibilitychange', resume);
     return () => {
       disposed = true;
+      window.clearTimeout(resumeTimer);
       window.clearTimeout(timer);
       void sub?.then(stop => stop()).catch(() => undefined);
-      window.removeEventListener('focus', read);
-      window.removeEventListener('pageshow', read);
-      document.removeEventListener('visibilitychange', read);
+      window.removeEventListener('focus', resume);
+      window.removeEventListener('pageshow', resume);
+      document.removeEventListener('visibilitychange', resume);
     };
   }, [revision, retry]);
 

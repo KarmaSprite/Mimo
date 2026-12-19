@@ -68,6 +68,9 @@ export function useWidgetLayout(mode: Mode | 'wide' | 'quick', loading: boolean,
 
     function report(height: number) {
       if (last === height) return;
+      // The native window rounds each logical pixel. Skip intermediate frames
+      // that cannot advance the edge visibly; always send the exact endpoint.
+      if (last && height !== target && Math.abs(last - height) < 2) return;
       last = height;
       layout.current = { height, target, mode: expanded ? 'next' : 'capsule' };
       writer.put({ height, courseStart }, () => {
