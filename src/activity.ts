@@ -94,3 +94,26 @@ export function weekProgress(pin: Pin, today: string, days: Day[], wins: Win[]) 
       d.focusMs >= 25 * 60_000 : d.recorded > 0)).length;
   return { achieved, tally: achieved ? pin.goal : Math.min(pin.goal, tally) };
 }
+
+export function milestone(pin: Pin, days: Day[], today: string) {
+  const active = days.filter(d => d.day <= today);
+  const tally = (key: Metric) => active.reduce((n, d) => n + d[key], 0);
+  switch (pin.series) {
+    case 'done': return { left: pin.goal - tally('completed'), unit: '项待办' };
+    case 'daily': return { left: pin.goal - (active.find(d => d.day === today)?.completed ?? 0), unit: '项待办' };
+    case 'record': return { left: pin.goal - tally('recorded'), unit: '条记录' };
+    case 'focus': return { left: Math.ceil((pin.goal * 3600000 - tally('focusMs')) / 60000), unit: '分钟专注' };
+    default: return null;
+  }
+}
+
+export function recap(days: Day[], today: string, offset: number) {
+  const start = shiftDay(mondayOf(today), offset * 7);
+  const end = shiftDay(start, 6);
+  const week = days.filter(d => d.day >= start && d.day <= end && d.day <= today);
+  const totals = week.reduce((a, d) => ({
+    completed: a.completed + d.completed, recorded: a.recorded + d.recorded, focusMs: a.focusMs + d.focusMs,
+    days: a.days + Number(!!(d.completed || d.recorded || d.focusMs)),
+  }), { ...emptyDay, days: 0 });
+  return { ...totals, start, end };
+}

@@ -184,3 +184,8 @@
   .activity-inner button[aria-pressed=true] { outline: 2px solid Highlight; }
   .mimo-medal { forced-color-adjust: none; }
 }
+.week-recap { margin: 22px 0 8px; padding: 0 2px; line-height: 1.65; }
+.week-recap h2 { margin: 0; font-size: 16px; }
+.week-recap button { float: right; }
+.week-recap small, .week-recap p { font-size: 13px; font-weight: 450; margin: 4px 0; opacity: .8; }
+.pin-caption .milestone { color: var(--ink); font-weight: 550; }

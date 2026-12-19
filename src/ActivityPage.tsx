@@ -1,3 +1,4 @@
+import { recap, duration as focusTime } from './activity';
 import { ChevronLeft, ChevronRight, Info } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { dayLabel } from './dates';
@@ -107,6 +108,9 @@ export default function ActivityPage({ data, today, initialPin, onInspect }: {
     if (history.get(initialPin)?.length) inspect(pins.find(p => p.code === initialPin) ?? null);
     onInspect();
   }, [initialPin, history, onInspect]);
+  const [lastWeek, setLastWeek] = useState(false);
+  const week = recap(data.days, today, lastWeek ? -1 : 0);
+  const awards = Object.values(data.pins).filter(d => d >= week.start && d <= week.end && d <= today).length;
   const current = data.days.find(d => d.day === today) ?? emptyDay;
   const total = data.days.reduce((sum, d) => sum + d.completed, 0);
   return <div className="activity-inner">
@@ -124,6 +128,11 @@ export default function ActivityPage({ data, today, initialPin, onInspect }: {
       </div>
       <Trends history={history} data={data} today={today} inspect={inspect} />
     </div>
+    <section className="week-recap" aria-label="每周回顾">
+      <button type="button" className="button subtle" onClick={() => setLastWeek(v => !v)}>{lastWeek ? '返回本周' : '查看上周'}</button>
+      <h2>{lastWeek ? '上周' : '本周'}回顾 <small>{week.start.slice(5).replace('-', '.')} – {week.end.slice(5).replace('-', '.')}</small></h2>
+      <p>{week.days ? week.days + ' 天有足迹　完成 ' + week.completed + ' 项　记录 ' + week.recorded + ' 条　专注 ' + focusTime(week.focusMs) : '这周还没有活动记录'}{awards > 0 && '　获得 ' + awards + ' 枚勋章'}</p>
+    </section>
     <PinCollection history={history} today={today} data={data} pin={pin} inspect={inspect} />
     {info && <ScheduleDialog title="统计说明" busy={false} dismissOutside onClose={() => explain(false)}>
       <div className="activity-info">

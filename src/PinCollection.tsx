@@ -1,6 +1,6 @@
 import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { collections, families, pins, weekProgress, type Activity, type Pin, type Win } from './activity';
+import { collections, families, milestone, pins, weekProgress, type Activity, type Pin, type Win } from './activity';
 import { Medal, UnlockMedal } from './Medal';
 import { ScheduleDialog } from './ScheduleEditor';
 
@@ -46,6 +46,8 @@ function PinBook({ pin, data, today, history, inspect }: Props & { pin: Pin }) {
   const [direction, turn] = useState(0);
   const pointer = useRef<{ id: number; x: number; y: number } | null>(null);
   const swiped = useRef(false);
+  const next = earned ? pages.find(p => p.series === pin.series && p.goal > pin.goal && !history.get(p.code)?.length) : pin;
+  const gap = next && milestone(next, data.days, today);
   const progress = pin.series === 'weekly' && weekProgress(pin, today, data.days, wins);
 
   function flip(step: number) {
@@ -106,6 +108,7 @@ function PinBook({ pin, data, today, history, inspect }: Props & { pin: Pin }) {
         <span className="pin-position">第 {index + 1} 枚，共 {pages.length} 枚</span>
         <h3>{pin.name}</h3>
         <p>{pin.rule}</p>
+        {gap && gap.left > 0 && <p className="milestone">{earned ? '下一枚「' + next!.name + '」' : ''}{pin.series === 'daily' ? '今天' : ''}还差 {gap.left} {gap.unit}</p>}
         {progress && <div className="pin-week">
           <span>{progress.achieved ? '本周已获得' : '本周 ' + progress.tally + ' / ' + pin.goal + ' 天'}</span>
           <span className="pin-track" aria-hidden="true">{Array.from({length: pin.goal}, (_, i) =>

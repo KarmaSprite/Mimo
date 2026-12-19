@@ -1,3 +1,5 @@
+import { WeekView } from './WeekView';
+import { CalendarRange } from 'lucide-react';
 import { useSurface } from './useSurface';
 import { Greeting } from './Greetings';
 import './greetings.css';
@@ -146,6 +148,7 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
     return () => window.removeEventListener('mimo:reveal-entry', show);
   }, []);
   const [historyDay, setHistoryDay] = useState('');
+  const [weekOpen, showWeek] = useState(false);
   const [day, setDay] = useState(() => position.followsToday ? localDay() : position.day || localDay());
   const previousToday = useRef(localDay());
 
@@ -237,6 +240,7 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
 
   useEffect(() => {
     function hide() {
+      showWeek(false);
       currentKey.current = '';
       drag.current = null;
       draggingPlan.current = false;
@@ -261,10 +265,13 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
       else show();
     }
     let tick: number;
+    let previous = Date.now();
     function scheduleTick() {
       window.clearTimeout(tick);
       if (document.hidden) return;
       const time = Date.now();
+      if (time < previous || time - previous > 90_000) setGeneration(v => v + 1);
+      previous = time;
       setNow(time);
       tick = window.setTimeout(scheduleTick, 60_000 - time % 60_000);
     }
@@ -280,7 +287,7 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
     // A desktop companion stays readable beside another active window.
     // Only an actually hidden document needs a fresh snapshot on return.
     function refocus() {
-      if (!document.hidden) setNow(Date.now());
+      if (!document.hidden) scheduleTick();
     }
     window.addEventListener('focus', refocus);
     window.addEventListener('pageshow', scheduleTick);
@@ -1021,11 +1028,13 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
           <DayPicker day={day} today={today} disabled={busy} onChange={pickDay} />
           {week !== null && <span className="agenda-week">第{week}周</span>}
           <div className="schedule-date-controls" role="group" aria-label="日程日期">
+            <button type="button" className="icon-button" aria-label="一周安排" title="一周安排" disabled={busy} onClick={() => showWeek(true)}><CalendarRange size={16}/></button>
             <button type="button" className="button subtle jump-today" hidden={isToday} disabled={busy} onClick={() => pickDay(localDay())}>今天</button>
             <button type="button" className="icon-button" aria-label="前一天" title="前一天" disabled={busy || day <= firstScheduleDay} onClick={() => pickDay(shiftDay(day, -1))}><ChevronLeft size={17} /></button>
             <button type="button" className="icon-button" aria-label="后一天" title="后一天" disabled={busy || day >= lastScheduleDay} onClick={() => pickDay(shiftDay(day, 1))}><ChevronRight size={17} /></button>
           </div>
         </div>
+        {weekOpen && visible && <WeekView key={refreshStamp} day={day} today={today} close={() => showWeek(false)} pick={date => { showWeek(false); pickDay(date); }}/>}
         <div className="agenda-scroll" aria-busy={!loaded} ref={scroller} {...dropArea('timeline')} onScroll={(event) => {
           if (!view) return;
           position.day = day;

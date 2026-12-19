@@ -1,0 +1,13 @@
+.week-browser { display: grid; min-width: 0; max-height: calc(100vh - 150px); overflow: auto; scrollbar-width:thin; font-variant-numeric: tabular-nums; }
+.week-browser header { display: flex; align-items: center; justify-content: space-between; margin: 0 0 8px; }
+.week-day { border: 0; border-block-start: 1px solid color-mix(in srgb,currentColor 9%,transparent); display: grid; grid-template-columns: 8.1em 1fr; gap: 8px; padding: 11px 6px; color: inherit; font: inherit; font-size: 14px; text-align: start; line-height: 1.65; background: none; border-radius: 0; }
+.week-browser small { opacity: .75; line-height: 1.55; font-size: 12px; }
+.week-browser > small { margin-bottom: 12px; }
+.week-day span { min-width: 0; overflow-wrap: anywhere; display: grid; }
+.week-day:hover, .week-day:focus-visible { background: var(--hover); }
+.week-day[aria-current] strong { color: var(--accent); }
+.week-day [data-overlap] { color: var(--danger, #d26951); }
+@media (prefers-reduced-motion:no-preference) {
+  :root:not([data-motion=reduced]) .week-day { transition: background-color 140ms, transform 130ms; }
+  :root:not([data-motion=reduced]) .week-day:active { transform: scale(.985); }
+}
