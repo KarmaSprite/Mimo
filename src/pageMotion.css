@@ -1,7 +1,18 @@
 /* Treat a page change as a handoff within one stationary window. */
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-motion=reduced]) .desktop-shell:not([data-arriving]) > :is(.schedule-view,.main-workspace,.understanding-settings) {
-    animation: page-enter 205ms var(--ease-settle);
+    animation: page-enter 220ms var(--ease-settle);
+  }
+  :root:not([data-motion=reduced]) .desktop-shell:has(.nav-track[data-direction=up]) {
+    --page-travel: -6px;
+  }
+  :root:not([data-motion=reduced]) .desktop-shell:has(.nav-track[data-direction=down]) {
+    --page-travel: 6px;
+  }
+  :root:not([data-motion=reduced]) .schedule-dialog[open]:has(.event-fields) :is(.schedule-form:not([hidden]),.schedule-preview) {
+    animation: form-enter 175ms var(--ease-settle);
+  }
+  :root:not([data-motion=reduced]) .schedule-dialog[open] .schedule-preview { --form-travel: 6px;
   }
   :root:not([data-motion=reduced]) .desktop-shell .preferences-pane:not([hidden]) {
     animation: preference-enter 165ms var(--ease-settle);
@@ -24,7 +35,11 @@
   :root:not([data-motion=reduced]) .mimo-nav button:not(.nav-toggle) { overflow: clip; }
   :root:not([data-motion=reduced]) .nav-track[data-jump]::before {
     transition: none;
-    animation: pick-destination 175ms var(--ease-settle);
+    animation: pick-destination 185ms var(--ease-settle);
+  }
+  :root:not([data-motion=reduced]) .nav-track[data-jump=b]::before { animation-name: repick-destination; }
+  :root:not([data-motion=reduced]) .mimo-nav button[aria-current] > svg {
+    animation: selected-symbol 235ms var(--ease-settle);
   }
   :root:not([data-motion=reduced]) .shelf-trigger svg:last-child { transition: rotate 190ms var(--ease-settle); }
   :root:not([data-motion=reduced]) .desktop-shell .shelf-panel[data-surface] {
@@ -37,9 +52,15 @@
   }
 }
 .shelf-trigger[aria-expanded=true] svg:last-child { rotate: 180deg; }
-@keyframes page-enter { from { opacity: .64; translate: 0 4px; } }
+@keyframes page-enter { from { opacity: .76; translate: 0 var(--page-travel, 3px); } }
+@keyframes form-enter { from { opacity: .7; translate: var(--form-travel, -5px) 0; } }
+@keyframes selected-symbol {
+  from { transform: scale(.94); }
+  55% { transform: scale(1.055); }
+}
 @keyframes preference-enter { from { opacity: .66; translate: 4px 0; } }
 @keyframes pick-destination { from { opacity: .42; scale: .96; } }
+@keyframes repick-destination { from { opacity: .42; scale: .96; } }
 
 :root .main-window.desktop-shell .schedule-view.agenda {
   --memo-column: max(310px, 42.5532%);

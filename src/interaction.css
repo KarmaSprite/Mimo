@@ -33,7 +33,7 @@
   }
   :root:not([data-motion=reduced]) :is(.main-window,.quick-window) :is(button:enabled,summary):active:is(:hover,:focus-visible) {
     scale: var(--press-scale, 1);
-    transition-duration: 35ms;
+    transition-duration: 55ms;
     transition-timing-function: ease-out;
   }
   :root:not([data-motion=reduced]) :is(.mimo-nav button:not(.nav-toggle),.preferences-nav button,.context-menu button) > svg {
@@ -45,6 +45,17 @@
   }
   :root:not([data-motion=reduced]) :is(.agenda-check,.float-note):active:hover input:enabled { scale: .88; }
   :root:not([data-motion=reduced]) .context-menu button:enabled:active { transition-duration: 30ms; }
+  /* Keep the button boundary fixed. A dragged-out pointer releases only the symbol. */
+  :root:not([data-motion=reduced]) :is(.main-window,.quick-window) button.icon-button {
+    --press-scale: 1;
+  }
+  :root:not([data-motion=reduced]) :is(.main-window,.quick-window) .icon-button:not(.float-fold) > :is(svg,.brand-mark) {
+    transition: scale 190ms cubic-bezier(.2,.85,.25,1.25), color 120ms;
+  }
+  :root:not([data-motion=reduced]) :is(.main-window,.quick-window) .icon-button:enabled:active:is(:hover,:focus-visible) > :is(svg,.brand-mark) {
+    scale: .86;
+    transition-duration: 55ms;
+  }
 }
 
 /* Keep menu command labels on one axis, with a fixed column for symbols. */

@@ -24,7 +24,10 @@ export function Navigation({ current, narrow, toggle, choose, unread }: {
     if (!element || from === index) return;
     // Never sweep the highlight through unrelated destinations or the settings gap.
     const jump = Math.abs(index - from) > 1 || Math.max(index, from) === links.length - 1;
-    element.toggleAttribute('data-jump', jump);
+    element.dataset.direction = index < from ? 'up' : 'down';
+    // Consecutive long jumps need a fresh arrival, even in the same direction.
+    if (jump) element.dataset.jump = element.dataset.jump === 'a' ? 'b' : 'a';
+    else delete element.dataset.jump;
   }, [index]);
   return <nav className="mimo-nav" aria-label="主导航" onKeyDown={event => {
     if (event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing || event.keyCode === 229) return;

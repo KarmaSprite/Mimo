@@ -113,7 +113,7 @@ export function useWidgetLayout(mode: Mode | 'wide' | 'quick', loading: boolean,
       // than a full one, even after several changes of direction.
       const distance = Math.abs(height - previous.height);
       const span = Math.max(distance, Math.abs(height - previous.target));
-      const duration = widgetDuration(node) * (sameMode ? .66 : Math.sqrt(distance / span));
+      const duration = widgetDuration(node) * (sameMode ? .66 : (expanded ? 1 : .86) * Math.sqrt(distance / span));
       if (!duration) { finish(); return; }
       cancelTick();
       // The first WebView frame after idle can arrive well after the click.
@@ -128,7 +128,9 @@ export function useWidgetLayout(mode: Mode | 'wide' | 'quick', loading: boolean,
         previousTime = Math.max(previousTime, time);
         elapsed += Math.min(delta, 32);
         const progress = time - start > duration * 2 ? 1 : Math.min(1, elapsed / duration);
-        const remaining = (1 - progress) ** 2 * (1 + progress);
+        // Ease out without overshooting the measured bounds. A departing list should
+        // finish a little sooner, keeping its bottom edge close to the last fading row.
+        const remaining = (1 - progress) ** 2 * (1 + (expanded ? .85 : .5) * progress);
         report(Math.round(height + (previous.height - height) * remaining));
         if (!expanded && top) scroll.scrollTop = top * remaining;
         if (progress >= 1) { finish(); return; }

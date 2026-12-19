@@ -27,6 +27,19 @@ it('主导航按方向键只移动焦点，不触发页面或专注，中文输�
     expect(choose).not.toHaveBeenCalled();
     (document.activeElement as HTMLButtonElement).click();
     expect(choose).toHaveBeenCalledExactlyOnceWith('schedule');
+    const track = host.querySelector<HTMLElement>('.nav-track')!;
+    const select = (current: 'notes' | 'today' | 'schedule') =>
+      act(() => root.render(<Navigation current={current} narrow={false} toggle={() => {}} choose={choose} />));
+    select('notes');
+    const first = track.dataset.jump;
+    expect(first).toBeDefined();
+    expect(track.dataset.direction).toBe('down');
+    select('today');
+    expect(track.dataset.jump).not.toBe(first);
+    expect(track.dataset.direction).toBe('up');
+    select('schedule');
+    expect(track.dataset.jump).toBeUndefined();
+    expect(document.activeElement).toBe(host.querySelector('.nav-schedule'));
   } finally {
     act(() => root.unmount());
     host.remove();
