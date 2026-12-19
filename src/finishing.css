@@ -51,6 +51,10 @@
   :root .agenda .agenda-left .schedule-timed-row.is-current { padding: 12px 13px 14px; }
 }
 
+@media (max-height: 550px) {
+  :root .preferences-pane .resident-settings .preference-heading:first-of-type { display: none; }
+}
+
 :root .quick-window .float-content .float-bar:has(.float-fold) { gap: 3px; }
 :root .quick-window .float-content .float-bar:has(.float-fold) h1 { gap: 4px; font-size: 13px; }
 :root .quick-window .float-content .float-bar:has(.float-fold) h1 span { font-size: 12px; }

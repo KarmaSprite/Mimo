@@ -113,6 +113,11 @@ export default function ActivityPage({ data, today, initialPin, onInspect }: {
   const awards = Object.values(data.pins).filter(d => d >= week.start && d <= week.end && d <= today).length;
   const current = data.days.find(d => d.day === today) ?? emptyDay;
   const total = data.days.reduce((sum, d) => sum + d.completed, 0);
+  const recent = pins.flatMap(pin => {
+    const win = history.get(pin.code)?.find(win => win.day <= today);
+    return win ? [{ pin, win, when: win.day + (win.minute ?? '') }] : [];
+  }).sort((a, b) => b.when.localeCompare(a.when))[0];
+  const featured = recent?.pin ?? pins[0];
   return <div className="activity-inner">
     <header><h1 id="activity-heading">统计</h1>
       <button type="button" className="icon-button" aria-label="统计说明" title="统计说明" onClick={() => explain(true)}><Info size={17}/></button>
@@ -128,11 +133,19 @@ export default function ActivityPage({ data, today, initialPin, onInspect }: {
       </div>
       <Trends history={history} data={data} today={today} inspect={inspect} />
     </div>
-    <section className="week-recap" aria-label="每周回顾">
+    <button type="button" className="recent-pin" aria-haspopup="dialog" onClick={() => inspect(featured)}>
+      <Medal pin={featured} earned={!!recent} />
+      <span><small>{recent ? '最近获得' : '第一枚勋章'}</small>
+        <b>{featured.name}</b></span>
+      <span>{recent ? [recent.win.day, recent.win.minute].filter(Boolean).join(' ') : featured.rule}</span>
+      <ChevronRight size={16} aria-hidden="true" />
+    </button>
+    <details className="week-recap">
+      <summary>每周回顾</summary>
       <button type="button" className="button subtle" onClick={() => setLastWeek(v => !v)}>{lastWeek ? '返回本周' : '查看上周'}</button>
       <h2>{lastWeek ? '上周' : '本周'}回顾 <small>{week.start.slice(5).replace('-', '.')} – {week.end.slice(5).replace('-', '.')}</small></h2>
       <p>{week.days ? week.days + ' 天有足迹　完成 ' + week.completed + ' 项　记录 ' + week.recorded + ' 条　专注 ' + focusTime(week.focusMs) : '这周还没有活动记录'}{awards > 0 && '　获得 ' + awards + ' 枚勋章'}</p>
-    </section>
+    </details>
     <PinCollection history={history} today={today} data={data} pin={pin} inspect={inspect} />
     {info && <ScheduleDialog title="统计说明" busy={false} dismissOutside onClose={() => explain(false)}>
       <div className="activity-info">

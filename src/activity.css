@@ -184,7 +184,18 @@
   .activity-inner button[aria-pressed=true] { outline: 2px solid Highlight; }
   .mimo-medal { forced-color-adjust: none; }
 }
-.week-recap { margin: 22px 0 8px; padding: 0 2px; line-height: 1.65; }
+.activity-inner .recent-pin {
+  display: flex; width: 100%; align-items: center; gap: 12px;
+  background: transparent; color: var(--ink); border: none; text-align: left;
+  margin: 14px 0 0; padding: 7px 6px; border-radius: 12px; min-height: 58px;
+}
+.recent-pin span:first-of-type { display: grid; gap: 3px; flex: 1; font-size: 15px; }
+.recent-pin .mimo-medal { width: 45px; height: 47px; flex: none; }
+.recent-pin small, .recent-pin span + span { color: var(--secondary); font-size: 13px; }
+.recent-pin b { font-weight: 600; }
+.activity-inner .recent-pin:hover, .week-recap summary:hover { background: var(--hover); }
+.week-recap summary { padding: 8px; border-radius: 9px; cursor: pointer; font-size: 14px; }
+.week-recap { margin: 6px 0 8px; padding: 0 2px; line-height: 1.65; }
 .week-recap h2 { margin: 0; font-size: 16px; }
 .week-recap button { float: right; }
 .week-recap small, .week-recap p { font-size: 13px; font-weight: 450; margin: 4px 0; opacity: .8; }

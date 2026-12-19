@@ -275,6 +275,20 @@ describe('右侧补时间', () => {
     }) });
   });
 
+  it('Esc 暂收补问，继续后保留时间，输入法回车不提交', async () => {
+    await save();
+    await fill('六点到十点');
+    const field = container.querySelector('input')!;
+    await act(async () => {
+      field.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Enter', isComposing: true }));
+      field.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Escape' }));
+    });
+    expect(container.querySelector('input')).toBeNull();
+    await act(async () => container.querySelector<HTMLButtonElement>('.time-resume')!.click());
+    expect(container.querySelector('input')?.value).toBe('六点到十点');
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
   it('关闭后只在周六显示时间待定，重开使用原备忘，确认一次可撤销', async () => {
     await save();
     expect(container.textContent).toContain('周六晚上');

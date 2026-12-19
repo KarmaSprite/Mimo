@@ -21,6 +21,7 @@ interface Question {
   id: string;
   rev: number;
   title: string;
+  original: string;
   period: string;
   day: string;
   range: TimeRange | null;
@@ -33,6 +34,7 @@ function questionFor(memo: Memo, day: string, intent: ReturnType<typeof memoInte
   const work = intent.kind === 'work' ? intent : null;
   return {
     id: memo.id, rev: memo.rev, day, reference: memoReference(memo),
+    original: (memo.plain.trim() || memo.title.trim()).slice(0, 100),
     title: work?.title ?? (memo.title.trim() || memo.plain.trim()).slice(0, 80),
     period: work?.period ?? '', range: work?.range ?? null, ambiguous: work?.ambiguous,
   };
@@ -95,21 +97,32 @@ export function useTimePrompt(onChanged?: () => void) {
   return { saved, panel, close };
 }
 
+// A page switch unmounts the footer. Keep edits only for this live question.
+// Never cache source text, preview tokens or conflict data in storage.
+type ReplyDraft = { context: TimeDraft; reply: string; picked: TimeRange; manual: boolean };
+const drafts = new WeakMap<Question, ReplyDraft>();
+
 function TimePrompt({ question, close, onChanged }: {
   question: Question;
   close: () => void;
   onChanged?: () => void;
 }) {
   const { id, rev, title } = question;
-  const [context, setContext] = useState<TimeDraft>({ day: question.day, period: question.period, range: question.range });
+  const [resume] = useState(() => drafts.get(question));
+  const [paused, pause] = useState(false);
+  const [context, setContext] = useState<TimeDraft>(resume?.context ?? { day: question.day, period: question.period, range: question.range });
   const replyField = useRef<HTMLInputElement>(null);
-  const [manual, setManual] = useState(!!question.range);
-  const [picked, setPicked] = useState<TimeRange>(question.range ?? { start: '', end: '' });
-  const [reply, setReply] = useState(question.ambiguous ?? '');
+  const [manual, setManual] = useState(resume?.manual ?? !!question.range);
+  const [picked, setPicked] = useState<TimeRange>(resume?.picked ?? question.range ?? { start: '', end: '' });
+  const [reply, setReply] = useState(resume?.reply ?? question.ambiguous ?? '');
   const [conflict, setConflict] = useState<SchedulePreview | null>(null);
   const [result, setResult] = useState<{ undoId: string | null; duplicate: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  useLayoutEffect(() => {
+    if (result) drafts.delete(question);
+    else drafts.set(question, { context, reply, manual, picked });
+  }, [context, manual, picked, question, reply, result]);
   const pending = useRef(false);
   const active = useRef(true);
   const parsed = timeAnswer(manual ? '' : reply, question.reference, context);
@@ -132,7 +145,7 @@ function TimePrompt({ question, close, onChanged }: {
   useLayoutEffect(() => {
     if (conflict) form.current?.querySelector<HTMLButtonElement>('.time-prompt-actions button')?.focus({ preventScroll: true });
     else if (!result) form.current?.querySelector('input')?.focus({ preventScroll: true });
-  }, [manual, conflict, result]);
+  }, [manual, conflict, result, paused]);
 
   useLayoutEffect(() => {
     if (!busy && error && !result) form.current?.querySelector('input')?.focus({ preventScroll: true });
@@ -149,7 +162,9 @@ function TimePrompt({ question, close, onChanged }: {
     // Return to the sibling editor only for a user-initiated dismissal.
     const field = form.current?.closest('.agenda-bottom')?.querySelector<HTMLTextAreaElement>('.entry textarea');
     close();
-    if (!question.finishCapture) field?.focus({ preventScroll: true });
+    if (!question.finishCapture) queueMicrotask(() => {
+      if (field?.isConnected) field.focus({ preventScroll: true });
+    });
     if (!result) question.finishCapture?.();
   }
 
@@ -213,6 +228,15 @@ function TimePrompt({ question, close, onChanged }: {
     setError('');
   }
 
+  function defer() {
+    if (question.finishCapture || result || conflict) { dismiss(); return; }
+    const field = form.current?.closest('.agenda-bottom')?.querySelector<HTMLTextAreaElement>('.entry textarea');
+    pause(true);
+    queueMicrotask(() => field?.focus({ preventScroll: true }));
+  }
+  if (paused) return <button type="button" className="button subtle time-resume"
+    onClick={() => pause(false)}>继续补充时间 · {title}</button>;
+
   const prompt = range?.start ? title + ' · 确认时间'
     : /^(?:上班|上课|开会|值班|加班|面试|答辩|考试)$/.test(title) ? '几点' + title + '？' : title + '几点开始？';
   return (
@@ -220,10 +244,15 @@ function TimePrompt({ question, close, onChanged }: {
       onInvalid={event => fieldError(event, setError)}
       data-receipt={!!result} aria-busy={busy}
       onKeyDown={(event) => {
-        if (event.defaultPrevented || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+        if (event.defaultPrevented) return;
+        if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
         if (event.key === 'Enter' && (event.repeat || busy)) { event.preventDefault(); return; }
-        if (event.key === 'Escape' && !busy) { event.preventDefault(); dismiss(); }
+        if (event.key === 'Escape' && !busy) { event.preventDefault(); defer(); }
       }}>
+      {!result && <div className="time-source">
+        <span title={question.original}>{question.original}</span>
+        {!question.finishCapture && <button type="button" className="button subtle" disabled={busy} onClick={defer}>另记一条</button>}
+      </div>}
       <div className="time-prompt-head">
         <strong role="status">{result ? (result.duplicate ? '日程中已有这项安排' : '已加入日程')
           : conflict ? date + ' · 时间冲突' : date + (range?.start ? '' : period) + '，' + prompt}</strong>

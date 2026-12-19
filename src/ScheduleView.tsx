@@ -221,12 +221,6 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
   }, []);
   const [historyDay, setHistoryDay] = useState('');
   const [weekOpen, showWeek] = useState(false);
-  useLayoutEffect(() => {
-    if (requestWeek && visible && !busy) {
-      showWeek(true);
-      onWeekShown?.();
-    }
-  });
   const [day, setDay] = useState(() => position.followsToday ? localDay() : position.day || localDay());
   const previousToday = useRef(localDay());
 
@@ -240,6 +234,12 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
   const [standalone, setStandalone] = useState(false);
   const [undo, setUndo] = useState<Undo | null>(null);
   const [busy, setBusy] = useState(false);
+  useLayoutEffect(() => {
+    if (requestWeek && visible && !busy) {
+      showWeek(true);
+      onWeekShown?.();
+    }
+  }, [requestWeek, visible, busy, onWeekShown]);
   const [message, setMessage] = useState<{ text: string; error?: boolean; undoId?: string | null; reverted?: boolean } | null>(null);
   const [dragTarget, setDragTarget] = useState<{ key: string; id: string; after: boolean } | null>(null);
   const [planningDrag, setPlanningDrag] = useState<{ key: string; item: ScheduleItem } | null>(null);

@@ -108,8 +108,8 @@ export function UnderstandingSettings({ onBack, onChanged }: { onBack: () => voi
           onClick={() => setSection(key)}><Icon size={17} />{label}</button>)}
       </nav>
       <div id="settings-appearance" className="preferences-pane" hidden={section !== 'appearance'}>
-        <GreetingSettings />
         <ResidentSettings />
+        <GreetingSettings />
       </div>
       <div id="settings-home" className="preferences-pane" hidden={section !== 'home'}><HomeSettings /></div>
       <div id="settings-courses" className="preferences-pane" hidden={section !== 'courses'}><CourseImportSettings /></div>

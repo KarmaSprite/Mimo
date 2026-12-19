@@ -17,6 +17,11 @@
   font-variant-numeric: tabular-nums;
 }
 
+.agenda-bottom:has(.time-prompt[data-receipt=false]) .entry { display: none; }
+.time-source { display: flex; align-items: center; gap: 8px; color: var(--secondary); font-size: 13px; }
+.time-source span { flex: 1; min-width: 0; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.time-source button { flex: none; color: var(--accent); }
+
 .time-prompt-head, .time-prompt-controls, .time-prompt-actions {
   display: flex;
   gap: 6px;
@@ -83,3 +88,4 @@
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-motion=reduced]) .time-options { animation: ask-time 150ms var(--ease-settle); }
 }
+.agenda-bottom .time-resume { max-width: 100%; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
