@@ -639,7 +639,24 @@ describe('G06 悬浮窗', () => {
     await click('重试');
     expect(find('.activity-totals strong').textContent).toBe('0');
     expect(find('.pins-heading').textContent).toContain('已获得 0 / 25');
+    expect(find('.recent-pin').textContent).toContain('累计勾选完成 1 项待办');
     expect(host.querySelector('.mimo-medal[data-earned=true]')).toBeNull();
+  });
+
+  it('日程一次打开一周，选明天再回今天，右栏草稿保留', async () => {
+    await act(async () => root.render(<MainWindow desktop initialPage="schedule" />));
+    const input = find<HTMLTextAreaElement>('.entry textarea');
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input, '待确认的时间');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => find<HTMLButtonElement>('.nav-schedule').click());
+    expect(host.querySelectorAll('.week-day')).toHaveLength(7);
+    await act(async () => find<HTMLButtonElement>('.week-day[aria-current=date] + .week-day').click());
+    expect(find('#schedule-title').textContent).toBe('明天');
+    await act(async () => find<HTMLButtonElement>('.nav-today').click());
+    expect(find('#schedule-title').textContent).toBe('今天');
+    expect(find<HTMLTextAreaElement>('.entry textarea').value).toBe('待确认的时间');
   });
 
   it('统计独立导航，能回顾当日完成和勋章，返回时保留未发送的草稿', async () => {
@@ -654,6 +671,9 @@ describe('G06 悬浮窗', () => {
     expect(find('.nav-stats').getAttribute('aria-current')).toBe('page');
     expect(host.querySelector('.schedule-view')).toBeNull();
     expect(find('.activity-totals').textContent).toContain('累计完成1 项');
+    expect(find('.recent-pin').textContent).toContain('第一步');
+    expect(find('.recent-pin').textContent).toContain('2026-12-14');
+    expect(find<HTMLDetailsElement>('.week-recap').open).toBe(false);
     expect(find('.activity-totals').textContent).toContain('15 分钟');
     await click('月');
     expect(host.querySelectorAll('.bar-plot button')).toHaveLength(31);
