@@ -215,11 +215,16 @@ fn hide_window(window: WebviewWindow) -> tauri::Result<()> {
 #[tauri::command]
 fn open_main(app: AppHandle, memo_id: Option<String>) -> tauri::Result<()> {
     if let Some(main) = app.get_webview_window("main") {
-        if main.is_minimized()? {
+        // Prepare the renderer before Windows starts restoring the taskbar thumbnail.
+        let hidden = !main.is_visible()?;
+        let minimized = main.is_minimized()?;
+        if hidden || minimized {
+            background_memory(&main, false);
+        }
+        if minimized {
             main.unminimize()?;
         }
-        if !main.is_visible()? {
-            background_memory(&main, false);
+        if hidden {
             main.show()?;
         }
         resident::main_visibility(&app, true);
@@ -433,6 +438,14 @@ pub fn run() {
                             .unwrap()
                             .origins
                             .clear();
+                    }
+                }
+            }
+            WindowEvent::Focused(true) if window.label() == "main" => {
+                // A taskbar restore can bypass open_main.
+                if let Some(main) = window.app_handle().get_webview_window("main") {
+                    if main.is_visible().unwrap_or(false) && !main.is_minimized().unwrap_or(true) {
+                        background_memory(&main, false);
                     }
                 }
             }

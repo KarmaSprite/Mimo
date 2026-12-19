@@ -156,9 +156,13 @@ pub(super) fn position(
             .ok()
             .and_then(|p| window.monitor_from_point(p.x, p.y).ok().flatten())
     };
+    // A monitor may still be enumerated with a zero work area after resume.
+    // Prefer the current usable screen during the transition, preserving the saved anchor.
+    let valid = |monitor: &Monitor| usable(area(monitor), monitor.scale_factor());
     let display = preferred
-        .or_else(|| window.primary_monitor().ok().flatten())
-        .or_else(|| window.current_monitor().ok().flatten())
+        .filter(valid)
+        .or_else(|| window.current_monitor().ok().flatten().filter(valid))
+        .or_else(|| window.primary_monitor().ok().flatten().filter(valid))
         .ok_or("monitor_unavailable")?;
     if !usable(area(&display), display.scale_factor()) {
         return Err("monitor_unavailable".into());
@@ -176,8 +180,12 @@ pub(super) fn position(
             .set_position(PhysicalPosition::new(target.x, target.y))
             .map_err(|_| "move_failed")?;
     }
-    // Recheck the actual size after crossing monitors (WM_DPICHANGED).
-    let now = bounds(window).map_err(|_| "window_unavailable")?;
+    // Recheck the size only when WM_DPICHANGED could have run during the move.
+    let now = if (old.x, old.y) != (target.x, target.y) {
+        bounds(window).map_err(|_| "window_unavailable")?
+    } else {
+        old
+    };
     if (now.w, now.h) != (target.w, target.h) {
         window
             .set_size(PhysicalSize::new(target.w as u32, target.h as u32))
