@@ -28,6 +28,7 @@ export function Choice({ children, ...props }: SelectHTMLAttributes<HTMLSelectEl
   const [menu, setMenu] = useState<Menu | null>(null);
   const { shown, surface, dismissNow } = useSurface(menu, !props.disabled);
   const [cursor, setCursor] = useState(0);
+  const search = useRef({ text: '', time: 0 });
   useLayoutEffect(() => {
     const select = field.current;
     setTitle(select?.selectedOptions[0]?.text ?? '请选择');
@@ -35,15 +36,19 @@ export function Choice({ children, ...props }: SelectHTMLAttributes<HTMLSelectEl
     setName(label?.firstChild?.nodeType === Node.TEXT_NODE ? label.firstChild.textContent?.trim() ?? '' : '');
   }, [children, props.value]);
 
-  function show() {
+  function show(edge?: string) {
     const select = field.current;
     const button = trigger.current;
     if (!button || !select || button.matches(':disabled')) return;
     const items = Array.from(select.options, (item) => ({ name: item.text, disabled: item.disabled }));
-    if (!items.length) return;
+    const first = items.findIndex(item => !item.disabled);
+    if (first < 0) return;
+    search.current.text = '';
     setMenu({ items, container: button.closest('dialog') ?? document.body });
-    setCursor(select.selectedIndex >= 0 && !items[select.selectedIndex].disabled ? select.selectedIndex :
-      Math.max(0, items.findIndex((item) => !item.disabled)));
+    let last = items.length - 1;
+    while (items[last].disabled) last--;
+    setCursor(edge === 'Home' ? first : edge === 'End' ? last :
+      select.selectedIndex >= 0 && !items[select.selectedIndex].disabled ? select.selectedIndex : first);
   }
 
   const close = () => setMenu(null);
@@ -124,9 +129,27 @@ export function Choice({ children, ...props }: SelectHTMLAttributes<HTMLSelectEl
         if (e.repeat && ['Enter', ' '].includes(e.key)) { e.preventDefault(); return; }
         if (e.key === 'Tab') { close(); return; }
         if (e.key === 'Escape' && menu) { e.preventDefault(); e.stopPropagation(); close(); return; }
+        if (menu && !e.altKey && !e.ctrlKey && !e.metaKey && e.key.length === 1 && e.key !== ' ') {
+          e.preventDefault();
+          const now = performance.now();
+          const key = e.key.toLocaleLowerCase();
+          const prior = now - search.current.time < 650 ? search.current.text : '';
+          const text = prior === key ? key : prior + key;
+          search.current = {text, time: now};
+          const offset = text.length > 1 ? 0 : 1;
+          for (let i = 0; i < menu.items.length; i++) {
+            const index = (cursor + i + offset) % menu.items.length;
+            const item = menu.items[index];
+            if (!item.disabled && item.name.toLocaleLowerCase().startsWith(text)) {
+              setCursor(index);
+              break;
+            }
+          }
+          return;
+        }
         if (!['ArrowUp', 'ArrowDown', 'Home', 'End', 'Enter', ' '].includes(e.key)) return;
         e.preventDefault();
-        if (!menu) { show(); return; }
+        if (!menu) { show(e.key); return; }
         if (e.key === 'Enter' || e.key === ' ') { choose(cursor); return; }
         const delta = e.key === 'ArrowUp' || e.key === 'End' ? -1 : 1;
         let next = e.key === 'Home' ? -1 : e.key === 'End' ? menu.items.length : cursor;

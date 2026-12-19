@@ -38,6 +38,12 @@ it('选择菜单支持键盘、取消、禁用项和点选，不会触发表单�
     window.dispatchEvent(new Event('resize'));
     expect(menu.style.top).toBe(window.innerHeight - 60 - 5 - (3 * 34 + 12) + 'px');
     await key('Escape');
+    await key('End');
+    const active = () => document.getElementById(button.getAttribute('aria-activedescendant')!)?.textContent;
+    expect(active()).toBe('置顶');
+    await key('桌');
+    expect(active()).toBe('桌面');
+    await key('Escape');
     expect(changed).not.toHaveBeenCalled();
     await act(async () => button.click());
     await key('ArrowDown');

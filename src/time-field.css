@@ -82,10 +82,9 @@
 .time-values [aria-selected=true] { background: var(--selected); color: var(--accent); font-weight: 650; }
 .time-picker [data-active=true] [aria-selected=true] { color: var(--paper); background: var(--accent); }
 @media (prefers-reduced-motion: no-preference) {
-  :root:not([data-motion=reduced]) .time-picker:popover-open { animation: time-appear 150ms cubic-bezier(.16,1,.3,1); }
+  /* The shared surface transition handles entry, reversal and dismissal. */
   .time-field > input { transition: border-color 140ms, background-color 140ms; }
 }
-@keyframes time-appear { from { opacity: .6; transform: scale(.97); } }
 @media (forced-colors: active) {
   .time-picker, :root .time-field > input { background: Canvas; border: 1px solid CanvasText; }
   :root .time-field > input:focus, .time-picker [aria-selected=true] { outline: 2px solid Highlight; outline-offset: -2px; }

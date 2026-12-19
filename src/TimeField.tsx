@@ -1,3 +1,4 @@
+import { useSurface } from './useSurface';
 import { Clock3 } from 'lucide-react';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
@@ -27,6 +28,7 @@ function position(field: HTMLInputElement, panel: HTMLDivElement) {
   const height = Math.min(window.innerHeight - 16, 44 + Math.min(5, Math.max(2, rows)) * 32);
   const left = Math.max(8, Math.min(box.left, window.innerWidth - panel.offsetWidth - 8));
   const top = Math.max(8, Math.min(window.innerHeight - height - 8, flip ? box.top - height - 6 : box.bottom + 6));
+  panel.style.transformOrigin = Math.min(panel.offsetWidth, Math.max(0, box.left + box.width / 2 - left)) + 'px ' + (flip ? 'bottom' : 'top');
   Object.assign(panel.style, { left: left + 'px', top: top + 'px', height: height + 'px' });
 }
 
@@ -35,6 +37,7 @@ export function TimeField({ value, onChange, ...props }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const popup = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<{ host: HTMLElement; original: string } | null>(null);
+  const { shown, surface, dismissNow } = useSurface(menu, !props.disabled);
   const [column, setColumn] = useState(0);
   const [partial, setPartial] = useState('');
   const clock = valid.test(value) ? value : '00:00';
@@ -91,15 +94,19 @@ export function TimeField({ value, onChange, ...props }: Props) {
     }
     document.addEventListener('pointerdown', outside, true);
     document.addEventListener('scroll', outside, true);
-    window.addEventListener('blur', close);
-    menu.host.addEventListener('close', close);
+    function discard() { dismissNow(); close(); }
+    function visibility() { if (document.hidden) discard(); }
+    document.addEventListener('visibilitychange', visibility);
+    window.addEventListener('blur', discard);
+    menu.host.addEventListener('close', discard);
     return () => {
       document.removeEventListener('pointerdown', outside, true);
       document.removeEventListener('scroll', outside, true);
-      window.removeEventListener('blur', close);
-      menu.host.removeEventListener('close', close);
+      document.removeEventListener('visibilitychange', visibility);
+      window.removeEventListener('blur', discard);
+      menu.host.removeEventListener('close', discard);
     };
-  }, [menu]);
+  }, [menu, dismissNow]);
 
   useLayoutEffect(() => {
     const panel = popup.current;
@@ -113,6 +120,7 @@ export function TimeField({ value, onChange, ...props }: Props) {
   }, [menu]);
 
   useLayoutEffect(() => {
+    if (!menu) return;
     popup.current?.querySelectorAll<HTMLElement>('[aria-selected=true]').forEach((row) => {
       const list = row.parentElement!;
       list.scrollTop = row.offsetTop - (list.clientHeight - row.offsetHeight) / 2;
@@ -136,7 +144,7 @@ export function TimeField({ value, onChange, ...props }: Props) {
         write(text.replace(/^(\d{2})(\d{2})$/, '$1:$2').replace(/^(\d):(\d{2})$/, '0$1:$2'));
       }} />
     <Clock3 aria-hidden="true" size={15} />
-    {menu && createPortal(<div ref={popup} popover="manual" role="listbox" className="time-picker"
+    {shown && createPortal(<div {...surface} ref={popup} popover="manual" role="listbox" className="time-picker"
       id={id} aria-label="选择时间" aria-multiselectable="true"
       onPointerDown={(event) => event.preventDefault()}
       onClick={(event) => { event.preventDefault(); event.stopPropagation(); }}>
@@ -152,6 +160,6 @@ export function TimeField({ value, onChange, ...props }: Props) {
               }}>{pad(number)}</div>)}
         </div>
       </div>)}
-    </div>, menu.host)}
+    </div>, shown.host)}
   </span>;
 }

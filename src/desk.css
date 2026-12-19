@@ -125,7 +125,6 @@
 :root input[type=number]::-webkit-inner-spin-button { appearance: none; }
 .shelf { position: relative; display: flex; justify-content: flex-end; }
 .shelf .shelf-trigger { gap: 6px; font-size: 13px; color: var(--secondary); }
-.shelf-trigger[aria-expanded=true] svg:last-child { transform: rotate(180deg); }
 .shelf-panel { position: absolute; bottom: 36px; left: 0; right: 0; max-height: 46vh; overflow-y: auto; z-index: 12; }
 .shelf-panel > header, .shelf-row { display: flex; align-items: center; padding: 3px 5px; }
 .shelf-panel h3 { margin: 0 auto 0 8px; font-size: 16px; }
@@ -194,7 +193,7 @@
     animation: desk-pop 165ms cubic-bezier(.16,.85,.32,1); transform-origin: 50% 20%;
   }
   .shelf-panel { animation: desk-rise 235ms cubic-bezier(.17,.84,.27,1); transform-origin: bottom; }
-  .shelf-trigger svg, .entry {
+  .entry {
     transition: background-color 160ms ease-out, border-color 160ms ease-out,
       box-shadow 160ms ease-out, transform 220ms var(--ease-settle);
   }

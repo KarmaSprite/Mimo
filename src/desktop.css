@@ -388,3 +388,20 @@
 @media (prefers-reduced-transparency: reduce) {
   :root.acrylic[data-glass=on] .main-window.desktop-shell { background: var(--canvas); }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion=reduced]) .window-frame-actions button {
+    transition: background-color 110ms ease-out, color 90ms;
+  }
+  :root:not([data-motion=reduced]) .window-frame-actions svg {
+    transition: scale 170ms var(--ease-settle);
+  }
+  :root:not([data-motion=reduced]) .window-frame-actions button:active:hover svg {
+    scale: .87;
+    transition-duration: 50ms;
+  }
+  :root:not([data-motion=reduced]) .window-frame-actions button:nth-child(2) svg {
+    animation: frame-change 145ms ease-out;
+  }
+}
+@keyframes frame-change { from { opacity: .45; transform: translateY(1px); } }
