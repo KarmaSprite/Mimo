@@ -47,7 +47,7 @@ type PlanPanel = { kind: 'plan'; intent?: PlanIntent; data?: PlanPreview };
 type Panel =
   | { kind: 'form'; item?: ScheduleItem }
   | { kind: 'goal'; item: ScheduleItem }
-  | { kind: 'preview'; data: PreviewData }
+  | { kind: 'preview'; data: PreviewData; item?: ScheduleItem }
   | PlanPanel;
 type DayResult = { key: string; data: ScheduleData | null; revision: number };
 type Undo = { id: string; day: string };
@@ -159,7 +159,7 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
   const [standalone, setStandalone] = useState(false);
   const [undo, setUndo] = useState<Undo | null>(null);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ text: string; error?: boolean; undoId?: string | null } | null>(null);
+  const [message, setMessage] = useState<{ text: string; error?: boolean; undoId?: string | null; reverted?: boolean } | null>(null);
   const [dragTarget, setDragTarget] = useState<{ key: string; id: string; after: boolean } | null>(null);
   const [planningDrag, setPlanningDrag] = useState<{ key: string; item: ScheduleItem } | null>(null);
   const [recommend, setRecommend] = useState(suggestionsEnabled);
@@ -419,7 +419,7 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
   function requestPreview(input: ScheduleDraft) {
     void run(async () => {
       const data = await previewSchedule(input);
-      if (currentKey.current === key) openPanel({ kind: 'preview', data });
+      if (currentKey.current === key) openPanel({ kind: 'preview', data, item: panel?.kind === 'form' ? panel.item : undefined });
     }, '暂时无法生成预览，请重试。');
   }
 
@@ -468,7 +468,7 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
       }
       if (!present.current) return;
       setUndo(null);
-      setMessage({ text: '已撤销安排。' });
+      setMessage({ text: '已撤销安排。', reverted: true });
       if (day === change.day) refresh();
       else pickDay(change.day);
     }, '暂时无法撤销这项安排。');
@@ -1032,7 +1032,7 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
           position.scrollTop = event.currentTarget.scrollTop;
           pendingScroll.current = position.scrollTop;
         }}>
-          {visible && !panel && message && !undoMessage && feedback(message.text, message.error)}
+          {visible && !panel && message && !undoMessage && !message.reverted && feedback(message.text, message.error)}
           {visible && view?.cancelledCourseReview && feedback('已停课的课程在来源中有变动。请核对当天课表，本地仍保留停课记录。')}
           {invalidated && !message && feedback(errorText('stale_revision', ''), true)}
           {visible && planningDrag?.key === key && <PlannerDrop item={planningDrag.item} day={day} now={now}
@@ -1041,20 +1041,22 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
               endPlanningDrag();
               removeFromPlan(planningDrag.item);
             }} />}
-          {visible && undo && <div className="schedule-undo">
-            <span role="status">{undoMessage ?? '上次日程变更'}</span>
-            <button type="button" className="button subtle" disabled={busy} onClick={() => revert(undo)}><Undo2 size={15} />撤销</button>
-          </div>}
           {visible && view && suggestedItems.length > 0 && <PlannerSuggestions key={day} day={day} items={suggestedItems} busy={busy}
             onPlace={openPlacement} onDragStart={startPlanningDrag} onDragEnd={endPlanningDrag} />}
           {content}
           {visible && loaded && !view && <button type="button" className="button subtle" onClick={refresh}>重新读取</button>}
         </div>
-        <footer className="agenda-actions">
+        <footer className="agenda-actions" data-undo={!!undo || undefined}>
+          {visible && !panel && message?.reverted && <span className="schedule-reverted" role="status">{message.text}</span>}
           {!quickNote && <button type="button" className="button subtle" onClick={onCompose}><NotebookPen size={15} />记备忘</button>}
           {canPlan && <button type="button" className="button subtle" aria-label="调整安排" disabled={busy || !view} onClick={() => openPanel({ kind: 'plan', intent: { kind: 'adjust' } })}>
             <Shuffle size={15} />调整安排
           </button>}
+          {visible && undo && <div className="schedule-undo">
+            <span role="status" className="sr-only">{undoMessage ?? '上次日程变更'}</span>
+            <button type="button" className="button subtle" title={undoMessage ?? '撤销上次日程变更'}
+              disabled={busy} onClick={() => revert(undo)}><Undo2 size={15} />撤销</button>
+          </div>}
           <button type="button" className="button subtle add-schedule" aria-label="添加日程" disabled={busy} onClick={() => openPanel({ kind: 'form' })}><Plus size={18} />添加日程</button>
         </footer>
       </section>
@@ -1108,10 +1110,11 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
           : '排程预览'
       } busy={busy} onClose={closePanel}>
         {message?.error && feedback(message.text, true)}
-        {standalone && <ScheduleForm day={day} busy={busy} hidden={panel.kind !== 'form'} onPreview={requestPreview} onClose={closePanel} />}
-        {!standalone && panel.kind === 'form' && <ScheduleForm day={day} item={panel.item} busy={busy} onPreview={requestPreview} onClose={closePanel} />}
+        {(panel.kind === 'form' || panel.kind === 'preview') && <ScheduleForm day={day} item={panel.item}
+          busy={busy} hidden={panel.kind === 'preview'} onPreview={requestPreview} onClose={closePanel} />}
         {panel.kind === 'goal' && <GoalDateForm item={panel.item} busy={busy} onSave={(date) => savePlan(panel.item, date, panel.item.done)} onClose={closePanel} />}
-        {panel.kind === 'preview' && <SchedulePreview preview={panel.data} busy={busy} onConfirm={() => confirm(panel.data)} onClose={closePanel} />}
+        {panel.kind === 'preview' && <SchedulePreview preview={panel.data} busy={busy}
+          onBack={() => openPanel({ kind: 'form', item: panel.item })} onConfirm={() => confirm(panel.data)} onClose={closePanel} />}
         {panel.kind === 'plan' && panel.intent && <PlannerEditor intent={panel.intent} day={day} now={now} busy={busy}
           hidden={Boolean(panel.data)} onPreview={(input) => requestPlan(input, panel.intent)} onClose={closePanel} />}
         {panel.kind === 'plan' && panel.data && <PlannerPreview data={panel.data} day={day} busy={busy}

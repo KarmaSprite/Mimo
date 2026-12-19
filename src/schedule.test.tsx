@@ -306,6 +306,12 @@ describe('G04 日程页 DOM 交互', () => {
     expect(container.querySelector('dialog')).toBeNull();
 
     await fill();
+    await click(button('返回修改', dialog()));
+    expect(field('地点').value).toBe('西厅');
+    expect(field('开始时间').value).toBe('11:30');
+    expect(field('提前提醒').value).toBe('0');
+    expect(invoke).not.toHaveBeenCalledWith('schedule_confirm', expect.anything());
+    await click(button('查看预览', dialog()));
     await click(button('确认变更', dialog()));
     expect(invoke).toHaveBeenCalledWith('schedule_confirm', { token: 'preview-1' });
     const conflicts = [...container.querySelectorAll('.schedule-event.is-conflict')].map((entry) => entry.textContent);

@@ -890,6 +890,18 @@ kbd {
   line-height: 1.4;
 }
 :root .event-fields > label:first-child input { font-size: var(--type-item); font-weight: 500; }
+@media (forced-colors: none) {
+  :root .event-fields label input:not(:focus,:user-invalid,[aria-invalid=true]) {
+    border-color: transparent;
+    background: color-mix(in srgb, var(--ink) 5%, var(--paper));
+  }
+  :root .event-fields label input:enabled:hover:not(:focus,:user-invalid,[aria-invalid=true]) { border-color: var(--line); }
+  :root .event-fields label input:focus { background: var(--paper); border-color: var(--accent); }
+  :root .event-fields label input:disabled { opacity: .6; }
+  :root .event-fields label input:is(:user-invalid,[aria-invalid=true]) { border-color: var(--danger); }
+  .event-fields label { font-weight: 400; }
+  .schedule-dialog:has(.event-fields) .schedule-dialog-actions .button.subtle:not(:hover) { border-color: transparent; }
+}
 .event-minutes { display: flex; align-items: center; gap: 10px; font-weight: 400; }
 .event-minutes input { width: 88px; }
 .event-reminder .schedule-field-hint {

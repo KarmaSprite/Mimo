@@ -43,6 +43,7 @@ export function ScheduleDialog({ title, busy, onClose, children, dismissOutside 
   }, []);
   useLayoutEffect(() => {
     const node = dialog.current;
+    if (node?.querySelector('form:not([hidden]) input:focus')) return;
     const target = node?.querySelector<HTMLElement>('[data-initial-focus]:enabled')
       ?? node?.querySelector<HTMLElement>('form:not([hidden]) input:not(:disabled)')
       ?? node?.querySelector<HTMLElement>('.schedule-dialog-heading h2');
@@ -86,6 +87,13 @@ export function ScheduleForm({ day, item, busy, hidden = false, onPreview, onClo
   const [reminder, setReminder] = useState(item?.reminderMin == null ? '' : String(item.reminderMin));
   const [error, setError] = useState('');
 
+  const lastInput = useRef<HTMLInputElement>(null);
+  const wasHidden = useRef(hidden);
+  useLayoutEffect(() => {
+    if (wasHidden.current && !hidden) lastInput.current?.focus({ preventScroll: true });
+    wasHidden.current = hidden;
+  }, [hidden]);
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const startMs = stamp(startDay, startTime);
@@ -119,6 +127,7 @@ export function ScheduleForm({ day, item, busy, hidden = false, onPreview, onClo
 
   return (
     <form className="schedule-form" onSubmit={submit} hidden={hidden}
+      onFocus={event => { if (event.target instanceof HTMLInputElement) lastInput.current = event.target; }}
       onInvalid={event => fieldError(event, setError)} onInput={() => setError('')}>
       <fieldset className="event-fields" disabled={busy || hidden}>
         <label>标题<input value={title} maxLength={200} onChange={(event) => setTitle(event.target.value)} required /></label>
@@ -166,7 +175,8 @@ function ChangeItem({ item }: { item: ScheduleItem }) {
   );
 }
 
-export function SchedulePreview({ preview, busy, onConfirm, onClose }: {
+export function SchedulePreview({ preview, busy, onConfirm, onClose, onBack }: {
+  onBack?: () => void;
   preview: ChangePreview;
   busy: boolean;
   onConfirm: () => void;
@@ -187,6 +197,7 @@ export function SchedulePreview({ preview, busy, onConfirm, onClose }: {
       )}
       <div className="schedule-dialog-actions">
         <button type="button" className="button subtle" disabled={busy} onClick={onClose}>取消</button>
+        {onBack && <button type="button" className="button subtle" disabled={busy} onClick={onBack}>返回修改</button>}
         <button type="button" className="button primary" disabled={busy} onClick={onConfirm}>{busy ? '正在保存…' : '确认变更'}</button>
       </div>
     </div>
