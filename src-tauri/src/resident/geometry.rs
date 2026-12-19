@@ -73,6 +73,15 @@ impl Anchor {
         }
     }
 
+    fn snap_inset(offset: f64) -> f64 {
+        // An intentional flush placement must remain possible. Snap only on capture.
+        if (offset - 16.).abs() <= 6. {
+            16.
+        } else {
+            offset
+        }
+    }
+
     fn from_rect(monitor: String, work: Rect, rect: Rect, scale: f64) -> Self {
         let left = rect.x - work.x;
         let right = work.w - rect.w - left;
@@ -119,12 +128,15 @@ pub(super) fn capture(window: &WebviewWindow) -> Option<Anchor> {
     if !usable(area(&monitor), monitor.scale_factor()) {
         return None;
     }
-    Some(Anchor::from_rect(
+    let mut saved = Anchor::from_rect(
         name(&monitor),
         area(&monitor),
         bounds(window).ok()?,
         monitor.scale_factor(),
-    ))
+    );
+    saved.x = Anchor::snap_inset(saved.x);
+    saved.y = Anchor::snap_inset(saved.y);
+    Some(saved)
 }
 
 pub(super) fn position(
@@ -177,6 +189,16 @@ pub(super) fn position(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gentle_snap_preserves_flush_and_free_positions() {
+        for n in [0., 9., 23., 108.] {
+            assert_eq!(Anchor::snap_inset(n), n);
+        }
+        for n in [10., 14.4, 21.9] {
+            assert_eq!(Anchor::snap_inset(n), 16.);
+        }
+    }
 
     #[test]
     fn transient_monitor_samples_do_not_replace_dpi_aware_anchors() {

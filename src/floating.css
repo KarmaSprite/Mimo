@@ -23,7 +23,7 @@
 }
 @media (forced-colors: none) and (prefers-reduced-transparency: no-preference) {
   :root.acrylic[data-glass=on] .quick-window[data-mode] {
-    background: linear-gradient(135deg, rgb(220 230 255 / 5%), transparent 65%), var(--float-tint);
+    background: linear-gradient(145deg, rgb(218 229 255 / 6%), transparent 43%, rgb(40 55 95 / 4%)), var(--float-tint);
     box-shadow: none;
   }
 }

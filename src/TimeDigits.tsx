@@ -9,8 +9,8 @@ const Digit = memo(function Digit({ value }: { value: string }) {
     previous.current = value;
     const el = node.current;
     if (old === value || !el?.animate || document.hidden || document.documentElement.dataset.motion === 'reduced'
-        || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
-    const tween = el.animate([{ opacity: .55, translate: '0 -.13em' }, { opacity: 1, translate: '0 0' }],
+        || window.matchMedia?.('(prefers-reduced-motion: reduce), (forced-colors: active)').matches) return;
+    const tween = el.animate([{ opacity: .76, translate: '0 -.075em' }, { opacity: 1, translate: '0 0' }],
       { duration: 175, easing: 'cubic-bezier(.18,.78,.22,1)' });
     const stop = () => tween.cancel();
     const cleanup = () => document.removeEventListener('visibilitychange', stop);

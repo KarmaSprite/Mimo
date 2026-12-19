@@ -150,6 +150,13 @@ export function useWidgetLayout(mode: Mode | 'wide' | 'quick', loading: boolean,
       tick(start + Math.min(12, duration / 4));
     };
     const settle = () => { if (document.hidden || media?.matches) finish(); };
+    // If the last rows are still moving when the pointer or keyboard reaches
+    // them, settle at the measured edge before hit testing another frame.
+    const onRead = (event: Event) => {
+      if (expanded && frame && event.target instanceof Element && !event.target.closest('.float-bar')) finish();
+    };
+    scroll.addEventListener('focusin', onRead);
+    scroll.addEventListener('pointerdown', onRead, true);
     const onScrollIntent = () => {
       // Release the wheel to the user as soon as they start reading the longer list.
       if (expanded && frame) finish();
@@ -165,6 +172,8 @@ export function useWidgetLayout(mode: Mode | 'wide' | 'quick', loading: boolean,
       cancelTick();
       delete scroll.dataset.moving;
       scroll.removeEventListener('wheel', onScrollIntent);
+      scroll.removeEventListener('focusin', onRead);
+      scroll.removeEventListener('pointerdown', onRead, true);
       observer?.disconnect();
       media?.removeEventListener?.('change', settle);
       document.removeEventListener('visibilitychange', settle);
