@@ -168,7 +168,8 @@ function previewTasks(items: ScheduleItem[], today: string) {
   return [...items.slice(0, 2), ...(due ? [due] : [])];
 }
 
-function TaskList({ items, complete, refresh, label, expanded, closing, extra = false }: {
+function TaskList({ open, items, complete, refresh, label, expanded, closing, extra = false }: {
+  open: (id?: string) => void;
   items: ScheduleItem[];
   complete: (item: ScheduleItem) => Promise<void>;
   refresh: (item: ScheduleItem) => void;
@@ -185,18 +186,21 @@ function TaskList({ items, complete, refresh, label, expanded, closing, extra = 
   const visible = expanded || closing ? items : preview;
   return <section className="float-tasks" aria-label={label} data-extra={extra || undefined} inert={closing && extra}>
     {visible.map((item) =>
-      <label key={item.id} className="float-note" data-saving={pending(item) || undefined} data-missed={!!item.missed} title={item.title}
+      <div key={item.id} className="float-note" data-saving={pending(item) || undefined} data-missed={!!item.missed} title={item.title}
         data-extra={!extra && !preview.includes(item) || undefined} inert={closing && !preview.includes(item)}>
         <input type="checkbox" aria-label={'完成并归档 ' + item.title} checked={pending(item)}
           disabled={pending(item)} onChange={(event) => {
             setError('');
-            void archive(item, event.currentTarget.closest('label'), () => { refresh(item); retireSlot(item); },
+            void archive(item, event.currentTarget.closest('.float-note'), () => { refresh(item); retireSlot(item); },
               () => setError('未能归档，请刷新后重试。'));
           }} />
         {pending(item) && <Check className="float-check" size={12} aria-hidden="true" />}
-        <span>{item.title}</span>
+        <button type="button" className="float-read" disabled={pending(item)}
+          aria-description="在主窗查看" onClick={() => open(item.sourceId ?? undefined)}>
+          <span>{item.title}</span>
+        </button>
         {dueToday(item, today) && <small>{localTime(item.dueMs!)} 截止</small>}
-      </label>)}
+      </div>)}
     {error && <p role="alert" className="error-text">{error}</p>}
   </section>;
 }
@@ -204,7 +208,7 @@ function TaskList({ items, complete, refresh, label, expanded, closing, extra = 
 function DailyWidget({ view, stamp, onMain, clock, openClock, error }: {
   view: ReturnType<typeof useFloatMode>;
   stamp: number;
-  onMain: () => void;
+  onMain: (id?: string) => void;
   clock: ReturnType<typeof useClock>;
   openClock: () => void;
   error: string;
@@ -267,7 +271,7 @@ function DailyWidget({ view, stamp, onMain, clock, openClock, error }: {
   }, [boundary]);
 
   function gap(id: string | null, extra: boolean) {
-    return <TaskList key={'gap:' + (id ?? 'tail')} items={gapTasks(id)}
+    return <TaskList open={onMain} key={'gap:' + (id ?? 'tail')} items={gapTasks(id)}
       label="间隔待办" complete={complete} refresh={archived} expanded={expanded} closing={closing} extra={extra} />;
   }
   // A single event can need more room even when there are no hidden rows.
@@ -277,7 +281,7 @@ function DailyWidget({ view, stamp, onMain, clock, openClock, error }: {
   useLayoutEffect(() => {
     if (expanded || closing) return;
     const lines = Array.from(content.current?.querySelectorAll<HTMLElement>(
-      '.float-summary strong, .float-summary span, .float-note > span',
+      '.float-summary strong, .float-summary span, .float-read span',
     ) ?? []);
     if (!lines.length) { setClipped(false); return; }
     const measure = () => {
@@ -300,7 +304,7 @@ function DailyWidget({ view, stamp, onMain, clock, openClock, error }: {
   const foldHint = expanded ? fold : !hiddenCount ? '展开查看完整安排' : '另有 ' + hiddenCount + ' 项' + (hiddenDue ? '，其中 ' + hiddenDue + ' 项今天截止' : '');
   const focus = clock.state?.focus;
   const focusStatus = focus?.finished ? '本轮已结束' : focus?.running ? '专注中' : '已暂停';
-  const clockButton = <ClockButton compact={expanded || !!focus} icon="tomato" clock={clock} onOpen={openClock} />;
+  const clockButton = <ClockButton compact={!!focus} icon="tomato" clock={clock} onOpen={openClock} />;
   function collapse() {
     // The last check can remove the disclosure itself. Never strand focus in a hidden row.
     const destination = hiddenCount || clipped ? foldButton : homeButton;
@@ -323,7 +327,7 @@ function DailyWidget({ view, stamp, onMain, clock, openClock, error }: {
         if (expanded) collapse();
         else resize('next');
       }}>
-        <button type="button" className="icon-button float-home" ref={homeButton} onClick={onMain} aria-label="打开主窗" title="打开主窗">
+        <button type="button" className="icon-button float-home" ref={homeButton} onClick={() => onMain()} aria-label="打开主窗" title="打开主窗">
           <span aria-hidden="true" className="brand-mark" />
         </button>
         <h1>{dayLabel(day).replace('星期', ' 周')}{week !== null && <span>第{week}周</span>}</h1>
@@ -350,7 +354,7 @@ function DailyWidget({ view, stamp, onMain, clock, openClock, error }: {
       {(error || clock.error) && <p role="alert" className="error-text">{error || clock.error}</p>}
       {!current && (failed || loading || (!loose.length && !gapTasks(null).length && !focus)) && (failed ?
         <button type="button" className="float-empty" onClick={refresh}>日程读取失败，点击重试</button> :
-        <button type="button" className="float-empty" onClick={onMain} title="打开主窗" aria-description="打开主窗">
+        <button type="button" className="float-empty" onClick={() => onMain()} title="打开主窗" aria-description="打开主窗">
           {loading ? '正在读取…' : '今天没有更多安排'}
         </button>)}
       {visible.map((item, index) => <Fragment key={item.id}>
@@ -358,7 +362,7 @@ function DailyWidget({ view, stamp, onMain, clock, openClock, error }: {
         <div key={index ? 'following' : 'current'} className={index ? 'float-follow' : 'float-next'} data-stripe={eventStripe(item.title)}
           data-running={index === 0 && item.startMs <= now || undefined}
           data-extra={index >= previewCount || undefined} inert={closing && index >= previewCount}>
-          <button type="button" className="float-summary" onClick={onMain}
+          <button type="button" className="float-summary" onClick={() => onMain()}
             aria-description="打开主窗" title={[item.title, item.place, timeRange(item, day), '打开主窗'].filter(Boolean).join(' · ')}>
             <strong>{item.title}</strong>
             {!index && <time>{timeRange(item, day)}</time>}
@@ -369,7 +373,7 @@ function DailyWidget({ view, stamp, onMain, clock, openClock, error }: {
         </div>
       </Fragment>)}
       {!loading && visible.length === events.length && gap(null, previewCount < events.length)}
-      <TaskList items={loose} label="未安排待办" complete={complete} refresh={archived} expanded={expanded} closing={closing} />
+      <TaskList open={onMain} items={loose} label="未安排待办" complete={complete} refresh={archived} expanded={expanded} closing={closing} />
     </div>
   </div>;
 }
@@ -380,7 +384,7 @@ export function FloatingWindow({ view, stamp, busy, error, selectedId, onMain, o
   busy: boolean;
   error: string;
   selectedId: string | null;
-  onMain: () => void;
+  onMain: (id?: string) => void;
   onHide: () => void;
   children: ReactNode;
 }) {
@@ -408,13 +412,13 @@ export function FloatingWindow({ view, stamp, busy, error, selectedId, onMain, o
       <h1 className="brand"><span aria-hidden="true" className="brand-mark" />mimo 快记</h1>
       <div className="workspace-actions">
         <ClockButton icon="tomato" clock={clock} onOpen={openClock} />
-        {selectedId && <button type="button" className="button subtle float-original" disabled={busy} onClick={onMain}
+        {selectedId && <button type="button" className="button subtle float-original" disabled={busy} onClick={() => onMain()}
           title="打开原文">打开原文<ArrowUpRight size={15} /></button>}
         <WindowOptions>
           <button type="button" className="button subtle" aria-pressed={pinned} onClick={() => {
             void setResident({ pinned: !pinned }).catch(() => view.setError('暂时无法更改固定状态。'));
           }}>{pinned ? <PinOff size={16} /> : <Pin size={16} />}{pinned ? '取消固定' : '固定悬浮窗'}</button>
-          {!selectedId && <button type="button" className="button subtle" disabled={busy} onClick={onMain}>
+          {!selectedId && <button type="button" className="button subtle" disabled={busy} onClick={() => onMain()}>
             <ArrowUpRight size={16} />打开主窗
           </button>}
         </WindowOptions>

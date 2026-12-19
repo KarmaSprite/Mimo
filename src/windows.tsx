@@ -596,16 +596,16 @@ export function QuickWindow({ initialMode = 'quick' }: { initialMode?: 'capsule'
     if (action === 'archive' || action === 'trash') setSelectedId(null);
   }
 
-  async function nativeAction(action: 'open_main' | 'hide_window') {
+  async function nativeAction(action: 'open_main' | 'hide_window', sourceId?: string) {
     editor.current?.revoke();
     interpretation.clear();
     if (action === 'open_main' && editor.current && !(await editor.current.flush())) return;
-    run(action, action === 'open_main' && selectedId ? selectedId : undefined);
+    run(action, action === 'open_main' ? sourceId ?? selectedId ?? undefined : undefined);
   }
 
   return (
     <FloatingWindow view={view} stamp={refreshStamp} busy={busy} error={error} selectedId={selectedId}
-      onMain={() => void nativeAction('open_main')} onHide={() => void nativeAction('hide_window')}>
+      onMain={(id) => void nativeAction('open_main', id)} onHide={() => void nativeAction('hide_window')}>
       {selectedId ? (
         <MemoEditor key={selectedId} id={selectedId} quick editorRef={editor} onBack={returnToComposer} onSaved={collection.refresh}
           onAction={afterAction} interpretation={interpretation} onSource={openSource} />

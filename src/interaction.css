@@ -43,7 +43,7 @@
     scale: .9;
     transition-duration: 40ms;
   }
-  :root:not([data-motion=reduced]) :is(.agenda-check,.float-note):active:hover input:enabled { scale: .88; }
+  :root:not([data-motion=reduced]) :is(.agenda-check:active:hover input:enabled,.float-note input:enabled:active:hover) { scale: .88; }
   :root:not([data-motion=reduced]) .context-menu button:enabled:active { transition-duration: 30ms; }
   /* Keep the button boundary fixed. A dragged-out pointer releases only the symbol. */
   :root:not([data-motion=reduced]) :is(.main-window,.quick-window) button.icon-button {

@@ -467,7 +467,7 @@ describe('G04 日程页 DOM 交互', () => {
     expect(confirmed.querySelector('input, [title="拖动调整顺序"]')).toBeNull();
     expect(confirmed.textContent).not.toContain('设为固定安排');
     expect(confirmed.querySelector('.planner-drag[draggable="true"]')).not.toBeNull();
-    await click(button('留执行时间', confirmed));
+    await click(button('安排时间', confirmed));
     expect(dialog().textContent).toContain('确认后待安排');
     await click(button('取消', dialog()));
     await click(button('打开原文', confirmed));
@@ -845,7 +845,7 @@ describe('G05 本地排程', () => {
     vi.mocked(invoke).mockClear();
     await render(5, 5);
     expect(invoke).not.toHaveBeenCalledWith('plan_candidates', expect.anything());
-    await click(button('留执行时间', find('[data-memo-id="memo:rust"]')));
+    await click(button('安排时间', find('[data-memo-id="memo:rust"]')));
     expect(field('执行分钟数').value).toBe('');
   });
 

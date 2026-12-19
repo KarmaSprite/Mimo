@@ -74,6 +74,67 @@ function ItemMeta({ item, current }: { item: ScheduleItem; current?: boolean }) 
   );
 }
 
+function MemoActions({ title, children }: { title: string; children: ReactNode }) {
+  const root = useRef<HTMLDetailsElement>(null);
+  const popup = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  function dismiss(restore = false) {
+    if (!root.current?.open) return;
+    root.current.open = false;
+    if (restore) root.current.querySelector('summary')?.focus({ preventScroll: true });
+  }
+  useLayoutEffect(() => {
+    const anchor = root.current?.querySelector('summary');
+    const panel = popup.current;
+    if (!open || !anchor || !panel || !root.current?.open) return;
+    panel.showPopover?.();
+    const position = () => {
+      const r = anchor.getBoundingClientRect();
+      const top = r.bottom + 5;
+      const height = panel.offsetHeight;
+      panel.style.left = Math.max(8, Math.min(innerWidth - panel.offsetWidth - 8, r.right - panel.offsetWidth)) + 'px';
+      panel.style.top = Math.max(8, Math.min(innerHeight - height - 8,
+        top + height <= innerHeight - 8 ? top : r.top - height - 5)) + 'px';
+    };
+    position();
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(position) : null;
+    observer?.observe(panel);
+    const outside = (event: Event) => {
+      if (!root.current?.contains(event.target as Node)) dismiss();
+    };
+    const close = () => dismiss();
+    document.addEventListener('pointerdown', outside, true);
+    document.addEventListener('focusin', outside);
+    document.addEventListener('scroll', outside, true);
+    window.addEventListener('resize', position);
+    window.addEventListener('blur', close);
+    return () => {
+      observer?.disconnect();
+      if (panel.isConnected) panel.hidePopover?.();
+      document.removeEventListener('pointerdown', outside, true);
+      document.removeEventListener('focusin', outside);
+      document.removeEventListener('scroll', outside, true);
+      window.removeEventListener('resize', position);
+      window.removeEventListener('blur', close);
+    };
+  }, [open]);
+  return <details ref={root} className="agenda-more" onToggle={event => setOpen(event.currentTarget.open)}
+    onKeyDown={event => {
+      if (event.key === 'Escape' && event.currentTarget.open && !event.nativeEvent.isComposing) {
+        event.preventDefault();
+        event.stopPropagation();
+        dismiss(true);
+      }
+    }}>
+    <summary aria-label={title + ' 更多操作'} title="更多操作" className="icon-button"><Ellipsis size={17} /></summary>
+    <div ref={popup} popover="manual" className="agenda-row-tools" role="group" aria-label={title + ' 操作'}
+      onClick={event => { if ((event.target as Element).closest('button')) dismiss(true); }}
+      onDragEnd={() => dismiss()}>
+      {children}
+    </div>
+  </details>;
+}
+
 function ItemSource({ item, onSource }: { item: ScheduleItem; onSource: (id: string) => void }) {
   const { sourceId, evidence } = item;
   if (!evidence && !sourceId) return null;
@@ -939,14 +1000,7 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
             onBlur={() => { if (keyboardMove.current) endDrag(); }}>
             <GripVertical size={16} />
           </button>}
-          <details className="agenda-more" onKeyDown={(event) => {
-            if (event.key === 'Escape') {
-              event.currentTarget.open = false;
-              event.currentTarget.querySelector('summary')?.focus();
-            }
-          }}>
-            <summary aria-label={item.title + ' 更多操作'} title="更多操作" className="icon-button"><Ellipsis size={17} /></summary>
-            <div className="agenda-row-tools">
+          <MemoActions title={item.title}>
               {!timeline && editable && list.length > 1 && <>
                 <button type="button" className="icon-button" title="上移备忘" aria-label={'上移 ' + item.title}
                   disabled={busy || index === 0} onClick={() => moveBy(item, -1)}><ArrowUp size={15} /></button>
@@ -957,7 +1011,10 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
                 onClick={() => void run(async () => returnToMemos(item), '本机未能保存位置。')}>放回备忘</button>}
               {editable && <button type="button" className="button subtle" disabled={busy}
                 onClick={() => toggleType(item)}>{note ? '转为待办' : '转为随手记'}</button>}
-              {placeActions(item)}
+              {canPlan && canPlace(item) && <button type="button" className="button subtle planner-drag"
+                disabled={busy} draggable={!busy} title="点击或拖到时间线上安排执行时间"
+                onDragStart={event => startPlanningDrag(event, item)} onDragEnd={endPlanningDrag}
+                onClick={() => openPlacement(item)}><Clock3 size={14} />安排时间</button>}
               {editable && <button type="button" className="button subtle" disabled={busy} onClick={() => openPanel({ kind: 'form', item })}>
                 <Plus size={14} />设为固定安排
               </button>}
@@ -965,8 +1022,7 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
                 onClick={() => openPanel({ kind: 'goal', item })}><Flag size={14} />{item.goalDay ? '修改考试日期' : '补充考试日期'}</button>}
               <ItemMeta item={item} />
               <ItemSource item={item} onSource={onSource} />
-            </div>
-          </details>
+          </MemoActions>
         </div>
       </li>
     );

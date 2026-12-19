@@ -250,10 +250,15 @@
 .quick-window[data-mode] .float-check { stroke-width: 2.5; }
 .float-note[data-missed=true] { color: var(--past-task, #aab4c7); }
 :root[data-theme=light] .float-note[data-missed=true] { --past-task: #636c63; }
+.float-note .float-read {
+  flex: 1; min-width: 0; padding: 0; text-align: left; min-height: 28px;
+  background: transparent; border: 0; color: inherit; font: inherit;
+}
+.float-read span { display: block; }
 .float-note input { flex: none; margin: 0; width: 16px; height: 16px; accent-color: var(--accent); }
 @media (forced-colors: none) {
   .float-note input { appearance: none; border: 1.4px solid currentColor; color: var(--secondary); border-radius: 50%; }
-  .float-note:hover input { color: var(--accent); }
+  .float-note input:hover { color: var(--accent); }
   .float-note input:checked { background: var(--accent); border-color: var(--accent); }
 }
 .float-fold[aria-expanded=true] svg { rotate: 180deg; }
@@ -433,7 +438,7 @@
 
 /* Full titles and places are readable on expansion without crowding the clock. */
 :root .quick-window .float-content[data-expanded]:not([data-measuring]) .float-summary :is(strong, span),
-:root .quick-window .float-content[data-expanded]:not([data-measuring]) .float-note > span {
+:root .quick-window .float-content[data-expanded]:not([data-measuring]) .float-read span {
   text-wrap: pretty;
   overflow-wrap: anywhere;
   white-space: normal;
@@ -450,7 +455,7 @@
   font-variant-numeric: tabular-nums;
 }
 :root .quick-window .float-content .float-follow .float-summary time { justify-self: end; }
-:root .quick-window .float-content .float-note > span { min-width: 0; }
+:root .quick-window .float-content .float-read span { min-width: 0; }
 @media (forced-colors: none) {
   :root .quick-window .float-content[data-expanded] .float-follow .float-summary span {
     color: var(--secondary);

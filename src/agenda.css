@@ -328,15 +328,18 @@
 .agenda-more > summary { list-style: none; position: absolute; top: 6px; right: 3px; }
 .agenda .agenda-more > summary { width: 26px; min-height: 26px; height: 26px; }
 .agenda-row-tools {
-  grid-column: 1 / -1;
-  display: flex;
-  gap: 3px;
-  flex-wrap: wrap;
-  align-items: center;
-  min-width: 0;
-  padding: 6px 0 0;
+  position: fixed; inset: auto; margin: 0; width: 202px; max-height: calc(100vh - 16px);
+  z-index: 30; overflow: auto; padding: 5px; border: 1px solid var(--rule);
+  border-radius: 13px; color: var(--ink); background: var(--paper);
+  box-shadow: 0 8px 28px #0a142422, 0 2px 5px #0a142411;
 }
-.agenda-row-tools .button { min-height: 27px; padding: 2px 6px; font-size: 12px; }
+.agenda-row-tools:popover-open { display: block; }
+.agenda .agenda-row-tools .button {
+  display: flex; width: 100%; min-height: 32px; padding: 4px 9px; justify-content: flex-start;
+  font-size: var(--type-small); border-radius: 8px; gap: 8px;
+}
+.agenda .agenda-row-tools .button:hover { background: var(--hover); }
+.agenda-row-tools .schedule-item-meta { overflow-wrap: anywhere; padding-inline: 8px; }
 .agenda-row-tools .schedule-item-source { flex-basis: 100%; min-width: 0; margin: 0; }
 .agenda-row-tools .schedule-item-meta:empty { display: none; }
 @media (hover: hover) {
@@ -409,7 +412,7 @@
   :root:not([data-motion=reduced]) .agenda [data-drop=before] > :is(.agenda-row-line,.schedule-time,.schedule-event) { translate: 0 7px; }
   :root:not([data-motion=reduced]) .agenda [data-drop=after] > :is(.agenda-row-line,.schedule-time,.schedule-event) { translate: 0 -7px; }
   :root:not([data-motion=reduced]) :is(.agenda-check,.float-note) input:checked + svg { animation: agenda-check-in 145ms ease-out; }
-  :root:not([data-motion=reduced]) :is(.agenda-row[data-saving] .is-checked, .float-note:has(input:checked) > span) {
+  :root:not([data-motion=reduced]) :is(.agenda-row[data-saving] .is-checked, .float-note:has(input:checked) .float-read span) {
     text-decoration: none;
     background: linear-gradient(currentColor,currentColor) no-repeat 0 55% / 100% 1px;
     animation: agenda-strike calc(var(--motion-check) * .6) 45ms both ease-out;

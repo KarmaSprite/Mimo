@@ -79,10 +79,10 @@ function actionsFor(target: Element): Pick<Menu, 'anchor' | 'actions'> | undefin
     const title = row.querySelector<HTMLButtonElement>('.agenda-row-name:enabled');
     if (title) actions.push({ name: '打开原文', icon: FileText, run: () => title.click() });
     const buttons = row.querySelectorAll<HTMLButtonElement>(
-      '.schedule-memo-actions button:enabled:not(.planner-drag), .schedule-event .schedule-source-button:enabled, .agenda-row-tools > button:enabled:not(.planner-drag)');
+      '.schedule-memo-actions button:enabled:not(.planner-drag), .schedule-event .schedule-source-button:enabled, .agenda-row-tools > button:enabled');
     for (const button of buttons) {
       const name = button.textContent?.trim() || button.title;
-      if (!name || button.draggable) continue;
+      if (!name || (button.draggable && !button.matches('.agenda-row-tools > button'))) continue;
       actions.push({ name, run: () => { if (button.isConnected) button.click(); } });
     }
     return { anchor: row, actions };

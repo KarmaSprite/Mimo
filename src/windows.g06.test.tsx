@@ -351,14 +351,14 @@ describe('G06 悬浮窗', () => {
 
   it('仅一条长待办时也可以展开阅读并收回', async () => {
     vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
-      return this.matches('.float-note > span') ? 360 : 0;
+      return this.matches('.float-read span') ? 360 : 0;
     });
     const title = '整理本周实验数据并发给小组，附上实训楼三楼的设备照片';
     entries = [{ ...note, title }];
     await act(async () => root.render(<QuickWindow initialMode="capsule" />));
     expect(find('.float-fold').getAttribute('title')).toBe('展开查看完整安排');
     await click('展开日程');
-    expect(find('.float-note > span').textContent).toBe(title);
+    expect(find('.float-read span').textContent).toBe(title);
     await click('收起日程');
     expect(find('.float-fold').getAttribute('aria-expanded')).toBe('false');
   });
@@ -432,6 +432,14 @@ describe('G06 悬浮窗', () => {
     field.focus();
     await act(async () => field.click());
     expect(document.activeElement?.getAttribute('aria-label')).toBe('完成并归档 带水杯');
+  });
+
+  it('点小窗待办标题只通过原有隐私通道打开对应记录', async () => {
+    await act(async () => root.render(<QuickWindow />));
+    await emit('float-mode', 'capsule');
+    await act(async () => find<HTMLButtonElement>('.float-read').click());
+    expect(invoke).toHaveBeenCalledWith('open_main', { memoId: 'm1' });
+    expect(invoke.mock.calls.filter(([command]) => command === 'memo_change')).toHaveLength(0);
   });
 
   it('勾选待办先核对版本再归档，不会进入快记编辑器', async () => {
@@ -1095,7 +1103,10 @@ describe('G06 番茄钟和提醒', () => {
     await act(async () => root.render(<QuickWindow />));
     await emit('float-mode', 'next');
     state = { focus, reminders: [] };
-    await click('开始 25 分钟专注');
+    await click('番茄钟和提醒');
+    expect(invoke.mock.calls.filter(([command]) => command === 'clock_action')).toHaveLength(0);
+    await click('开始专注');
+    await click('关闭');
     expect(invoke).toHaveBeenCalledWith('clock_action', { input: { action: 'start', minutes: 25 } });
     state = { focus: { ...focus, running: false }, reminders: [] };
     await click('暂停专注');
