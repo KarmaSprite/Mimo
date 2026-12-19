@@ -105,7 +105,7 @@ function TimePrompt({ question, close, onChanged }: {
   const day = parsed?.day ?? chosenDay;
   const range = manual ? picked : parsed?.range;
   const invalid = !range?.start || (range.end && range.end <= range.start);
-  const date = dayLabel(day).replace('星期', '周');
+  const date = dayLabel(day).replace('星期', ' 周');
 
   useLayoutEffect(() => {
     active.current = true;
@@ -123,7 +123,10 @@ function TimePrompt({ question, close, onChanged }: {
   }, [busy, error, result]);
 
   function dismiss() {
+    // Return to the sibling editor only for a user-initiated dismissal.
+    const field = form.current?.closest('.agenda-bottom')?.querySelector<HTMLTextAreaElement>('.entry textarea');
     close();
+    if (!question.finishCapture) field?.focus({ preventScroll: true });
     if (!result) question.finishCapture?.();
   }
 
@@ -142,7 +145,7 @@ function TimePrompt({ question, close, onChanged }: {
     try {
       if (result?.undoId) {
         await undoSchedule(result.undoId);
-        close();
+        dismiss();
         onChanged?.();
         return;
       }
@@ -177,7 +180,7 @@ function TimePrompt({ question, close, onChanged }: {
 
   function toggleManual() {
     setChosenDay(day);
-    if (!manual && range) setPicked(range);
+    if (!manual) setPicked(range ?? { start: '', end: '' });
     if (manual && picked.start) setReply(picked.start + (picked.end ? '–' + picked.end : ''));
     setManual(!manual);
     setError('');
@@ -233,7 +236,7 @@ function TimePrompt({ question, close, onChanged }: {
               onChange={(value) => { setError(''); setPicked({ ...picked, end: value }); }} />
           </> : (
             <input type="text" aria-label="补充时间" autoComplete="off" spellCheck={false} maxLength={50}
-              placeholder={period ? '六点到十点' : '18:00 到 22:00'} value={reply} readOnly={busy}
+              placeholder={period ? '六点，或 6 到 10' : '18:00 到 22:00'} value={reply} readOnly={busy}
               onChange={(event) => { setError(''); setReply(event.target.value); }} />
           )}
           <button type="button" className="icon-button" disabled={busy} onClick={toggleManual}
@@ -242,7 +245,7 @@ function TimePrompt({ question, close, onChanged }: {
           </button>
         </div>
         <div className="time-prompt-actions">
-          <span aria-live="polite">{manual ? (picked.end && invalid ? '结束时间应晚于开始时间' : '结束时间可选')
+          <span aria-live="polite" data-parsed={!manual && !!range || undefined}>{manual ? (picked.end && invalid ? '结束时间应晚于开始时间' : '结束时间可选')
             : range ? range.start + (range.end ? '–' + range.end : '') : reply ? '请写明时段或手选时间' : '原文已保存'}</span>
           <button className="button primary" type="submit" disabled={busy || !!invalid}>{busy ? '正在核对…' : '加入日程'}</button>
         </div>

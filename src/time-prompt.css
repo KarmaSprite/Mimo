@@ -64,7 +64,11 @@
 .time-prompt-controls input::placeholder { color: var(--secondary); }
 .time-prompt-actions { flex-wrap: wrap; justify-content: end; }
 .time-prompt-actions > span { margin-right: auto; }
-.time-prompt-actions > span, .time-comparison span { color: var(--secondary); font-size: 12px; }
+.time-prompt-actions > span, .time-comparison span { color: var(--secondary); font-size: 13px; }
+.time-prompt-actions > span[data-parsed] { color: var(--ink); font-size: 15px; font-weight: 500; }
+.time-prompt-actions .button { min-height: 33px; font-size: 14px; font-weight: 500; }
+.time-prompt-head strong { text-wrap: pretty; }
+.time-prompt:not([data-receipt=true]) { padding-block: 12px; gap: 11px; }
 .time-comparison { display: grid; min-height: 0; gap: 4px; overflow: auto; }
 .time-comparison p { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
 .time-comparison p:first-child span { color: var(--accent); }

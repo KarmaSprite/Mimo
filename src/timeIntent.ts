@@ -18,7 +18,7 @@ const datePattern = /大后天|今天|今日|今晚|今早|明天|明日|明晚|
 const partPattern = /凌晨|清晨|早上|上午|中午|下午|傍晚|晚上|夜里|夜间|[早晚](?!班)/;
 const pm = /下午|傍晚|晚上|夜里|夜间|晚/;
 const fixed = /上班|值班|夜班|早班|晚班|加班|排班|出勤|兼职|上课|开会|例会|组会|会议|面试|答辩|考试|培训|复诊|看牙|出诊|演出|彩排|聚餐|约会/;
-const action = /^(?:请|帮我|提醒我|记得|需要|别忘了?|记一下|尽快|必须|务必|计划|打算|有空|有时间|想要|要|得|去|再|先|前|之前|完成|把|给|给我)*(?:买|取|拿快递|带|寄|还|交|提交|上交|缴|办|约|预约|复习|预习|练习|学习|整理|打扫|洗|换|修|联系|回复|回电|检查|写|报名|打印|打电话|发|做|跑步|锻炼|打卡|看|读|开|准备|完成|更新|修改|设计|清理|处理|订|去|收|付|下载|安装|上传|签|申请|归还|补)/;
+const action = /^(?:请|帮我|提醒我|记得|需要|别忘了?|记一下|尽快|必须|务必|计划|打算|有空|有时间|想要|要|得|去|再|先|前|之前|完成|把|给|给我)*(?:买|购买|采购|取|拿快递|带|寄|还|交|提交|上交|缴|办|约|预约|复习|预习|练习|学习|整理|打扫|洗|换|修|联系|回复|回电|检查|写|报名|打印|打电话|发|做|跑步|锻炼|打卡|看|读|开|准备|完成|更新|修改|设计|清理|处理|订|去|收|付|下载|安装|上传|签|申请|归还|补)/;
 const noAction = /^(?:突然|忽然|刚刚|刚才)?(?:想到|想起一个|有个想法|有个灵感)|不(?:确定|知道|方便|去了)|没(?:有)?(?:安排|打算|上班|开会|课)|不(?:想|用|必|去|需要|再|要|打算|上|加|开|值|参加)|无需|取消|算了|停课|放假|请假|改期|改到|改为|推迟|延期|昨天|上周|上星期|已经|完了|好了|结束了|[?？]|^(?:灵感|想法|随手记|备忘录|笔记|记录一下|如果|假如|可能|也许|听说|听说过|每周|每星期|每个|有空再想)/;
 
 function dateFor(value: string, reference: string) {
@@ -62,8 +62,11 @@ const clean = (s: string) => s.normalize('NFKC').replace(/\s/g, '');
 function readClock(value: string, context: string) {
   const part = value.match(partPattern)?.[0] ?? '';
   const bare = value.slice(part.length);
-  const match = bare.match(clock);
-  if (match?.[0] !== bare) return null;
+  // A short reply to “几点上班？” can omit 点. The period rule below still
+  // rejects ambiguous hours, and a literal 06:00 stays a morning correction.
+  const normalized = /^\d{1,2}$/.test(bare) ? bare + '点' : bare;
+  const match = normalized.match(clock);
+  if (match?.[0] !== normalized) return null;
   let hour = numberOf(match[1]);
   const minute = match[3] ? (match[3] === '半' ? 30 : match[3] === '一刻' ? 15 : 45)
     : numberOf(match[2] || match[4] || '0');
@@ -78,7 +81,10 @@ function readClock(value: string, context: string) {
 }
 
 export function parseTimeReply(value: string, context = ''): TimeRange | null {
-  const parts = clean(value).replace(/^从/, '').replace(/[。！!，,]$/, '').replace(/,(?=到|至)/, '').split(separator);
+  const reply = clean(value).replace(/^从/, '').replace(/[。！!，,]$/, '');
+  // Accept explicitly paired shift times, never join two unrelated clock readings.
+  const shift = /^(.+?)上班,?(.+?)下班$/.exec(reply);
+  const parts = shift ? [shift[1], shift[2]] : reply.replace(/,(?=到|至)/, '').split(separator);
   if (parts.length > 2) return null;
   const start = readClock(parts[0], context);
   if (!start) return null;
@@ -116,9 +122,15 @@ export function memoIntent(memo: Memo): Intent {
   // A vague week is useful context in the original text, never invent a day for it.
   const body = text.replace(datePattern, '').replace(/^(?:(?:这|本|下下|下)(?:星期|礼拜|周)(?:末|内)?|周末)(?=.+)/, '');
   const period = body.match(partPattern)?.[0] || (/[今明]晚|晚班|夜班/.test(text) ? '晚上' : /[今明]早|早班/.test(text) ? '早上' : '');
+  if (day && body.includes('上班') && /下班[。!,]?$/.test(body)) {
+    const pair = parseTimeReply(body, period);
+    if (pair) return { kind: 'work', day, period, title: '上班', range: pair };
+  }
   const time = body.match(rangePattern)?.[0];
-  const range = time ? parseTimeReply(time, period) : null;
-  const subject = body.replace(time || '', '').replace(partPattern, '').replace(/^[，,:。]+|[，,:。!]+$/g, '');
+  // Never prefill just the first hour if the note contains another, unpaired time.
+  const remainder = body.replace(time || '', '');
+  const range = time && !clock.test(remainder) ? parseTimeReply(time, period) : null;
+  const subject = remainder.replace(partPattern, '').replace(/^[，,:。]+|[，,:。!]+$/g, '');
   const deadline = /截止|之前|前(?:要|得|完成|交|提交|缴|报名)|最晚/.test(text);
   if (day && !deadline && !/不一定|说不定|也许|大概|可能|要不要|是否|或许|想法|灵感|创意/.test(text) && fixed.test(subject) && !/准备|资料|笔记|总结|报名|申请|买|写|复习|通知|记录|取消|安排表|[，,;。]/.test(subject)) {
     const title = subject.replace(/^(?:提醒我|记得|明天|要|得|需要|去|参加)+/, '') || subject;

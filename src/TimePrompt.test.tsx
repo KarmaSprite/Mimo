@@ -80,6 +80,21 @@ describe('本地识别', () => {
     expect(parseTimeReply('晚上六点到十点，十一点')).toBeNull();
   });
 
+  it('只在时段明确时接受简短答复，不拼接两个无关钟点', () => {
+    expect(parseTimeReply('6', '晚上')).toEqual({ start: '18:00', end: '' });
+    expect(parseTimeReply('6 到 10', '晚上')).toEqual({ start: '18:00', end: '22:00' });
+    expect(parseTimeReply('6点上班，10点下班', '晚上')).toEqual({ start: '18:00', end: '22:00' });
+    expect(parseTimeReply('06:00', '晚上')).toEqual({ start: '06:00', end: '' });
+    expect(memoIntent({ ...memo, plain: '周六晚上六点上班，十点下班' })).toMatchObject({
+      kind: 'work', title: '上班', day, range: { start: '18:00', end: '22:00' },
+    });
+    expect(memoIntent({ ...memo, plain: '购买洗衣液' })).toEqual({ kind: 'task', day: null, dueMs: null });
+    expect(memoIntent({ ...memo, plain: '周六晚上六点或八点上班' })).not.toMatchObject({ range: { start: '18:00' } });
+    for (const invalid of ['6', '6到10', '6点上班，10点下班', '25', '18到17', '18，20']) {
+      expect(parseTimeReply(invalid)).toBeNull();
+    }
+  });
+
   it('用原文时段补足中文钟点，并验证区间', () => {
     expect(parseTimeReply('六点到十点', '晚上')).toEqual({ start: '18:00', end: '22:00' });
     expect(parseTimeReply('晚上六点半到十点一刻')).toEqual({ start: '18:30', end: '22:15' });
@@ -190,6 +205,17 @@ describe('右侧补时间', () => {
     await click('撤销');
     expect(invoke).toHaveBeenLastCalledWith('schedule_undo', { undoId: 'undo-1' });
     expect(changed).toHaveBeenCalledTimes(2);
+  });
+
+  it('先改为无效答复再手选，旧时段不能默默写入', async () => {
+    await save();
+    await fill('6到10');
+    await click('手选时间');
+    await click('输入时间');
+    await fill('还没定');
+    await click('手选时间');
+    expect(button('加入日程').disabled).toBe(true);
+    expect(invoke).not.toHaveBeenCalled();
   });
 
   it('手选时间，展示两件事后选择仍然加入，只确认新增', async () => {
