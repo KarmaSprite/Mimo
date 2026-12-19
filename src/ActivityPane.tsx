@@ -1,6 +1,6 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Activity } from './activity';
 import { localDay, shiftDay, stamp } from './dates';
 import './activityPane.css';
@@ -29,6 +29,7 @@ export function ActivityPane({ revision, initialPin, onInspect }: {
   const [failed, fail] = useState(false);
   const [retry, refresh] = useState(0);
   const [today, setDay] = useState(() => localDay());
+  const displayedDay = useRef(today);
 
   // Start both requests on entry. Refreshing the summary never replaces the view.
   useEffect(() => {
@@ -45,14 +46,21 @@ export function ActivityPane({ revision, initialPin, onInspect }: {
     let disposed = false;
     let timer: number;
     function read() {
-      if (disposed || document.hidden) return;
-      const now = localDay();
-      setDay(now);
       window.clearTimeout(timer);
+      if (disposed || document.hidden) {
+        generation++;
+        return;
+      }
+      const now = localDay();
+      // Never present yesterday's summary under today's date during an IPC round trip.
+      if (now !== displayedDay.current) setData(undefined);
       timer = window.setTimeout(read, Math.max(100, stamp(shiftDay(now, 1), '00:00') - Date.now()));
       const token = ++generation;
       void invoke<Activity>('activity_summary').then(value => {
         if (token !== generation || disposed) return;
+        if (localDay() !== now) { read(); return; }
+        displayedDay.current = now;
+        setDay(now);
         setData(value);
         fail(false);
       }, () => { if (!disposed && token === generation) fail(true); });

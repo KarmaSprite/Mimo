@@ -1122,7 +1122,7 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
           {before(null).map((task) => memoCard(task, { next: null }))}
         </ul>
         {!timed.length && !work.length && !before(null).length && <div className="schedule-empty">
-          <CalendarDays size={23} /><p>这一天还没有固定安排</p>
+          <CalendarDays size={23} aria-hidden="true" /><p>{isToday ? '今天还没有固定安排' : '这一天还没有固定安排'}</p>
         </div>}
       </section>
     </div>
@@ -1221,7 +1221,7 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
               : <>{group('近期', recent)}{group('有空再做', later)}</>}
             {group('待安排', confirmed)}
             {group('随手记', notes)}
-            {!tasks.length && !confirmed.length && !notes.length && <p className="agenda-empty">没有未排备忘</p>}
+            {!tasks.length && !confirmed.length && !notes.length && <p className="agenda-empty">{arrivals > 0 ? '已归档' : '没有未排备忘'}</p>}
           </>}
         </div>
         <footer className="agenda-bottom">

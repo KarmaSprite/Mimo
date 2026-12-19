@@ -40,8 +40,8 @@ export function greeting(time: number, prefs: Prefs) {
   const day = localDay(time);
   const [hour, minute] = localTime(time).split(':').map(Number);
   const t = hour * 60 + minute;
-  const slot = [60, 300, 480, 690, 810, 1050, 1140, 1380].filter(start => start <= t).length;
-  const base = ['夜深了', '新的一天开始了', '早安', '上午好', '午安', '下午好', '傍晚好', '晚上好', '夜深了'][slot];
+  const slot = [240, 300, 480, 690, 810, 1050, 1140, 1380].filter(start => start <= t).length;
+  const base = ['夜深了', '清晨好', '早安', '上午好', '午安', '下午好', '傍晚好', '晚上好', '夜深了'][slot];
   const nickname = prefs.named ? cleanName(prefs.name) : '';
   if (prefs.style === '简洁') return base + (nickname ? '，' + nickname : '') + '。';
   const [, month, date] = day.split('-').map(Number);
