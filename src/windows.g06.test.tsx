@@ -330,6 +330,19 @@ describe('G06 悬浮窗', () => {
     expect(document.activeElement).toBe(find('textarea'));
   });
 
+  it('勾选后把焦点交给相邻待办，截止时间和课程使用同一个时区', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(now);
+    entries = [note, { ...note, id: 'memo:m2', sourceId: 'm2', title: '带水杯', dueMs: now + 60000 }];
+    await act(async () => root.render(<QuickWindow />));
+    await emit('float-mode', 'capsule');
+    expect(find('.float-note small').textContent).toBe('13:21 截止');
+    const field = find<HTMLInputElement>('.float-note input');
+    field.focus();
+    await act(async () => field.click());
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('完成并归档 带水杯');
+  });
+
   it('勾选待办先核对版本再归档，不会进入快记编辑器', async () => {
     await act(async () => root.render(<QuickWindow />));
     await emit('float-mode', 'capsule');

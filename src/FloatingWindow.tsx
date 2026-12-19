@@ -125,7 +125,7 @@ function CourseTime({ item, minutes }: { item: TimedItem; minutes: number }) {
   }, [item.startMs, item.endMs, minutes, details]);
 
   if (remaining <= 0 || (!active && !near)) return null;
-  if (!active) return <time className="course-time" aria-label="距开始" title="距开始">
+  if (!active) return <time className="course-time" aria-label="距开始" aria-description={clockDuration(remaining)} title={'开始于 ' + localTime(item.startMs)}>
     <span><TimeDigits value={clockDuration(remaining)} /></span>
   </time>;
   const label = details ? '收起时间详情' : '查看已过和剩余时间';
@@ -142,6 +142,7 @@ function CourseTime({ item, minutes }: { item: TimedItem; minutes: number }) {
       transform: 'scaleX(' + Math.min(1, Math.max(0, (now - item.startMs) / (item.endMs - item.startMs))) + ')',
     }} /></div>}
     <button type="button" className="course-time" aria-label={label} aria-pressed={details} title={label}
+    aria-description={'剩余 ' + clockDuration(remaining) + '，结束于 ' + localTime(item.endMs ?? item.startMs)}
     onPointerLeave={leave} onBlur={leave}
     onKeyDown={event => {
       if (!details || event.key !== 'Escape' || event.nativeEvent.isComposing || event.keyCode === 229 || event.repeat) return;
@@ -185,7 +186,7 @@ function TaskList({ items, complete, refresh, label, expanded, closing, extra = 
   const visible = expanded || closing ? items : preview;
   return <section className="float-tasks" aria-label={label} data-extra={extra || undefined} inert={closing && extra}>
     {visible.map((item) =>
-      <label key={item.id} className="float-note" data-missed={!!item.missed} title={item.title}
+      <label key={item.id} className="float-note" data-saving={pending(item) || undefined} data-missed={!!item.missed} title={item.title}
         data-extra={!extra && !preview.includes(item) || undefined} inert={closing && !preview.includes(item)}>
         <input type="checkbox" aria-label={'完成并归档 ' + item.title} checked={pending(item)}
           disabled={pending(item)} onChange={(event) => {
@@ -195,7 +196,7 @@ function TaskList({ items, complete, refresh, label, expanded, closing, extra = 
           }} />
         {pending(item) && <Check className="float-check" size={12} aria-hidden="true" />}
         <span>{item.title}</span>
-        {dueToday(item, today) && <small>{new Date(item.dueMs!).toTimeString().slice(0, 5)} 截止</small>}
+        {dueToday(item, today) && <small>{localTime(item.dueMs!)} 截止</small>}
       </label>)}
     {error && <p role="alert" className="error-text">{error}</p>}
   </section>;
@@ -211,6 +212,7 @@ function DailyWidget({ view, stamp, onMain, clock, openClock, error }: {
 }) {
   const { mode, resize, drag, setError } = view;
   const foldButton = useRef<HTMLButtonElement>(null);
+  const homeButton = useRef<HTMLButtonElement>(null);
   const expanded = mode === 'next';
   const { countdownMinutes, riseMinutes, reduced } = useResident();
   const [now, setNow] = useState(Date.now);
@@ -300,7 +302,9 @@ function DailyWidget({ view, stamp, onMain, clock, openClock, error }: {
   const focusStatus = focus?.finished ? '本轮已结束' : focus?.running ? '专注中' : '已暂停';
   const clockButton = <ClockButton compact={expanded || !!focus} icon="tomato" clock={clock} onOpen={openClock} />;
   function collapse() {
-    foldButton.current?.focus({ preventScroll: true });
+    // The last check can remove the disclosure itself. Never strand focus in a hidden row.
+    const destination = hiddenCount || clipped ? foldButton : homeButton;
+    destination.current?.focus({ preventScroll: true });
     resize('capsule');
   }
   return <div className="float-scroll" onScroll={({ currentTarget }) => {
@@ -319,14 +323,14 @@ function DailyWidget({ view, stamp, onMain, clock, openClock, error }: {
         if (expanded) collapse();
         else resize('next');
       }}>
-        <button type="button" className="icon-button float-home" onClick={onMain} aria-label="打开主窗" title="打开主窗">
+        <button type="button" className="icon-button float-home" ref={homeButton} onClick={onMain} aria-label="打开主窗" title="打开主窗">
           <span aria-hidden="true" className="brand-mark" />
         </button>
         <h1>{dayLabel(day).replace('星期', ' 周')}{week !== null && <span>第{week}周</span>}</h1>
         {!focus && clockButton}
         {(expanded || hiddenCount > 0 || clipped) && <button type="button" className="icon-button float-fold" ref={foldButton}
-          title={foldHint} data-due={!!hiddenDue && !expanded || undefined} aria-label={fold} aria-description={expanded ? undefined : foldHint}
-          aria-expanded={expanded} onClick={() => expanded ? collapse() : resize('next')}>
+          title={expanded ? '收起日程（Esc）' : foldHint} data-due={!!hiddenDue && !expanded || undefined} aria-label={fold} aria-description={expanded ? undefined : foldHint}
+          aria-expanded={expanded} aria-keyshortcuts={expanded ? 'Escape' : undefined} onClick={() => expanded ? collapse() : resize('next')}>
           <span aria-hidden="true">{expanded || !hiddenCount ? '' : hiddenCount > 99 ? '99+' : hiddenCount}</span>
           <ChevronDown size={17} />
         </button>}
@@ -344,9 +348,9 @@ function DailyWidget({ view, stamp, onMain, clock, openClock, error }: {
         {clockButton}
       </div>}
       {(error || clock.error) && <p role="alert" className="error-text">{error || clock.error}</p>}
-      {!current && (failed || loading || (!loose.length && !before(null).length && !focus)) && (failed ?
+      {!current && (failed || loading || (!loose.length && !gapTasks(null).length && !focus)) && (failed ?
         <button type="button" className="float-empty" onClick={refresh}>日程读取失败，点击重试</button> :
-        <button type="button" className="float-empty" onClick={onMain}>
+        <button type="button" className="float-empty" onClick={onMain} title="打开主窗" aria-description="打开主窗">
           {loading ? '正在读取…' : '今天没有更多安排'}
         </button>)}
       {visible.map((item, index) => <Fragment key={item.id}>
@@ -355,7 +359,7 @@ function DailyWidget({ view, stamp, onMain, clock, openClock, error }: {
           data-running={index === 0 && item.startMs <= now || undefined}
           data-extra={index >= previewCount || undefined} inert={closing && index >= previewCount}>
           <button type="button" className="float-summary" onClick={onMain}
-            title={[item.title, item.place, timeRange(item, day)].filter(Boolean).join(' · ')}>
+            aria-description="打开主窗" title={[item.title, item.place, timeRange(item, day), '打开主窗'].filter(Boolean).join(' · ')}>
             <strong>{item.title}</strong>
             {!index && <time>{timeRange(item, day)}</time>}
             {item.place && <span>{item.place}</span>}
