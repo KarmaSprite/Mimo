@@ -90,7 +90,7 @@ impl Pointer {
 struct Session {
     pointer: Pointer,
     outcome: Option<String>,
-    last: Option<i64>,
+    last: Option<Snapshot>,
     daily_error: Option<String>,
 }
 
@@ -109,6 +109,7 @@ pub(crate) struct Report {
     portable: bool,
     profile: Option<String>,
     items: Vec<Snapshot>,
+    rollback: Option<String>,
     pending: Option<String>,
     outcome: Option<String>,
     daily_error: Option<String>,
@@ -138,7 +139,16 @@ impl Backups {
                 snapshots::restore(&vault, &id, &next)?;
                 drop(Store::open(&next)?);
                 if plain_file(&current.join(DB)).map_err(|_| "snapshot_path")? {
-                    Store::open(&current)?.snapshot(&vault, now())?;
+                    let rollback =
+                        Store::open(&current)?.snapshot_preserving(&vault, now(), Some(&id))?;
+                    // This marker belongs to this restored directory only. Keep
+                    // the active pointer format compatible with older builds.
+                    let mut marker =
+                        File::create_new(next.join("rollback.id")).map_err(|_| "write_failed")?;
+                    marker
+                        .write_all(rollback.id.as_bytes())
+                        .and_then(|()| marker.sync_all())
+                        .map_err(|_| "write_failed")?;
                 }
                 Ok(())
             };
@@ -177,6 +187,9 @@ impl Backups {
     fn schedule(&self, id: Option<String>) -> Result<(), String> {
         let mut session = self.session.lock().map_err(|_| "storage_unavailable")?;
         if let Some(id) = &id {
+            if session.pointer.pending.is_some() {
+                return Err("restore_pending".into());
+            }
             if !valid(id)
                 || !snapshots::list(&self.vault)?
                     .iter()
@@ -204,36 +217,69 @@ impl Backups {
                 Err("restore_pending".into())
             };
         }
-        let mut create = || -> Result<(), String> {
+        let mut create = || -> Result<bool, String> {
             if auto {
-                let last = match session.last {
-                    Some(ms) => Some(ms),
-                    None => snapshots::list(&self.vault)?
-                        .iter()
-                        .map(|s| s.created_ms)
-                        .filter(|t| *t <= at)
-                        .max(),
-                };
-                session.last = last;
-                if last.is_some_and(|ms| (0..DAY).contains(&at.saturating_sub(ms))) {
-                    return Ok(());
+                if session.last.is_none() {
+                    session.last = snapshots::list(&self.vault)?
+                        .into_iter()
+                        .find(|s| s.created_ms <= at);
+                }
+                if let Some(item) = &session.last {
+                    let folder = self.vault.join(&item.id);
+                    // A fast presence check between full verifications. Deletions
+                    // must not suppress replacement for the rest of the day.
+                    if (0..DAY).contains(&at.saturating_sub(item.created_ms))
+                        && check_chain(&folder).is_ok()
+                        && plain_file(&folder.join("manifest.json")).unwrap_or(false)
+                        && plain_file(&folder.join(DB)).unwrap_or(false)
+                    {
+                        return Ok(false);
+                    }
                 }
             }
             db.with(|store| {
                 if auto && !store.has_data()? {
-                    return Ok(());
+                    return Ok(false);
                 }
-                session.last = Some(store.snapshot(&self.vault, at)?.created_ms);
-                Ok(())
+                session.last = Some(store.snapshot(&self.vault, at)?);
+                Ok(true)
             })
         };
-        let result = create();
-        session.daily_error = result.as_ref().err().cloned();
-        result
+        match create() {
+            Ok(false) => Ok(()),
+            Ok(true) => {
+                session.daily_error = None;
+                Ok(())
+            }
+            Err(error) => {
+                session.daily_error = Some(error.clone());
+                Err(error)
+            }
+        }
     }
 
     fn report(&self) -> Result<Report, String> {
-        let session = self.session.lock().map_err(|_| "storage_unavailable")?;
+        let mut session = self.session.lock().map_err(|_| "storage_unavailable")?;
+        let items = snapshots::list(&self.vault)?;
+        if session
+            .last
+            .as_ref()
+            .is_some_and(|last| !items.contains(last))
+        {
+            session.last = None;
+        }
+        let rollback = session.pointer.active.as_ref().and_then(|_| {
+            let marker = session
+                .pointer
+                .current(&self.root)
+                .ok()?
+                .join("rollback.id");
+            if !plain_file(&marker).ok()? || marker.metadata().ok()?.len() != 36 {
+                return None;
+            }
+            let id = fs::read_to_string(marker).ok()?;
+            items.iter().any(|item| item.id == id).then_some(id)
+        });
         Ok(Report {
             portable: self.portable,
             profile: if self.portable {
@@ -245,7 +291,8 @@ impl Backups {
                     .and_then(|name| name.to_str())
                     .map(str::to_owned)
             },
-            items: snapshots::list(&self.vault)?,
+            items,
+            rollback,
             pending: session.pointer.pending.clone(),
             outcome: session.outcome.clone(),
             daily_error: session.daily_error.clone(),
@@ -374,14 +421,10 @@ fn migrate(backups: &Backups, path: &str, id: Option<String>) -> Result<Vec<Snap
     let vault = source_vault(path)?;
     let list = snapshots::list(&vault)?;
     if let Some(id) = id {
-        if backups
-            .session
-            .lock()
-            .map_err(|_| "unavailable")?
-            .pointer
-            .pending
-            .is_some()
-        {
+        // Hold the same lock through rotation and scheduling. Otherwise a
+        // concurrent restore can select a snapshot that migration retires.
+        let mut session = backups.session.lock().map_err(|_| "unavailable")?;
+        if session.pointer.pending.is_some() {
             return Err("restore_pending".into());
         }
         if !list.iter().any(|s| s.id == id) {
@@ -394,7 +437,13 @@ fn migrate(backups: &Backups, path: &str, id: Option<String>) -> Result<Vec<Snap
         if stage.parent() == Some(backups.root.as_path()) && check_chain(&stage).is_ok() {
             let _ = fs::remove_dir_all(&stage);
         }
-        backups.schedule(Some(result?.id))?;
+        let next = Pointer {
+            active: session.pointer.active.clone(),
+            pending: Some(result?.id),
+        };
+        next.persist(&backups.root)?;
+        session.pointer = next;
+        session.outcome = None;
     }
     Ok(list)
 }
@@ -503,6 +552,79 @@ mod tests {
         let (c, again) = Backups::init(root, true).unwrap();
         assert_eq!(again, current);
         assert!(c.report().unwrap().pending.is_none());
+    }
+
+    #[test]
+    fn rotation_interruption_retry_and_reverting_a_restore_preserve_both_states() {
+        let dir = tempdir().unwrap();
+        let root = dir.path();
+        let (a, active) = Backups::init(root, true).unwrap();
+        let db = MemoDb::new(Some(active));
+        save(&db, "原版");
+        let time = now() - DAY;
+        a.create(&db, time, false).unwrap();
+        let oldest = a.report().unwrap().items.remove(0).id;
+        let extra = save(&db, "最新");
+        for offset in 1..7 {
+            a.create(&db, time + offset, false).unwrap();
+        }
+        a.schedule(Some(oldest.clone())).unwrap();
+        let other = a.report().unwrap().items.remove(0).id;
+        assert_eq!(a.schedule(Some(other)).unwrap_err(), "restore_pending");
+        // Simulate a stop after rotation and before the pointer commit.
+        db.with(|s| s.snapshot_preserving(&a.vault, time + 7, Some(&oldest)))
+            .unwrap();
+        assert_eq!(a.report().unwrap().items.len(), 7);
+        assert_eq!(Pointer::read(root).unwrap().pending, Some(oldest));
+        drop((db, a));
+        let (b, active) = Backups::init(root, true).unwrap();
+        assert!(Store::open(&active).unwrap().get(&extra, false).is_err());
+        let rollback = b.report().unwrap().rollback.unwrap();
+        drop(b);
+        let (c, _) = Backups::init(root, true).unwrap();
+        assert_eq!(c.report().unwrap().rollback.as_ref(), Some(&rollback));
+        c.schedule(Some(rollback)).unwrap();
+        drop(c);
+        let (d, active) = Backups::init(root, true).unwrap();
+        assert_eq!(
+            Store::open(&active)
+                .unwrap()
+                .get(&extra, false)
+                .unwrap()
+                .plain,
+            "最新"
+        );
+        assert_eq!(d.report().unwrap().items.len(), 7);
+    }
+
+    #[test]
+    fn skipped_daily_checks_preserve_failure_and_replace_a_lost_copy() {
+        let dir = tempdir().unwrap();
+        let (a, active) = Backups::init(dir.path(), true).unwrap();
+        let db = MemoDb::new(Some(active));
+        save(&db, "日常");
+        let t = now();
+        a.create(&db, t, true).unwrap();
+        let first = a.report().unwrap().items.remove(0).id;
+        a.session.lock().unwrap().daily_error = Some("snapshot_space".into());
+        a.create(&db, t + 1, true).unwrap();
+        assert_eq!(
+            a.report().unwrap().daily_error.as_deref(),
+            Some("snapshot_space")
+        );
+        fs::rename(a.vault.join(&first), dir.path().join("lost")).unwrap();
+        a.create(&db, t + 2, true).unwrap();
+        let report = a.report().unwrap();
+        assert!(report.daily_error.is_none());
+        assert_ne!(report.items[0].id, first);
+        fs::write(
+            a.vault.join(&report.items[0].id).join("manifest.json"),
+            b"invalid",
+        )
+        .unwrap();
+        assert!(a.report().unwrap().items.is_empty());
+        a.create(&db, t + 3, true).unwrap();
+        assert_eq!(a.report().unwrap().items.len(), 1);
     }
 
     #[test]

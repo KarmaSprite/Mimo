@@ -212,6 +212,17 @@ impl Store {
     }
 
     pub fn snapshot(&self, vault: &Path, now: i64) -> Result<Snapshot, String> {
+        self.snapshot_preserving(vault, now, None)
+    }
+
+    /// Pin the source of a pending restore during rollback-copy rotation.
+    /// A crash before switching the active pointer must leave it retryable.
+    pub fn snapshot_preserving(
+        &self,
+        vault: &Path,
+        now: i64,
+        pending: Option<&str>,
+    ) -> Result<Snapshot, String> {
         let source = directory(&self.root, false)?;
         let vault = directory(vault, true)?;
         let id = Uuid::new_v4().to_string();
@@ -264,7 +275,14 @@ impl Store {
 
         // Never count incomplete or damaged folders towards the seven verified
         // copies. Keep this successful backup even if the wall clock moved back.
-        let previous = list(&vault)?;
+        let mut previous = list(&vault)?;
+        if let Some(id) = pending {
+            let index = previous
+                .iter()
+                .position(|item| item.id == id)
+                .ok_or(INVALID)?;
+            previous[..=index].rotate_right(1);
+        }
         fs::rename(&stage.0, vault.join(&id)).map_err(write_error)?;
         stage.keep();
         for old in previous.into_iter().skip(KEEP - 1) {

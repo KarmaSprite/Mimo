@@ -19,23 +19,36 @@ export function restorePrefs(text: string) {
   try { apply(value); } catch (error) { apply(previous); throw error; }
 }
 
-export const syncPrefs = () => invoke('preferences_sync', { payload: savedPrefs() });
+// Background writes and explicit backups share the same ordering barrier.
+// A failed write must reject its own caller without poisoning later retries.
+let pending = Promise.resolve();
+let last = '';
+function queuePrefs(payload: string, force = false) {
+  const write = pending.then(async () => {
+    if (!force && payload === last) return;
+    await invoke('preferences_sync', { payload });
+    last = payload;
+  });
+  pending = write.catch(() => undefined);
+  return write;
+}
+
+export const syncPrefs = () => queuePrefs(savedPrefs(), true);
 
 export async function connectPrefs() {
   try {
     const payload = await invoke<string | null>('preferences_sync', { payload: null });
     if (payload) restorePrefs(payload);
-    let last = '';
     const flush = () => {
-      const next = savedPrefs();
-      if (next === last) return;
-      void invoke('preferences_sync', { payload: next }).then(() => { last = next; }).catch(() => undefined);
+      try { void queuePrefs(savedPrefs()).catch(() => undefined); }
+      catch { /* Storage may be unavailable until the next visibility change. */ }
     };
     flush();
     window.addEventListener('storage', flush);
     window.addEventListener('mimo:agenda-changed', flush);
     window.addEventListener('mimo-term-change', flush);
     window.addEventListener('pagehide', flush);
-    window.setInterval(flush, 30000);
-  } catch { /* A failed preference transfer must not prevent access to local data. */ }
+    document.addEventListener('visibilitychange', flush);
+    window.setInterval(() => { if (!document.hidden) flush(); }, 30000);
+  } catch { /* Never automatically overwrite preferences we could not read. */ }
 }

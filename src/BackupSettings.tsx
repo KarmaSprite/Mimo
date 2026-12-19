@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import './backups.css';
 
 interface Snapshot { id: string; createdMs: number; sizeBytes: number }
-interface Report { portable: boolean; profile?: string; items: Snapshot[]; pending?: string; outcome?: string; dailyError?: string }
+interface Report { portable: boolean; profile?: string; items: Snapshot[]; pending?: string; rollback?: string; outcome?: string; dailyError?: string }
 
 function detail(code: unknown) {
   switch (code) {
@@ -74,7 +74,7 @@ export function BackupSettings() {
         : <p role="alert">找不到已选的备份，或它没有通过校验。请取消恢复，重新选择一份可用备份。取消前自动备份已暂停。</p>}
       <button type="button" className="button subtle" disabled={busy} onClick={() => void run('backup_restore', null)}>取消恢复</button>
     </div> : selected ? <div>
-      <p>下次启动时恢复 {timestamp(selected)} 的数据？先备份当前库，再切换到独立副本。之后的修改不会合并，云授权也不会恢复。</p>
+      <p>下次启动时{selected.id === report?.rollback ? '回到上次恢复前' : '恢复'} {timestamp(selected)} 的数据？先备份当前库，再切换到独立副本。之后的修改不会合并，云授权也不会恢复。</p>
       <div className="backup-actions">
         <button type="button" className="button subtle" disabled={busy} onClick={() => select(undefined)}>返回列表</button>
         <button type="button" className="button primary" disabled={busy} onClick={() => void run('backup_restore', selected.id)}>确认下次启动恢复</button>
@@ -86,8 +86,8 @@ export function BackupSettings() {
       </div>
       {report && !report.items.length && <p>暂无通过校验的备份。</p>}
       {report?.items.map((item) => <div key={item.id} className="backup-item">
-        <span>{timestamp(item)} · {Math.ceil(item.sizeBytes / 1024).toLocaleString('zh-CN')} KB</span>
-        <button type="button" className="button subtle" disabled={busy} aria-label={'恢复 ' + timestamp(item)} onClick={() => { select(item); setError(''); setNotice(''); }}>恢复</button>
+        <span>{item.id === report.rollback && <strong>上次恢复前 · </strong>}{timestamp(item)} · {Math.ceil(item.sizeBytes / 1024).toLocaleString('zh-CN')} KB</span>
+        <button type="button" className="button subtle" disabled={busy} aria-label={(item.id === report.rollback ? '回到上次恢复前 ' : '恢复 ') + timestamp(item)} onClick={() => { select(item); setError(''); setNotice(''); }}>{item.id === report.rollback ? '回退' : '恢复'}</button>
       </div>)}
     </>}
     {error && <p className="error-text" role="alert">{error}</p>}

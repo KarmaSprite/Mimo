@@ -45,6 +45,20 @@ it('requires confirmation, then allows cancellation before the next start', asyn
   expect([...container.querySelectorAll('button')].some((el) => el.textContent === '立即备份')).toBe(true);
 });
 
+it('只对通过校验的恢复前副本提供回退，确认前不改变数据', async () => {
+  vi.mocked(invoke).mockResolvedValueOnce({ ...fixture, rollback: 'local' });
+  await click('重新校验');
+  await click('回退');
+  expect(container.textContent).toContain('回到上次恢复前');
+  expect(invoke).toHaveBeenCalledTimes(2);
+  await click('返回列表');
+  await click('回退');
+  vi.mocked(invoke).mockResolvedValueOnce(null).mockResolvedValueOnce({ ...fixture, pending: 'local' });
+  await click('确认下次启动恢复');
+  expect(invoke).toHaveBeenLastCalledWith('backup_restore', { id: 'local' });
+  expect(container.textContent).toContain('取消恢复');
+});
+
 it('keeps the list on write failure and distinguishes recovery failure from success', async () => {
   vi.mocked(invoke).mockResolvedValueOnce(null).mockRejectedValueOnce('snapshot_space');
   await click('立即备份');
