@@ -2,9 +2,9 @@
 .quick-window[data-mode] {
   --event-stripe: var(--green);
   --next-stripe: var(--warning);
-  --current-fill: color-mix(in srgb, var(--paper) 46%, transparent);
-  --float-tint: rgb(30 37 51 / calc(1 - .42 * var(--clarity, .8)));
-  --secondary: #dce4f2;
+  --current-fill: rgb(225 235 255 / 8%);
+  --float-tint: rgb(16 26 49 / calc(1 - .44 * var(--clarity, .8)));
+  --secondary: #e1eafa;
   position: relative;
   isolation: isolate;
   overflow: hidden;
@@ -17,12 +17,13 @@
   scrollbar-color: var(--selected-line) transparent;
 }
 :root[data-theme=light] .quick-window[data-mode] {
-  --float-tint: rgb(246 248 254 / calc(1 - .35 * var(--clarity, .8)));
+  --current-fill: rgb(255 255 255 / 40%);
+  --float-tint: rgb(248 249 255 / calc(1 - .36 * var(--clarity, .8)));
   --secondary: #394962;
 }
 @media (forced-colors: none) and (prefers-reduced-transparency: no-preference) {
   :root.acrylic[data-glass=on] .quick-window[data-mode] {
-    background: var(--float-tint);
+    background: linear-gradient(135deg, rgb(220 230 255 / 5%), transparent 65%), var(--float-tint);
     box-shadow: none;
   }
 }
@@ -78,7 +79,7 @@
   content: "";
   position: absolute;
   z-index: -1;
-  inset: -7px -10px -4px;
+  inset: -7px -12px -4px;
   background: color-mix(in srgb, var(--canvas) 94%, transparent);
   box-shadow: 0 1px var(--line);
 }
@@ -215,8 +216,9 @@
   font-variant-numeric: tabular-nums;
   letter-spacing: 0;
 }
-.float-next > time.course-time { display: flex; gap: 5px; align-items: center; justify-content: end; }
-.float-next > time.course-time svg { flex: none; color: var(--secondary); }
+.float-next > time.course-time { display: grid; justify-items: end; align-content: center; }
+.float-next > time.course-time > span { font-size: 21px; font-weight: 600; }
+.float-next > time.course-time::before { content: attr(aria-label); font: 400 12px/1.45 var(--desktop-font); color: var(--secondary); }
 
 .float-next .course-detail time { font-variant-numeric: tabular-nums; }
 .course-time > * { display: block; }
@@ -229,7 +231,7 @@
 .float-content :is(.float-next,.float-follow)[data-stripe="0"]::before { background: var(--coral); }
 .float-content :is(.float-next,.float-follow)[data-stripe="2"]::before { background: var(--lavender); }
 .float-content :is(.float-next,.float-follow)[data-stripe="3"]::before { background: var(--blue); }
-.course-time .course-active { font: 550 15px/1.5 "Microsoft YaHei UI", sans-serif; color: var(--accent); }
+.course-time .course-active { font: 500 14px/1.5 var(--desktop-font); color: var(--ink); }
 .course-time .course-detail { display: grid; gap: 4px; }
 .course-detail > span {
   display: flex;
@@ -242,7 +244,7 @@
 .course-detail time { font: 550 15px/1.3 var(--desktop-font); color: var(--ink); }
 .float-content .float-empty { font-size: 14px; color: var(--secondary); padding: 6px 9px; border-radius: 9px; }
 .float-tasks { min-width: 0; }
-.float-note { position: relative; gap: 9px; min-height: 29px; padding-inline: 8px; border-radius: 9px; }
+.float-note { position: relative; gap: 9px; min-height: 29px; padding-inline: 3px 8px; border-radius: 9px; }
 .float-note:has(:checked) span { text-decoration: line-through; color: var(--secondary); }
 .float-check { position: absolute; left: 10px; color: var(--on-accent); pointer-events: none; }
 .quick-window[data-mode] .float-check { stroke-width: 2.5; }

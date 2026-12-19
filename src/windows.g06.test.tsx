@@ -599,6 +599,7 @@ describe('G06 悬浮窗', () => {
     await act(async () => vi.advanceTimersByTimeAsync(1000));
     const digits = find('.course-time span');
     expect(digits.textContent).toBe('20:00');
+    expect(find('.course-time').getAttribute('aria-label')).toBe('距开始');
     vi.setSystemTime(start - 600_000);
     await act(async () => { window.dispatchEvent(new Event('pageshow')); });
     expect(digits.textContent).toBe('10:00');
@@ -610,6 +611,8 @@ describe('G06 悬浮窗', () => {
     expect(find('.course-time').textContent).toBe('进行中');
     await click('查看已过和剩余时间');
     expect(find('.course-detail').textContent).toContain('剩余 75:00');
+    await act(async () => vi.advanceTimersByTimeAsync(5000));
+    expect(find('.course-time').textContent).toBe('进行中');
   });
 
   it.each(['260ms', ' .26s '])('时长 %s，连续反向从当前高度折返，Esc 还原焦点，收尾移除退出的行', async (duration) => {

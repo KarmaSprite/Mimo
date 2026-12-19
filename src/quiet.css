@@ -394,28 +394,29 @@
   :root[data-theme] .main-window.desktop-shell .desk-menu .brand-mark { background-color: var(--brand-mark); color: var(--brand-mark); }
   :root[data-theme] .main-window.desktop-shell .desk-menu .menu-toggle { color: var(--brand-mark); }
 }
-:root .quick-window .float-content { padding: 6px 12px 10px; }
-:root .quick-window .float-bar { margin-bottom: 4px; min-height: 29px; }
-:root .quick-window .float-bar h1 { font-size: 14px; font-weight: 560; }
+:root .quick-window .float-content { padding: 5px 12px 8px; gap: 4px; }
+:root .quick-window .float-bar { margin-bottom: 2px; min-height: 29px; }
+:root .quick-window .float-bar h1 { font-size: 14px; font-weight: 500; }
 :root .quick-window .float-bar h1 span { font-size: 12px; }
 :root .quick-window .float-bar .clock-button { color: var(--secondary); background: var(--current-fill); border-radius: 50%; }
 :root .quick-window .float-bar .clock-button:hover { background: var(--hover); }
-:root .quick-window .float-next { position: relative; padding: 10px 10px 10px 16px; border-radius: 13px; }
-:root .quick-window .float-next .float-summary strong { font-size: 18px; font-weight: 620; line-height: 1.4; }
+:root .quick-window .float-next { position: relative; padding: 7px 10px 7px 16px; border-radius: 13px; }
+:root .quick-window .float-next .float-summary strong { font-size: 17px; font-weight: 600; line-height: 1.4; text-wrap: balance; }
 :root .quick-window .float-next .float-summary time { font-size: 14px; }
 :root .quick-window .float-next .float-summary span { color: var(--secondary); font-size: 13px; }
-:root .quick-window .float-next[data-running] { padding-bottom: 22px; }
-.float-progress { position: absolute; inset: auto 12px 10px 23px; height: 3px; background: var(--line); border-radius: 2px; overflow: hidden; }
+:root .quick-window .float-next[data-running] { padding-bottom: 17px; }
+:root .quick-window .float-next[data-running]::before { inset-block: 12px 19px; }
+.float-progress { position: absolute; inset: auto 12px 8px 24px; height: 3px; background: var(--line); border-radius: 2px; overflow: hidden; }
 .float-progress i { display: block; height: 100%; background: var(--success); transform-origin: left; }
 :root .quick-window .course-time { font-variant-numeric: tabular-nums; min-width: 66px; }
 :root .quick-window .course-time time { font-size: 21px; font-weight: 600; }
 :root .quick-window .course-time .course-detail time { font-size: 13px; }
-:root .quick-window .float-next .course-end::before { content: '剩余'; display: block; text-align: right; font-size: 12px; color: var(--secondary); font-weight: 400; }
+:root .quick-window .float-next .course-end::before { content: attr(aria-label); display: block; line-height: 1.45; text-align: right; font-size: 12px; color: var(--secondary); font-weight: 400; }
 :root .quick-window .float-note { min-height: 30px; font-size: 14px; }
-:root .quick-window .float-follow { padding-block: 5px; }
+:root .quick-window .float-follow { padding: 3px 2px 3px 16px; }
 :root .quick-window .float-follow .float-summary { align-items: baseline; gap: 10px; }
 :root .quick-window .float-follow .float-summary span { font-size: 12px; }
-:root .quick-window .float-next { box-shadow: 0 2px 9px #18264109; }
+:root .quick-window .float-next { box-shadow: none; }
 :root .quick-window .float-bar:is(:hover,:focus-within) .clock-button { color: var(--ink); }
 :root .quick-window .float-bar h1 { touch-action: none; }
 :root .quick-window .float-bar h1:active { cursor: grabbing; }

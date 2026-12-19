@@ -1,7 +1,7 @@
 import { TimeDigits } from './TimeDigits';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { ArrowUpRight, Check, ChevronDown, Pin, PinOff, Timer, X } from 'lucide-react';
+import { ArrowUpRight, Check, ChevronDown, Pin, PinOff, X } from 'lucide-react';
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { dueToday, eventStripe, retireSlot, useAgenda } from './agenda';
 import { clockDuration, useClock, useDayItems } from './clock';
@@ -126,7 +126,7 @@ function CourseTime({ item, minutes }: { item: TimedItem; minutes: number }) {
 
   if (remaining <= 0 || (!active && !near)) return null;
   if (!active) return <time className="course-time" aria-label="距开始" title="距开始">
-    <Timer size={16} aria-hidden="true" /><span><TimeDigits value={clockDuration(remaining)} /></span>
+    <span><TimeDigits value={clockDuration(remaining)} /></span>
   </time>;
   const label = details ? '收起时间详情' : '查看已过和剩余时间';
   const leave = () => {
@@ -142,19 +142,22 @@ function CourseTime({ item, minutes }: { item: TimedItem; minutes: number }) {
       transform: 'scaleX(' + Math.min(1, Math.max(0, (now - item.startMs) / (item.endMs - item.startMs))) + ')',
     }} /></div>}
     <button type="button" className="course-time" aria-label={label} aria-pressed={details} title={label}
-    onPointerEnter={() => window.clearTimeout(reset.current)} onPointerLeave={leave}
-    onFocus={() => window.clearTimeout(reset.current)} onBlur={leave}
+    onPointerLeave={leave} onBlur={leave}
     onKeyDown={event => {
       if (!details || event.key !== 'Escape' || event.nativeEvent.isComposing || event.keyCode === 229 || event.repeat) return;
       event.stopPropagation();
       event.preventDefault();
       closeDetails();
     }}
-    onClick={() => { window.clearTimeout(reset.current); setDetails(!details); }}>
+    onClick={() => {
+      window.clearTimeout(reset.current);
+      if (!details) reset.current = window.setTimeout(() => setDetails(false), 5000);
+      setDetails(!details);
+    }}>
     {details ? <span key="details" className="course-detail">
       <span>已过 <time><TimeDigits value={clockDuration(Math.floor((now - item.startMs) / 1000) * 1000)} /></time></span>
       <span>剩余 <time><TimeDigits value={clockDuration(remaining)} /></time></span>
-    </span> : near ? <time key="end" className="course-end" aria-label="距结束"><TimeDigits value={clockDuration(remaining)} /></time>
+    </span> : near ? <time key="end" className="course-end" aria-label="剩余"><TimeDigits value={clockDuration(remaining)} /></time>
       : <span key="active" className="course-active">进行中</span>}
     </button>
   </>;
