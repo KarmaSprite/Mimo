@@ -68,6 +68,30 @@ describe('排班与回顾', () => {
     expect(moveRows(change,rows[0],rows,true)).toHaveLength(4);
     expect(moveRows({...change,to:null},rows[0],rows,false)[0].cancel).toBe(true);
   });
+  it('同日改时保留原时长，跨夜后日期正确，次日另一项能提示冲突', () => {
+    const day = '2026-12-19';
+    const move = parseShift('周六上班改到晚上十一点', '2026-12-14');
+    expect(move).toMatchObject({ kind:'move', day, to:day, start:'23:00', title:'上班' });
+    if (move?.kind !== 'move') throw Error();
+    const original = {title:'上班', id:'one', startMs:stamp(day,'18:00'), endMs:stamp(day,'22:00'), place:null, reminderMin:10};
+    const next = {...original, id:'two', title:'值班', startMs:stamp('2026-12-20','02:30'), endMs: stamp('2026-12-20','04:00')};
+    const updated = moveRows(move, original, [original, next], false);
+    expect(updated[0]).toMatchObject({endMs: stamp('2026-12-20','03:00'), reminderMin:10});
+    expect(prepareBundle({version:1, events:[original,next], notes:[]}, {events: updated,notes:[]}).conflicts).toHaveLength(1);
+  });
+  it('改到六点需要先补充，改期不误作取消，不擅自更改被遮挡的后续安排', () => {
+    const ref = '2026-12-14';
+    const ambiguous = parseShift('这周六上班改到周日六点', ref);
+    expect(ambiguous).toMatchObject({question:'六点',to:'2026-12-20'});
+    if (ambiguous?.kind !== 'move') throw Error();
+    const current = {title:'上班',id:'m',series:'g',startMs:stamp(ref,'18:00'),endMs:null,place:null,reminderMin:null};
+    expect(() => moveRows(ambiguous,current,[current],false)).toThrow('确认');
+    expect(() => moveRows({...ambiguous,question:undefined},current,[current,{...current,id:'hidden',masked:true}],true)).toThrow('不可修改');
+    for (const input of ['周六不用取消上班', '周六上班不用改到周日', '周六不用上班了，改到', '周六上班改到周日或周一', '周六上班改到2月30号', '周六上班改到周日又改到周一']) {
+      expect(parseShift(input,ref),input).toBeNull();
+    }
+    expect(parseShift('下周六上班挪到周日',ref)).toMatchObject({day:'2026-12-26',to:'2026-12-27'});
+  });
   it('跨夜标次日，疑问和未明确的时间不匹配', () => {
     const night=parseShift('每周三22:00到次日02:00值班','2026-12-14');
     expect(night?.kind).toBe('repeat');

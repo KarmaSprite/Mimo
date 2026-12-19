@@ -9,7 +9,7 @@ export interface TimeRange {
 type Intent =
   | { kind: 'note' }
   | { kind: 'task'; day: string | null; dueMs: number | null }
-  | { kind: 'work'; day: string; period: string; title: string; range: TimeRange | null };
+  | { kind: 'work'; day: string; period: string; title: string; range: TimeRange | null; ambiguous?: string };
 
 const relativeDays: Record<string, number> = {
   今天: 0, 今日: 0, 今晚: 0, 今早: 0, 明天: 1, 明日: 1, 明晚: 1, 明早: 1, 后天: 2, 大后天: 3,
@@ -93,21 +93,55 @@ export function parseTimeReply(value: string, context = ''): TimeRange | null {
   return end && end.time > start.time ? { start: start.time, end: end.time } : null;
 }
 
-// The reference is the capture date, even when a saved note is revisited later.
 export function memoReference(memo: Memo) {
   return memo.reference && isValidDay(memo.reference) ? memo.reference : localDay(memo.updatedMs || Date.now());
 }
 
-export function parseScheduleReply(value: string, context: string, reference: string, fallback: string) {
-  const body = clean(value).replace(/^(?:改成|换到|改到|改为|改在|就定在|定在|改一下)[,，]?/, '');
+export type TimeDraft = { day: string; period: string; range: TimeRange | null };
+export type TimeAnswer = TimeDraft & { options?: TimeRange[]; hint?: string; partial?: boolean };
+
+export function rangeText(range: TimeRange) {
+  return range.start + (range.end ? '–' + range.end : '');
+}
+
+// A turn is just a preview. Only the user can advance its context or commit a schedule.
+export function timeAnswer(raw: string, reference: string, draft: TimeDraft, keepExisting = false): TimeAnswer {
+  const input = clean(raw).replace(/[。!]$/, '');
+  if (!raw.trim()) return { day: draft.day, period: draft.period, range: draft.range };
+  if (!input) return { ...draft, range: null, hint: '请补充时间' };
+  const invalid = (hint: string): TimeAnswer => ({ ...draft, range: null, hint });
+  const body = input.replace(/^(?:还是|改成|换到|改到|改为|改在|就定在|定在|改一下|挪到|推迟到|提前到|改回|换成|再改到),?/, '');
   const dates = body.match(datePattern) ?? [];
-  if (dates.length > 1) return null;
-  const day = dates[0] ? dateFor(dates[0], reference) : fallback;
-  if (!day || !isValidDay(day)) return null;
-  const rest = body.replace(datePattern, '').replace(/^[,，]/, '');
-  const period = /[今明]早/.test(body) ? '早上' : /[今明]晚/.test(body) ? '晚上' : context;
+  if (dates.length > 1 || /或|左右|大概|不确定|也许|可能|[?？]/.test(body)) return invalid('请只选一个确定的时间');
+  if (noAction.test(body) || /别改|不要|不对|待定|没定|算了|取消/.test(body)) return invalid('保留原文，稍后再定');
+  const day = dates[0] ? dateFor(dates[0], reference) : draft.day;
+  if (!day || !isValidDay(day)) return invalid('请核对日期');
+  const rest = body.replace(datePattern, '').replace(/^,|,$/g, '');
+  const implicit = /[今明]早/.test(body) ? '早上' : /[今明]晚/.test(body) ? '晚上' : '';
+  const explicit = rest.match(partPattern)?.[0];
+  if ((!rest && dates.length) || (explicit && rest === explicit)) {
+    const period = explicit || implicit || draft.period;
+    const range = explicit || implicit ? null : draft.range;
+    if (!explicit && !implicit && keepExisting && !range) return { day, period, range };
+    return { day, period, range, partial: !range, hint: range ? undefined : '再补一个开始时间' };
+  }
+  const until = /^(?:到|至|结束于|结束时间|下班时间)/.exec(rest);
+  if (until) {
+    if (!draft.range) return invalid('先告诉我几点开始');
+    const start = draft.range.start;
+    const end = parseTimeReply(rest.slice(until[0].length), start >= '13:00' ? '晚上' : '上午');
+    if (!end || end.end || end.start <= start) return invalid('请填写更晚的结束时间');
+    return { day, period: draft.period, range: { start, end: end.start } };
+  }
+  const period = implicit || draft.period;
   const range = parseTimeReply(rest, period);
-  return range ? { day, range } : null;
+  if (range) return { day, period: range.start >= '13:00' ? '晚上' : '上午', range };
+  if (!period && !explicit && !rest.includes(':') && !/^(?:十二|12)点/.test(rest)) {
+    const options = [parseTimeReply(rest, '上午'), parseTimeReply(rest, '晚上')];
+    const [am, pm] = options;
+    if (am && pm && am.start !== pm.start) return { day, period, range: null, options: [am, pm], hint: '你指的是哪个时间？' };
+  }
+  return invalid('请写明时间，例如晚上六点');
 }
 
 export function memoIntent(memo: Memo): Intent {
@@ -134,6 +168,10 @@ export function memoIntent(memo: Memo): Intent {
   const deadline = /截止|之前|前(?:要|得|完成|交|提交|缴|报名)|最晚/.test(text);
   if (day && !deadline && !/不一定|说不定|也许|大概|可能|要不要|是否|或许|想法|灵感|创意/.test(text) && fixed.test(subject) && !/准备|资料|笔记|总结|报名|申请|买|写|复习|通知|记录|取消|安排表|[，,;。]/.test(subject)) {
     const title = subject.replace(/^(?:提醒我|记得|明天|要|得|需要|去|参加)+/, '') || subject;
+    if (time && !range && !period && !clock.test(remainder) && !/或|大约|左右/.test(text)
+      && timeAnswer(time, reference, {day, period, range:null}).options) {
+      return { kind: 'work', day, period, title, range, ambiguous: time };
+    }
     return { kind: 'work', day, period, title, range };
   }
   if (action.test(subject) || deadline || fixed.test(subject) || /(?:要|得|需要|记得|别忘了?)(?:去)?(?:买|取|交|提交|完成|还|发|收)/.test(subject)) {

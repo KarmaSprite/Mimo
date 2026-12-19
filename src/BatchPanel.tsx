@@ -3,12 +3,14 @@ import { applyBundle, catalog, label, prepareBundle, undoBundle, type Bundle, ty
 import { ScheduleDialog } from './ScheduleEditor';
 import { Choice } from './Choice';
 import { TimeField } from './TimeField';
-import { localDay, localTime } from './dates';
+import { localDay, localTime, dayLabel } from './dates';
+import { DayPicker } from './DayPicker';
+import { timeAnswer, rangeText, type TimeRange } from './timeIntent';
 import { moveRows, repeatRows, type Shift } from './shifts';
 import './exchange.css';
 
-type Props = { shift?: Shift; bundle?: Bundle; close: () => void; changed?: () => void };
-export function BatchPanel({shift, bundle, close, changed}: Props) {
+type Props = { shift?: Shift; reference?: string; bundle?: Bundle; close: () => void; changed?: () => void };
+export function BatchPanel({shift, reference, bundle, close, changed}: Props) {
   const [data, setData] = useState<Catalog>();
   const [error, fail] = useState('');
   const [busy, wait] = useState(false);
@@ -21,14 +23,34 @@ export function BatchPanel({shift, bundle, close, changed}: Props) {
   const [start, setStart] = useState(shift?.start ?? '');
   const [end, setEnd] = useState(shift?.end ?? '');
   const [revision, refresh] = useState(0);
+  const move = shift?.kind === 'move' && shift.to ? shift : null;
+  const [destination, setDestination] = useState(move?.to ?? '');
+  const [reply, setReply] = useState(move?.question ?? '');
+  const correction = useRef<HTMLInputElement>(null);
+  const [period, setPeriod] = useState(move?.start ? (move.start >= '13:00' ? '晚上' : '上午') : '');
+  const [needsTime, requireTime] = useState(!!move?.question);
+  const candidates = data?.events.filter(e => shift?.kind === 'move' && e.id && !e.masked && !e.readonly &&
+    localDay(e.startMs) === shift.day && e.title.includes(shift.title)) ?? [];
+  const target = id ? candidates.find(e => e.id === id) : candidates.length === 1 ? candidates[0] : undefined;
+  const originalStart = target && !needsTime && /^(?:到|至|结束于|结束时间|下班时间)/.test(reply.trim())
+    ? localTime(target.startMs) : '';
+  const answer = timeAnswer(reply, reference ?? localDay(), {
+    day: destination, period, range: start || originalStart ? { start: start || originalStart, end } : null,
+  }, !needsTime);
+  function revise(value: TimeRange | null, date = answer.day) {
+    setDestination(date);
+    setStart(value?.start ?? '');
+    setEnd(value?.end ?? '');
+    setPeriod(value ? (value.start >= '13:00' ? '晚上' : '上午') : answer.period);
+    requireTime(!value && (needsTime || !!answer.hint));
+    setReply('');
+    correction.current?.focus({preventScroll: true});
+  }
   useEffect(() => {
     let live = true;
     void catalog(!!bundle).then(value => { if (live) setData(value); }, () => { if (live) fail('无法读取日程。'); });
     return () => { live = false; };
   }, [bundle,revision]);
-  const candidates = data?.events.filter(e => shift?.kind === 'move' && e.id && !e.masked && !e.readonly &&
-    localDay(e.startMs) === shift.day && e.title.includes(shift.title)) ?? [];
-  const target = candidates.length === 1 ? candidates[0] : candidates.find(e => e.id === id);
   const title = bundle ? '导入日程' : shift?.kind === 'repeat' ? '每周安排' : shift?.kind === 'move' && !shift.to ? '取消安排' : '调整安排';
   let preview: ReturnType<typeof prepareBundle> | undefined;
   let warning = '';
@@ -39,7 +61,16 @@ export function BatchPanel({shift, bundle, close, changed}: Props) {
         if (!start || !end || end === start) warning = '请检查开始和结束时间。';
         else preview = prepareBundle(data, {events: repeatRows({...shift,start,end}, count, reminder === -1 ? null : reminder),notes:[]});
       } else if (shift?.kind === 'move' && target) {
-        preview = prepareBundle(data, {events: moveRows(shift, target, data.events, following),notes:[]});
+        const unresolved = move && !answer.range && (needsTime || answer.hint);
+        if (unresolved) warning = answer.options ? '' : answer.hint || '请补充开始时间';
+        else {
+          const revisedShift = move ? { ...move, question: undefined, to: answer.day,
+            start: answer.range?.start ?? '', end: answer.range?.end ?? '' } : shift;
+          const rows = moveRows(revisedShift, target, data.events, following);
+          if (move && rows[0]?.startMs === target.startMs && rows[0]?.endMs === target.endMs && !following)
+            warning = '时间没有变化，再换一个时间试试。';
+          else preview = prepareBundle(data, {events: rows, notes: []});
+        }
       }
     } catch (reason) { warning = reason instanceof Error ? reason.message : '请检查安排。'; }
   }
@@ -81,6 +112,27 @@ export function BatchPanel({shift, bundle, close, changed}: Props) {
             {candidates.map(e => <option key={e.id} value={e.id!}>{e.title} · {localTime(e.startMs)} {e.place}</option>)}
           </Choice>}
           {target && <p>原安排 · {label(target)}</p>}
+          {target && move && <div className="shift-edit">
+            <div className="shift-when">
+              <DayPicker field="改期日期" day={answer.day} today={localDay()} disabled={busy}
+                onChange={date => revise(answer.range, date)} />
+              <span>{dayLabel(answer.day).replace('星期',' 周')}</span>
+              <input ref={correction} type="text" aria-label="继续改期" placeholder={needsTime ? '补充时间' : '改到周一，或晚上七点'}
+                spellCheck={false} autoComplete="off" value={reply} maxLength={50} disabled={busy}
+                onChange={event => setReply(event.target.value)}
+                onKeyDown={event => {
+                  if (event.key !== 'Enter' || event.nativeEvent.isComposing || event.keyCode === 229 || event.repeat) return;
+                  event.preventDefault();
+                  if (reply && (!answer.hint || answer.partial)) revise(answer.range);
+                }} />
+              {reply && (!answer.hint || answer.partial) && <button className="button subtle" type="button" disabled={busy}
+                onClick={() => revise(answer.range)}>再补充</button>}
+            </div>
+            {answer.options && <div className="time-options"><span>{answer.hint}</span>
+              {answer.options.map(option => <button type="button" className="button subtle" key={option.start}
+                disabled={busy} onClick={() => revise(option)}>{rangeText(option)}</button>)}
+            </div>}
+          </div>}
           {target?.series && <Choice aria-label="修改范围" value={following ? 'all' : 'one'} onChange={e => extend(e.target.value === 'all')}>
             <option value="one">只改这一次</option><option value="all">这次及同组后续安排</option>
           </Choice>}
@@ -88,7 +140,7 @@ export function BatchPanel({shift, bundle, close, changed}: Props) {
         {warning && <p role="alert">{warning}</p>}
         {preview && <>
           <p>{preview.events.length} 项日程{preview.notes.length > 0 && ' · ' + preview.notes.length + ' 条备忘'}{preview.skipped > 0 && ' · 已跳过 ' + preview.skipped + ' 项重复内容'}</p>
-          <div className="batch-rows" tabIndex={0} aria-label="核对本次变更">
+          <div className="batch-rows" aria-live={move ? "polite" : undefined} tabIndex={0} aria-label="核对本次变更">
             {preview.conflicts.map((s,i) => <p className="batch-conflict" key={i}>冲突 · {s}</p>)}
             {preview.events.map((e,i) => <div key={i}>{e.cancel && '取消 · '}{label(e)}{e.reminderMin != null && ' · 提前 ' + e.reminderMin + ' 分钟'}</div>)}
             {preview.notes.map(([kind,text],i) => <div key={i}>{kind === 'task' ? '待办' : '随手记'} · {text}</div>)}
@@ -99,7 +151,7 @@ export function BatchPanel({shift, bundle, close, changed}: Props) {
       <div className="schedule-dialog-actions">
         {saved && !error && <button className="button subtle" type="button" disabled={busy} onClick={() => void commit()}>撤销</button>}
         <button className="button subtle" type="button" disabled={busy} onClick={close}>{saved ? '完成' : '关闭'}</button>
-        {error && !saved ? <button type="button" className="button primary" onClick={() => {setData(undefined); fail(''); refresh(r => r+1);}}>重新预览</button> :
+        {error && !saved ? <button type="button" className="button primary" onClick={() => {setData(undefined); extend(false); choose(''); fail(''); refresh(r => r+1);}}>重新预览</button> :
           preview && preview.events.length + preview.notes.length > 0 && <button type="button" className="button primary" disabled={busy}
           onClick={() => void commit()}>{preview.conflicts.length ? '保留冲突并继续' : bundle ? '确认导入' : '确认更改'}</button>}
       </div>

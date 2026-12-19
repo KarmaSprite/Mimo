@@ -18,3 +18,20 @@
 .exchange-settings .bundle-choice input[type=checkbox] { appearance:none; border-radius:5px; background:var(--hover); border:1px solid color-mix(in srgb, currentColor 35%, transparent); display:grid; place-content:center; }
 .exchange-settings .bundle-choice input:checked { background:var(--accent); }
 .exchange-settings .bundle-choice input:checked::after { content:""; width:7px; height:4px; border:solid white; border-width:0 0 2px 2px; transform:translateY(-1px) rotate(-45deg); }
+.batch-panel .shift-edit { display: grid; gap: 8px; min-width: 0; }
+.shift-when { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
+.shift-when > .date-anchor { position: static; flex: 0 0 auto; }
+.shift-when .date-toggle { color: var(--accent); }
+.shift-when > span:not(.date-anchor) { white-space: nowrap; }
+.shift-when .date-anchor .day-calendar { white-space: normal; }
+.shift-when > input {
+  min-width: 100px; width: 0; flex: 1; padding: 7px 9px; border-radius: 9px;
+  border: 1px solid var(--line); font: inherit; color: var(--ink); background: var(--field);
+}
+.shift-when > .button { padding-inline: 6px; }
+.batch-panel:has(.shift-edit) .batch-rows { max-height: min(24vh, 192px); }
+.batch-panel .batch-rows > div { padding: 8px 4px; line-height: 1.65; }
+.batch-panel .batch-rows > .batch-conflict { line-height: 1.65; font-weight: 500; }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion=reduced]) .batch-panel > :is(.batch-rows, [role=status]) { animation: ask-time 160ms var(--ease-settle); }
+}

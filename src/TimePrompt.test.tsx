@@ -7,7 +7,7 @@ import { projectAgenda, requestMemoTime } from './agenda';
 import type { Memo } from './memos';
 import { stamp } from './ScheduleEditor';
 import type { ScheduleDraft, ScheduleItem } from './schedule';
-import { memoIntent, parseTimeReply } from './timeIntent';
+import { memoIntent, parseTimeReply, timeAnswer } from './timeIntent';
 import { useTimePrompt } from './TimePrompt';
 import { defaultProfile, saveProfile } from './welcomeProfile';
 
@@ -162,6 +162,60 @@ describe('右侧补时间', () => {
     return [...container.querySelectorAll('button')].find((node) => (node.ariaLabel || node.textContent) === label)!;
   }
   async function click(label: string) { await act(async () => button(label).click()); }
+
+  it('原文已有模糊钟点时直接显示两种读法，明确否定时不追问', async () => {
+    await save({ ...memo, plain: '周六六点上班' });
+    expect(button('06:00')).toBeTruthy();
+    await click('18:00');
+    await click('稍后补充');
+    await save({ ...memo, plain: '周六六点不用上班了？' }, false);
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it('先问上下午，再补结束时间，再单改日期，只在最后提交一次', async () => {
+    await save({ ...memo, plain: '周六上班' });
+    await fill('六点');
+    expect(container.textContent).toContain('06:00');
+    expect(container.textContent).toContain('18:00');
+    expect(button('加入日程')).toBeUndefined();
+    await click('18:00');
+    await fill('到十点');
+    expect(container.textContent).toContain('18:00–22:00');
+    await click('再补充');
+    await fill('改到周日');
+    expect(container.textContent).toContain('周日');
+    expect(container.textContent).toContain('18:00–22:00');
+    expect(invoke).not.toHaveBeenCalled();
+    await click('加入日程');
+    expect(invoke).toHaveBeenCalledWith('schedule_preview', {input: expect.objectContaining({
+      startMs: stamp('2026-12-20', '18:00'), endMs: stamp('2026-12-20', '22:00'),
+    })});
+    expect(invoke).toHaveBeenCalledTimes(2);
+  });
+
+  it('只说日期和时段先接着问，否定、矛盾和不合法的时间不沿用旧答案', async () => {
+    await save();
+    await fill('改到明早');
+    await click('继续');
+    await fill('九点半');
+    expect(container.textContent).toContain('09:30');
+    await click('再补充');
+    for (const invalid of ['取消', '先别改', '改到周日或周一', '到八点', '2月30号', '不去了', '今晚六点左右']) {
+      await fill(invalid);
+      expect(button('加入日程').disabled).toBe(true);
+    }
+    await click('稍后补充');
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it('跨年改日期只换日期，两个时段不能推断为一个区间', () => {
+    const draft = {day: '2026-12-31', period: '', range: {start: '18:00', end: '21:00'}};
+    expect(timeAnswer('改到1月2号', draft.day, draft)).toMatchObject({day:'2027-01-02',range:draft.range});
+    expect(timeAnswer('六点或九点', draft.day, draft).range).toBeNull();
+    expect(timeAnswer('到上午七点', draft.day, draft).range).toBeNull();
+    expect(timeAnswer('改到明天', draft.day, {...draft, range:null}, true)).toEqual({day:'2027-01-01',period:'',range:null});
+    expect(timeAnswer('明天', draft.day, { ...draft, range: null })).toMatchObject({ day:'2027-01-01', partial:true });
+  });
 
   it('改约以原记录参考日计算，拒绝含糊日期，切换手选后提交修正日期', async () => {
     await save();

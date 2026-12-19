@@ -73,3 +73,13 @@
 .time-comparison p { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
 .time-comparison p:first-child span { color: var(--accent); }
 .time-prompt:has(.time-comparison) .time-prompt-head strong { color: var(--danger); }
+.time-options { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
+.time-options > span { color: var(--secondary); margin-right: auto; line-height: 1.5; }
+.time-options .button { background: var(--field); border-radius: 9px; font-variant-numeric: tabular-nums; min-width: 61px; }
+.time-options .button:hover { background: var(--hover); }
+.time-prompt-actions > .button.subtle { padding-inline: 6px; }
+.time-prompt-actions > span[data-parsed] { white-space: nowrap; font-size: 14px; }
+.time-prompt-actions > span:not([data-parsed]) { line-height: 1.6; }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion=reduced]) .time-options { animation: ask-time 150ms var(--ease-settle); }
+}

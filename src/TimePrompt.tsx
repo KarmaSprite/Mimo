@@ -10,12 +10,13 @@ import { setAgendaIntent } from './agenda';
 import { watchMemos, type Memo } from './memos';
 import { confirmSchedule, previewSchedule, undoSchedule, type SchedulePreview } from './schedule';
 import { dayLabel, localDay, stamp, timeRange } from './ScheduleEditor';
-import { isValidDay, memoIntent, memoReference, parseScheduleReply, type TimeRange } from './timeIntent';
+import { isValidDay, memoIntent, memoReference, rangeText, timeAnswer, type TimeDraft, type TimeRange } from './timeIntent';
 import { readProfile } from './welcomeProfile';
 import './time-prompt.css';
 
 interface Question {
   shift?: Shift;
+  ambiguous?: string;
   reference: string;
   id: string;
   rev: number;
@@ -33,7 +34,7 @@ function questionFor(memo: Memo, day: string, intent: ReturnType<typeof memoInte
   return {
     id: memo.id, rev: memo.rev, day, reference: memoReference(memo),
     title: work?.title ?? (memo.title.trim() || memo.plain.trim()).slice(0, 80),
-    period: work?.period ?? '', range: work?.range ?? null,
+    period: work?.period ?? '', range: work?.range ?? null, ambiguous: work?.ambiguous,
   };
 }
 
@@ -86,7 +87,7 @@ export function useTimePrompt(onChanged?: () => void) {
   }, [question]);
 
   const close = useCallback(() => setQuestion((current) => current === question ? null : current), [question]);
-  const panel = question?.shift ? <BatchPanel key={question.id} shift={question.shift} changed={onChanged}
+  const panel = question?.shift ? <BatchPanel key={question.id} shift={question.shift} reference={question.reference} changed={onChanged}
     close={() => { close(); question.finishCapture?.(); }}/> : question && (
     <TimePrompt key={[question.id, question.rev, question.day].join('/')}
       question={question} close={close} onChanged={onChanged} />
@@ -99,20 +100,21 @@ function TimePrompt({ question, close, onChanged }: {
   close: () => void;
   onChanged?: () => void;
 }) {
-  const { id, rev, title, period } = question;
-  const [chosenDay, setChosenDay] = useState(question.day);
+  const { id, rev, title } = question;
+  const [context, setContext] = useState<TimeDraft>({ day: question.day, period: question.period, range: question.range });
+  const replyField = useRef<HTMLInputElement>(null);
   const [manual, setManual] = useState(!!question.range);
   const [picked, setPicked] = useState<TimeRange>(question.range ?? { start: '', end: '' });
-  const [reply, setReply] = useState('');
+  const [reply, setReply] = useState(question.ambiguous ?? '');
   const [conflict, setConflict] = useState<SchedulePreview | null>(null);
   const [result, setResult] = useState<{ undoId: string | null; duplicate: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const pending = useRef(false);
   const active = useRef(true);
-  const parsed = manual ? null : parseScheduleReply(reply, period, question.reference, chosenDay);
-  const day = parsed?.day ?? chosenDay;
-  const range = manual ? picked : parsed?.range;
+  const parsed = timeAnswer(manual ? '' : reply, question.reference, context);
+  const { day, period } = parsed;
+  const range = manual ? picked : parsed.range;
   const invalid = !range?.start || (range.end && range.end <= range.start);
   const date = dayLabel(day).replace('星期', ' 周');
 
@@ -131,6 +133,13 @@ function TimePrompt({ question, close, onChanged }: {
     if (!busy && error && !result) form.current?.querySelector('input')?.focus({ preventScroll: true });
   }, [busy, error, result]);
 
+  function advance(value: TimeRange | null, nextDay = day) {
+    setContext({ day: nextDay, period: value ? (value.start >= '13:00' ? '晚上' : '上午') : period, range: value });
+    setReply('');
+    setError('');
+    replyField.current?.focus({ preventScroll: true });
+  }
+
   function dismiss() {
     // Return to the sibling editor only for a user-initiated dismissal.
     const field = form.current?.closest('.agenda-bottom')?.querySelector<HTMLTextAreaElement>('.entry textarea');
@@ -147,6 +156,7 @@ function TimePrompt({ question, close, onChanged }: {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (!manual && parsed.partial && !pending.current) { advance(null); return; }
     if (pending.current || invalid || !range || result && !result.undoId) return;
     pending.current = true;
     setBusy(true);
@@ -188,14 +198,17 @@ function TimePrompt({ question, close, onChanged }: {
   }
 
   function toggleManual() {
-    setChosenDay(day);
-    if (!manual) setPicked(range ?? { start: '', end: '' });
-    if (manual && picked.start) setReply(picked.start + (picked.end ? '–' + picked.end : ''));
+    if (!manual) {
+      setPicked(range ?? { start: '', end: '' });
+      advance(range);
+    } else {
+      advance(picked.start ? picked : null);
+    }
     setManual(!manual);
     setError('');
   }
 
-  const prompt = question.range ? title + ' · 确认时间'
+  const prompt = range?.start ? title + ' · 确认时间'
     : /^(?:上班|上课|开会|值班|加班|面试|答辩|考试)$/.test(title) ? '几点' + title + '？' : title + '几点开始？';
   return (
     <form ref={form} className="time-prompt" aria-label="补充日程时间" onSubmit={submit}
@@ -224,7 +237,7 @@ function TimePrompt({ question, close, onChanged }: {
         <div className="time-prompt-actions">
           <button className="button subtle" type="button" disabled={busy} onClick={() => {
             setConflict(null);
-            setChosenDay(day);
+            advance(range ?? null);
             if (range) setPicked(range);
             setManual(true);
           }}>改时间</button>
@@ -233,9 +246,7 @@ function TimePrompt({ question, close, onChanged }: {
       </> : <>
         <div className="time-prompt-controls">
           <DayPicker field="日程日期" day={day} today={localDay()} disabled={busy} onChange={(next) => {
-            setChosenDay(next);
-            if (parsed) setReply(parsed.range.start + (parsed.range.end ? '–' + parsed.range.end : ''));
-            setError('');
+            advance(range ?? null, next);
           }} />
           {manual ? <>
             <TimeField required aria-label="开始时间" value={picked.start} disabled={busy}
@@ -244,8 +255,8 @@ function TimePrompt({ question, close, onChanged }: {
             <TimeField aria-label="结束时间（选填）" value={picked.end} disabled={busy}
               onChange={(value) => { setError(''); setPicked({ ...picked, end: value }); }} />
           </> : (
-            <input type="text" aria-label="补充时间" autoComplete="off" spellCheck={false} maxLength={50}
-              placeholder={period ? '六点，或 6 到 10' : '18:00 到 22:00'} value={reply} readOnly={busy}
+            <input ref={replyField} type="text" aria-label="补充时间" autoComplete="off" spellCheck={false} maxLength={50}
+              placeholder={context.range ? '到十点，或改到周日' : period ? '六点，或 6 到 10' : '几点开始？'} value={reply} readOnly={busy}
               onChange={(event) => { setError(''); setReply(event.target.value); }} />
           )}
           <button type="button" className="icon-button" disabled={busy} onClick={toggleManual}
@@ -253,11 +264,19 @@ function TimePrompt({ question, close, onChanged }: {
             {manual ? <Keyboard size={16} /> : <Clock3 size={16} />}
           </button>
         </div>
-        <div className="time-prompt-actions">
+        {!manual && parsed.options ? <div className="time-options">
+          <span role="status">{parsed.hint}</span>
+          {parsed.options.map(option => <button type="button" className="button subtle" key={option.start}
+            onClick={() => advance(option)}>{rangeText(option)}</button>)}
+        </div> : <div className="time-prompt-actions">
           <span aria-live="polite" data-parsed={!manual && !!range || undefined}>{manual ? (picked.end && invalid ? '结束时间应晚于开始时间' : '结束时间可选')
-            : range ? range.start + (range.end ? '–' + range.end : '') : reply ? '请写明时段或手选时间' : '原文已保存'}</span>
-          <button className="button primary" type="submit" disabled={busy || !!invalid}>{busy ? '正在核对…' : '加入日程'}</button>
-        </div>
+            : range ? rangeText(range) : parsed.hint ?? '原文已保存'}</span>
+          {!manual && range && reply && <button className="button subtle" type="button" disabled={busy}
+            onClick={() => advance(range)}>再补充</button>}
+          <button className="button primary" type="submit" disabled={busy || (!!invalid && !parsed.partial)}>
+            {busy ? '正在核对…' : parsed.partial ? '继续' : '加入日程'}
+          </button>
+        </div>}
       </>)}
     </form>
   );
