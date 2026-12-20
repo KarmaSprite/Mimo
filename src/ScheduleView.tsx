@@ -6,7 +6,7 @@ import './greetings.css';
 import { CurrentTime } from './Today';
 import {
   AlertTriangle, ArrowDown, ArrowUp, Bell, CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, Ellipsis,
-  FileText, PanelRight, Flag, GripVertical, Link2, Lock, MapPin, NotebookPen, Plus, RotateCcw, Shuffle, Undo2,
+  FileText, PanelRight, Flag, GripVertical, Link2, Lock, MapPin, NotebookPen, Pencil, Plus, RotateCcw, Shuffle, Undo2,
 } from 'lucide-react';
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type KeyboardEvent as ReactKeyboardEvent, type DragEvent, type ReactNode } from 'react';
 import {
@@ -684,8 +684,9 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
 
   function timedActions(item: ScheduleItem) {
     if (item.kind === 'fixed' && item.sourceLabel === '手动安排') {
-      return <div className="schedule-memo-actions">
-        <button type="button" className="button subtle" disabled={busy} onClick={() => openPanel({ kind: 'form', item })}>编辑安排</button>
+      return <div className="schedule-memo-actions event-edit">
+        <button type="button" className="icon-button" title="编辑安排" aria-label="编辑安排"
+          disabled={busy} onClick={() => openPanel({ kind: 'form', item })}><Pencil size={16} /></button>
       </div>;
     }
     if (item.startMs === null || item.startMs <= now || !canPlan) return null;

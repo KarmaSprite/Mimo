@@ -328,6 +328,29 @@
   }
   .day-memos .schedule-action-check input:checked { width: 18px; height: 18px; }
 }
+/* Give the pencil its own column. Extra actions and source links can wrap
+   below the item, but pointer movement must never change line wrapping. */
+.desktop-shell .schedule-timed-row .event-reveal > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  min-width: 0;
+}
+.desktop-shell .schedule-timed-row .event-edit { margin: 0; }
+.desktop-shell .event-edit .icon-button { width: 30px; height: 30px; color: var(--secondary); }
+.desktop-shell .event-edit .icon-button:is(:hover,:focus-visible) { color: var(--accent); background: var(--selected); }
+.desktop-shell .schedule-timed-row:not(.is-current) .schedule-event:has(.event-edit):not(:has(.schedule-item-source)) {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) 30px;
+  column-gap: 6px;
+}
+.desktop-shell .schedule-event:has(.event-edit):not(:has(.schedule-item-source)) > * { grid-column: 1; }
+.desktop-shell .schedule-timed-row:not(.is-current) .schedule-event:has(.event-edit):not(:has(.schedule-item-source)) .event-reveal {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+}
 @media (hover: hover) and (pointer: fine) {
   .desktop-shell .schedule-memo:not(:hover,:focus-within,:has(details[open]))
     :is(.schedule-memo-actions, .schedule-item-source, .schedule-reorder, .schedule-drag),
@@ -336,29 +359,19 @@
     height: 1px; width: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%);
   }
 
-  /* Keep the title anchored. A quick pass should never move the next event. */
+  /* Only explicit disclosure of evidence can grow the row. */
   .desktop-shell .schedule-timed-row .event-reveal {
-    display: grid;
-    grid-template-rows: 0fr;
-    overflow: clip;
     opacity: 0;
     pointer-events: none;
-    transition: grid-template-rows 180ms 25ms ease-in-out, opacity 105ms ease-out;
-  }
-  .desktop-shell .event-reveal > * {
-    min-height: 0;
-    min-width: 0;
-    align-self: start;
+    transition: opacity 100ms ease-out;
   }
   .desktop-shell .schedule-timed-row:where(:hover:not([data-drop]),:focus-within,:has(details[open])) .event-reveal {
-    grid-template-rows: 1fr;
     opacity: 1;
     pointer-events: auto;
-    transition: grid-template-rows 230ms 110ms cubic-bezier(.25,.68,.26,1), opacity 145ms 170ms ease-out;
+    transition: opacity 140ms 85ms ease-out;
   }
   /* Tab must expose the focused control and its outline immediately. */
   .desktop-shell .schedule-timed-row:has(:focus-visible) .event-reveal {
-    overflow: visible;
     transition: none;
   }
 }
