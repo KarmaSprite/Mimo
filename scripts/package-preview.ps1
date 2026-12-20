@@ -9,6 +9,14 @@ $payload=(Resolve-Path -LiteralPath $Source).Path
 $nsis=(Resolve-Path -LiteralPath $Compiler).Path
 $revision=(Get-Content -LiteralPath "$payload\commit.txt" -Raw).Trim()
 if ($revision -notmatch '^[a-f0-9]{40}$') {throw 'Missing source revision'}
+if (![Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes("$payload\mimo.exe")).Contains('local.deskplan.desktop.preview')) {
+    throw 'Rebuild with the preview TAURI_CONFIG identifier to isolate the installed profile.'
+}
+$demo=Join-Path $PSScriptRoot '../src/judges.mimo.json'
+$sample=Get-Content -LiteralPath $demo -Raw -Encoding utf8 | ConvertFrom-Json
+if ($sample.format -ne 'mimo.schedule' -or $sample.version -ne 1 -or !$sample.events.Count -or !$sample.notes.Count) {
+    throw 'Missing or invalid judge sample'
+}
 if (Test-Path -LiteralPath $Destination) {throw 'Choose an unused output directory'}
 $out=(New-Item -ItemType Directory -Path $Destination).FullName
 $portable=(New-Item -ItemType Directory -Path "$payload\bundle-$([guid]::NewGuid())").FullName
@@ -19,8 +27,10 @@ mimo 0.1.0  |  Windows x64  |  本地预览
 仅供本人验收。需要 Microsoft Edge WebView2 运行时。先彻底退出旧版本，一次运行一份。
 便携版请完整解压到可写目录，保留 portable.flag，再运行 mimo.exe。
 安装版请从开始菜单打开 mimo 预览版。只为当前用户安装，无需管理员权限。
-初次可跳过引导直接写。按 Alt + Q 快记，遇到冲突可在设置改键。关闭窗口会留在托盘。
-主窗「悬浮窗」和托盘单击打开小窗。点时间开始或暂停，点箭头展开双栏。设置 → 外观与桌面可调玻璃通透度。
+初次可跳过引导。选中文字后按 Alt + Q 送到主窗右侧，核对后再保存。遇到冲突可在设置改键。
+开启悬浮窗后关闭主窗，查看桌面右上角日程。点标志回到主窗，点番茄图标开始专注。
+可在设置 → 导入与备份 → 预览评委示例中核对 $($sample.events.Count) 项日程和 $($sample.notes.Count) 条备忘。也可从同目录选取评委示例.mimo.json。
+示例按导入当天展开。请在独立空库体验，确认前可取消，避免影响自己的计划。
 退出请从设置页底部或托盘选择「彻底退出」。有未保存内容时，先处理草稿再退出。
 
 便携数据在同目录的 data 和 webview。安装版使用 %LOCALAPPDATA%\local.deskplan.desktop.preview，与开发版隔离。
@@ -30,6 +40,7 @@ mimo 0.1.0  |  Windows x64  |  本地预览
 本构建未签名，未正式交测。不要上传或转发。第三方组件清单见 THIRD-PARTY.txt。
 "@
 Set-Content -Encoding utf8BOM -LiteralPath "$portable\README.txt" -Value $note
+Copy-Item -LiteralPath $demo -Destination "$portable\评委示例.mimo.json"
 foreach ($file in 'mimo.exe','THIRD-PARTY.txt') {
     Copy-Item -LiteralPath "$payload\$file" -Destination $portable
 }
@@ -49,7 +60,7 @@ try {
     $env:TEMP=$previousTemp
     $env:TMP=$previousTmp
 }
-Compress-Archive -LiteralPath $portable\mimo.exe,$portable\README.txt,$portable\THIRD-PARTY.txt,$portable\portable.flag -DestinationPath $zip
+Compress-Archive -LiteralPath $portable\mimo.exe,$portable\README.txt,$portable\THIRD-PARTY.txt,$portable\portable.flag,$portable\评委示例.mimo.json -DestinationPath $zip
 $hashes=Get-FileHash -LiteralPath $zip,$exe
 $hashes | ForEach-Object { $_.Hash+'  '+[IO.Path]::GetFileName($_.Path) } | Set-Content -LiteralPath "$out\SHA256SUMS.txt" -Encoding ascii
 Get-Content -LiteralPath "$out\SHA256SUMS.txt"
