@@ -4,7 +4,7 @@ import { listen } from '@tauri-apps/api/event';
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import type { MemoEditorHandle } from './MemoEditor';
 
-type Draft = { status: string; text: string; images: File[] };
+type Draft = { status: string } & NonNullable<Parameters<typeof checkpoint>[0]>;
 type Decision = { token: number; sources: number };
 
 export function useExitGuard(editor: RefObject<MemoEditorHandle | null>, main: boolean, ...drafts: Draft[]) {
@@ -61,7 +61,7 @@ export function useExitGuard(editor: RefObject<MemoEditorHandle | null>, main: b
       try {
         await invoke('exit_decision', { token, discard });
       } catch (error) {
-        if (clear) checkpoint({ ...ordinary, selected: false, requestId: null });
+        if (clear && latest.current[0] === ordinary) checkpoint(ordinary);
         throw error;
       }
       ask(old => old?.token === token ? undefined : old);

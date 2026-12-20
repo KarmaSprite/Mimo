@@ -9,6 +9,7 @@ import { saveTeachingTerm } from './teachingWeek';
 import { textDocument } from './memoUi';
 import { MainWindow, QuickWindow } from './windows';
 import { layoutWriter } from './widgetLayout';
+import { readRecovery } from './recovery';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }));
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn() }));
@@ -540,6 +541,22 @@ describe('G06 悬浮窗', () => {
     await emit('exit-drafts', [9, 1]);
     await click('放弃并退出');
     expect(invoke).toHaveBeenCalledWith('exit_decision', { token: 9, discard: true });
+  });
+
+  it('退出被拒绝时恢复原文字和书写日期', async () => {
+    await act(async () => root.render(<MainWindow desktop initialPage="schedule" />));
+    const field = find<HTMLTextAreaElement>('.entry textarea');
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, '明天值班');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const before = readRecovery()!;
+    expect(before.text).toBe('明天值班');
+    await emit('prepare-exit', 10);
+    await emit('exit-drafts', [10, 1]);
+    vi.mocked(invoke).mockRejectedValueOnce('exit_failed');
+    await click('放弃并退出');
+    expect(readRecovery()).toMatchObject({ text: before.text, reference: before.reference });
   });
 
   it('无草稿直接通过，只有图片的草稿仍需要确认', async () => {
