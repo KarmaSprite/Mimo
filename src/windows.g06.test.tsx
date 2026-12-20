@@ -126,6 +126,7 @@ describe('G06 悬浮窗', () => {
     await act(async () => vi.advanceTimersByTimeAsync(20));
     expect(host.textContent).toContain('排练');
     expect(find<HTMLElement>('.float-body').hidden).toBe(true);
+    expect(host.querySelector('.composer')).toBeNull();
     hidden.mockReturnValue(true);
     await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
     vi.mocked(invoke).mockClear();
@@ -375,6 +376,16 @@ describe('G06 悬浮窗', () => {
     expect(find('.float-next .float-summary').textContent).toContain('403 多媒体教室');
     await click('收起日程');
     expect(find('.float-fold').getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('冷启动收起时不挂载空编辑器，第一次唤起仍能接收选区', async () => {
+    await act(async () => root.render(<QuickWindow initialMode="capsule" />));
+    expect(host.querySelector('.composer')).toBeNull();
+    await emit('capture', { kind: 'selected', text: '下周交报告' });
+    await emit('float-mode', 'quick');
+    const field = find<HTMLTextAreaElement>('.composer-input');
+    expect(field.value).toBe('下周交报告');
+    expect(document.activeElement).toBe(field);
   });
 
   it('单列收展保持快记草稿，课程主体直接回主窗，跨窗变更刷新日程', async () => {

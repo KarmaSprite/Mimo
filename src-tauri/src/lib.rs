@@ -146,6 +146,10 @@ fn configure_desktop_input(window: &WebviewWindow) {
 // Hide the controller and hint at lower memory use without suspending the
 // event bridge needed for drafts, masked memos, exit and hotkey capture.
 fn background_memory(window: &WebviewWindow, hidden: bool) {
+    apply_webview_budget(window, hidden, hidden);
+}
+
+fn apply_webview_budget(window: &WebviewWindow, hidden: bool, low: bool) {
     #[cfg(windows)]
     {
         use webview2_com::Microsoft::Web::WebView2::Win32::{
@@ -164,7 +168,7 @@ fn background_memory(window: &WebviewWindow, hidden: bool) {
             let Ok(core) = core.cast::<ICoreWebView2_19>() else {
                 return;
             };
-            let level = if hidden {
+            let level = if low {
                 COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW
             } else {
                 COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL
@@ -173,7 +177,7 @@ fn background_memory(window: &WebviewWindow, hidden: bool) {
         });
     }
     #[cfg(not(windows))]
-    let _ = (window, hidden);
+    let _ = (window, hidden, low);
 }
 
 fn dismiss(app: &AppHandle) -> tauri::Result<()> {

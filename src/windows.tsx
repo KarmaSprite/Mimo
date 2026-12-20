@@ -617,7 +617,7 @@ export function QuickWindow({ initialMode = 'quick' }: { initialMode?: 'capsule'
       {selectedId ? (
         <MemoEditor key={selectedId} id={selectedId} quick editorRef={editor} onBack={returnToComposer} onSaved={collection.refresh}
           onAction={afterAction} interpretation={interpretation} onSource={openSource} />
-      ) : (
+      ) : (view.mode === 'quick' || session || composer.draft.text || composer.draft.images.length > 0) && (
         <div className="quick-home">
           <section className="quick-compose" aria-labelledby="quick-title">
             <h2 id="quick-title" className="sr-only">快记内容</h2>

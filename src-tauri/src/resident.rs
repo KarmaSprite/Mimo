@@ -516,10 +516,12 @@ fn set_mode(app: &AppHandle, mode: Mode) -> Result<(), String> {
         s.layer.applied = None;
     });
     position(&window, mode)?;
+    let was_compact = with(app, |s| matches!(s.mode, Mode::Capsule | Mode::Next));
     notify_mode(app, mode);
     let hidden = !window.is_visible().unwrap_or(false);
-    if hidden {
-        crate::background_memory(&window, false);
+    let compact = matches!(mode, Mode::Capsule | Mode::Next);
+    if hidden || was_compact != compact {
+        crate::apply_webview_budget(&window, false, compact);
     }
     layer::sync(&window, mode != Mode::Quick && hidden)
 }
