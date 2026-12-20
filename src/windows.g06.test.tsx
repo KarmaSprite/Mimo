@@ -1025,8 +1025,12 @@ describe('G06 悬浮窗', () => {
     expect(invoke).toHaveBeenCalledWith('float_layout', { height: 176, courseStart: now + 180_000 });
     expect(find('.float-next strong').textContent).toBe('英语');
     expect(find('.float-follow strong').textContent).toBe('数学');
+    const next = find<HTMLButtonElement>('.float-follow .float-summary');
+    next.focus();
     await act(async () => vi.advanceTimersByTimeAsync(2000));
     expect(find('.float-next strong').textContent).toBe('数学');
+    expect(find('.float-next .float-summary')).toBe(next);
+    expect(document.activeElement).toBe(next);
     expect(host.querySelector('.float-follow')).toBeNull();
   });
 
@@ -1152,6 +1156,22 @@ describe('G06 番茄钟和提醒', () => {
     await click('番茄钟和提醒，1 条待处理');
     expect(find('.quick-window').getAttribute('data-mode')).toBe('wide');
     expect(find('dialog[open]').textContent).toContain('测试提醒');
+  });
+
+  it('从非整秒继续专注，到达显示边界时跳秒，归零只请求一次', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(now);
+    state = { focus: { ...focus, remainingMs: 1250 }, reminders: [] };
+    await act(async () => root.render(<QuickWindow initialMode="capsule" />));
+    vi.mocked(invoke).mockClear();
+    await act(async () => vi.advanceTimersByTimeAsync(249));
+    expect(find('.float-focus').textContent).toContain('00:02');
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    expect(find('.float-focus').textContent).toContain('00:01');
+    state = { focus: null, reminders: [] };
+    await act(async () => vi.advanceTimersByTimeAsync(1000));
+    expect(host.querySelector('.float-focus')).toBeNull();
+    expect(vi.mocked(invoke).mock.calls.filter(([name]) => name === 'clock_read')).toHaveLength(1);
   });
 
   it('暂停在非整秒时只显示已用的完整秒，已用与剩余之和仍等于总时长', async () => {

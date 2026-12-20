@@ -165,17 +165,20 @@ export function useClock(stamp: number) {
     if (deadline === null || !visible) return;
     // Only the visible countdown ticks. The native timer owns completion and elapsed time.
     let last = Date.now();
-    const tick = window.setInterval(() => {
+    let timer: number;
+    function tick() {
+      if (deadline === null || document.hidden) return;
       const time = Date.now();
       setNow(time);
       const jumped = time < last || time - last > 5000;
       last = time;
-      if (time >= deadline || jumped) {
-        if (time >= deadline) window.clearInterval(tick);
-        void request();
-      }
-    }, 1000);
-    return () => window.clearInterval(tick);
+      if (time >= deadline || jumped) void request();
+      if (time < deadline) timer = window.setTimeout(tick, (deadline - time) % 1000 || 1000);
+    }
+    // A resume can start anywhere inside a displayed second.
+    const left = deadline - last;
+    timer = window.setTimeout(tick, left > 0 ? left % 1000 || 1000 : 1000);
+    return () => window.clearTimeout(timer);
   }, [deadline, visible, request]);
   const remaining = deadline === null ? (focus?.remainingMs ?? 25 * 60_000) : deadline - now;
   const elapsed = focus ? focus.elapsedMs + (deadline === null ? 0 : Math.max(0, Math.min(focus.remainingMs, focus.remainingMs - remaining))) : 0;

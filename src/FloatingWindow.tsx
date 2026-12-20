@@ -364,7 +364,7 @@ function DailyWidget({ view, stamp, onMain, clock, openClock, error }: {
         </button>)}
       {visible.map((item, index) => <Fragment key={item.id}>
         {gap(item.id, index >= previewCount)}
-        <div key={index ? 'following' : 'current'} className={index ? 'float-follow' : 'float-next'} data-stripe={eventStripe(item.title)}
+        <div className={index ? 'float-follow' : 'float-next'} data-stripe={eventStripe(item.title)}
           data-running={index === 0 && item.startMs <= now || undefined}
           data-extra={index >= previewCount || undefined} inert={closing && index >= previewCount}>
           <button type="button" className="float-summary" onClick={() => onMain()}

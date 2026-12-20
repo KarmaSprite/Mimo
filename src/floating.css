@@ -339,9 +339,9 @@
     transition-duration: 165ms, 155ms;
   }
   .quick-window :is(.float-next, .float-follow) { transition: background-color 130ms ease-out; }
-  .quick-window :is(.float-follow,.float-focus,.float-note) { animation: float-in 190ms var(--ease-settle); }
-  .quick-window .float-next { animation: course-in 210ms var(--ease-settle); }
-  .quick-window .course-time > * { animation: course-time-in 165ms ease-out; }
+  :root:not([data-motion=reduced]) .quick-window :is(.float-follow,.float-focus,.float-note) { animation: float-in 190ms var(--ease-settle); }
+  :root:not([data-motion=reduced]) .quick-window .float-next { animation: course-in 210ms var(--ease-settle); }
+  :root:not([data-motion=reduced]) .quick-window .course-time > * { animation: course-time-in 165ms ease-out; }
   /* Reverse the same transition when a partial fold is interrupted. */
   :root:not([data-motion=reduced]) .float-content [data-extra] {
     animation: none;
