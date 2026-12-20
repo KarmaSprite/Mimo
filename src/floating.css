@@ -2,9 +2,11 @@
 .quick-window[data-mode] {
   --event-stripe: var(--green);
   --next-stripe: var(--warning);
-  --current-fill: rgb(225 235 255 / 8%);
-  --float-tint: rgb(16 26 49 / calc(1 - .44 * var(--clarity, .8)));
-  --secondary: #e1eafa;
+  --current-fill: rgb(211 225 255 / 7%);
+  --float-tint: rgb(12 22 46 / calc(1 - .40 * var(--clarity, .8)));
+  --focus-fill: rgb(7 15 36 / 27%);
+  --focus-ink: #e0edff;
+  --secondary: #edf2ff;
   position: relative;
   isolation: isolate;
   overflow: hidden;
@@ -17,13 +19,15 @@
   scrollbar-color: var(--selected-line) transparent;
 }
 :root[data-theme=light] .quick-window[data-mode] {
-  --current-fill: rgb(255 255 255 / 40%);
-  --float-tint: rgb(248 249 255 / calc(1 - .36 * var(--clarity, .8)));
-  --secondary: #394962;
+  --current-fill: rgb(255 255 255 / 33%);
+  --float-tint: rgb(249 250 255 / calc(1 - .38 * var(--clarity, .8)));
+  --focus-fill: rgb(255 255 255 / 44%);
+  --focus-ink: #163e86;
+  --secondary: #22314d;
 }
 @media (forced-colors: none) and (prefers-reduced-transparency: no-preference) {
   :root.acrylic[data-glass=on] .quick-window[data-mode] {
-    background: linear-gradient(145deg, rgb(218 229 255 / 6%), transparent 43%, rgb(40 55 95 / 4%)), var(--float-tint);
+    background: linear-gradient(148deg, rgb(214 226 255 / 4%), transparent 55%, rgb(61 76 133 / 3%)), var(--float-tint);
     box-shadow: none;
   }
 }

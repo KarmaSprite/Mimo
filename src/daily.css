@@ -80,10 +80,11 @@
 
 .quick-window .focus-trace { width: 17px; height: 17px; flex: none; rotate: -90deg; fill: none; stroke: currentColor; stroke-width: 2; }
 .quick-window .focus-trace circle:first-child { opacity: .2; }
-:root .quick-window .float-focus { padding: 1px 2px; border-radius: 10px; background: var(--soft); }
-:root .quick-window .float-focus > button:first-child { min-width: 0; gap: 5px; color: var(--secondary); }
+:root .quick-window .float-focus { padding: 1px 3px; border-radius: 10px; background: var(--focus-fill); }
+:root .quick-window .float-focus > button:first-child { min-width: 0; gap: 6px; color: var(--secondary); }
 :root .quick-window .float-focus > button:first-child span { color: inherit; }
-:root .quick-window .float-focus[data-running] > button:first-child { color: var(--accent); }
+:root .quick-window .float-focus[data-running] > button:first-child { color: var(--focus-ink); }
+:root .quick-window .float-focus[data-running] .focus-trace { color: var(--success); }
 :root .quick-window .float-focus strong { color: var(--ink); }
 :root .quick-window .float-focus .clock-button { flex: none; font-variant-numeric: tabular-nums; padding: 4px 7px; gap: 5px; }
 :root .quick-window .float-content .float-empty { text-align: left; padding-block: 4px; font-size: 13px; line-height: 1.4; min-height: 28px; }

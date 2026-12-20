@@ -120,7 +120,7 @@
 :root .quick-window .float-next .course-time .course-detail > span { font: 400 12px/1.4 var(--desktop-font); }
 :root .quick-window .float-next .course-time .course-end { font-size: 22px; }
 :root .quick-window .float-next .float-progress { inset-inline: 21px 11px; }
-:root .quick-window .float-focus .clock-button { font-size: var(--type-control); color: var(--accent); }
+:root .quick-window .float-focus .clock-button { font-size: var(--type-control); color: var(--focus-ink); letter-spacing: .015em; }
 :root .quick-window .float-focus strong { font-size: var(--type-caption); font-weight: 400; color: var(--secondary); }
 :root .quick-window .float-content .float-bar .float-fold { color: var(--secondary); font-size: var(--type-caption); gap: 3px; }
 :root .quick-window .float-bar .float-fold:is(:hover,:focus-visible) { background: var(--hover); color: var(--ink); }
