@@ -863,13 +863,16 @@ kbd {
 
 /* Keep the two timestamps on the same axes as the title and location. */
 .schedule-form .event-fields {
-  --label-width: 112px;
+  --label-width: 106px;
   row-gap: 14px;
 }
 .event-fields label {
   display: grid;
   grid-template-columns: var(--label-width) minmax(0, 1fr);
   align-items: center;
+  font-size: var(--type-control);
+  line-height: 1.55;
+  letter-spacing: var(--reading-space);
 }
 .event-when {
   display: grid;
@@ -905,7 +908,9 @@ kbd {
 .event-minutes { display: flex; align-items: center; gap: 10px; font-weight: 400; }
 .event-minutes input { width: 88px; }
 .event-reminder .schedule-field-hint {
-  margin: 8px 0 0 var(--label-width);
+  margin: 9px 0 0 var(--label-width);
+  line-height: 1.68;
+  letter-spacing: var(--reading-space);
   text-wrap: pretty;
 }
 

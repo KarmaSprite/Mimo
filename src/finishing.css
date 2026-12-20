@@ -8,7 +8,21 @@
   top: 20px; background: color-mix(in srgb,var(--secondary) 48%,var(--paper));
 }
 :root .agenda .agenda-left .schedule-timeline .schedule-timed-row[data-future] .schedule-time {
-  font-size: var(--type-control); line-height: 23px; padding-top: 9px; color: var(--secondary); font-variant-numeric: tabular-nums;
+  font-size: var(--type-body); line-height: 23px; padding-top: 8px; color: var(--ink); font-variant-numeric: tabular-nums;
+}
+:root .agenda .agenda-left .schedule-timeline .schedule-time .time-end {
+  font-size: var(--type-caption);
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+}
+:root .agenda .agenda-left .schedule-timeline .schedule-timed-row[data-future] .schedule-item-heading h3 {
+  letter-spacing: var(--reading-space);
+  line-height: 1.5;
+}
+:root .agenda .agenda-left .schedule-timeline .schedule-timed-row[data-future] .schedule-item-meta {
+  margin-top: 4px;
+  font-size: var(--type-control);
+  line-height: 1.5;
 }
 :root .agenda .agenda-left .schedule-timed-row.is-current { border-color: transparent; padding: 15px 17px 17px; }
 :root .agenda .agenda-left .schedule-timed-row.is-current .schedule-item-heading h3 {
@@ -22,13 +36,13 @@
 :root .agenda .agenda-left .schedule-timeline .schedule-item-meta > span { color: var(--secondary); }
 :root .agenda .agenda-left .schedule-timeline .schedule-item-meta > span svg { flex: none; }
 :root .agenda .agenda-right .agenda-group > h3 {
-  display: flex; align-items: baseline; gap: 8px; padding-bottom: 4px;
-  color: var(--secondary); font-size: var(--type-control); letter-spacing: .035em; font-weight: 550;
+  display: flex; align-items: baseline; gap: 9px; padding-bottom: 2px;
+  color: var(--ink); font-size: var(--type-body); letter-spacing: .03em; font-weight: 600; line-height: 1.5;
 }
-:root .agenda .agenda-right .group-count { font-variant-numeric: tabular-nums; font-size: var(--type-caption); }
-:root .agenda .agenda-right .agenda-row-name { letter-spacing: var(--reading-space); line-height: 1.55; }
+:root .agenda .agenda-right .group-count { font-variant-numeric: tabular-nums; font-size: var(--type-small); font-weight: 400; color: var(--secondary); }
+:root .agenda .agenda-right .agenda-row-name { letter-spacing: .025em; line-height: 1.6; text-wrap: pretty; }
 :root .agenda .agenda-right .agenda-row-name small { font-variant-numeric: tabular-nums; line-height: 1.45; }
-:root .agenda .agenda-right .agenda-group + .agenda-group { margin-top: clamp(16px, 3.5vh, 30px); }
+:root .agenda .agenda-right .agenda-group + .agenda-group { margin-top: clamp(14px, 3vh, 24px); }
 :root .agenda .agenda-right .agenda-group .agenda-row { border-radius: var(--radius); }
 :root .agenda .agenda-right .agenda-group .agenda-row:has(.agenda-row-name:hover,.agenda-check:hover) { background: var(--hover); }
 :root .agenda .agenda-date .schedule-date-controls { gap: 3px; }
