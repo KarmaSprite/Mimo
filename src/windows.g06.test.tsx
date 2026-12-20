@@ -809,6 +809,54 @@ describe('G06 悬浮窗', () => {
     expect(host.querySelector('.float-note')).toBeNull();
   });
 
+  it('小窗保持可见且未聚焦时，原生唤醒通知也能直接跨日', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(now);
+    await act(async () => root.render(<QuickWindow initialMode="capsule" />));
+    vi.mocked(invoke).mockClear();
+    vi.setSystemTime(now + 86400000);
+    entries = [{ ...event, day: '2026-12-15', title: '次日答辩', startMs: now + 86460000, endMs: now + 87000000 }];
+    await emit('schedule-changed');
+    const reads = vi.mocked(invoke).mock.calls.filter(([name]) => name === 'schedule_day');
+    expect(reads).toHaveLength(1);
+    expect(reads[0][1]).toMatchObject({ day: '2026-12-15' });
+    expect(find('.float-next').textContent).toContain('次日答辩');
+    expect(find('.course-time').textContent).toBe('01:00');
+  });
+
+  it('跨年隐藏八小时，唤醒后没有昨日课程和过期专注，下一节按新时钟倒计时', async () => {
+    vi.useFakeTimers();
+    const night = Date.parse('2026-12-31T23:58:00+08:00');
+    const morning = night + 8 * 3600_000;
+    vi.setSystemTime(night);
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    state = { focus, reminders: [] };
+    entries = [{ ...event, day: '2026-12-31', startMs: night - 60_000, endMs: night + 60_000 }];
+    await act(async () => root.render(<QuickWindow initialMode="capsule" />));
+    expect(find('.float-next').textContent).toContain('排练');
+    expect(find('.float-focus')).toBeTruthy();
+    hidden.mockReturnValue(true);
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    vi.mocked(invoke).mockClear();
+    vi.setSystemTime(morning);
+    state = { focus: null, reminders: [] };
+    entries = [{ ...event, day: '2027-01-01', title: '晨读', startMs: morning + 120_000, endMs: morning + 720_000 }];
+    await emit('clock-changed');
+    await emit('schedule-changed');
+    expect(vi.mocked(invoke).mock.calls.filter(([name]) => ['clock_read','schedule_day'].includes(name))).toHaveLength(0);
+    hidden.mockReturnValue(false);
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.dispatchEvent(new Event('pageshow'));
+      window.dispatchEvent(new Event('focus'));
+    });
+    expect(invoke).toHaveBeenCalledWith('schedule_day', expect.objectContaining({ day: '2027-01-01' }));
+    expect(host.textContent).not.toContain('排练');
+    expect(host.querySelector('.float-focus')).toBeNull();
+    expect(find('.float-next').textContent).toContain('晨读');
+    expect(find('.course-time').textContent).toBe('02:00');
+  });
+
   it('上课和下课按秒衔接，点击显示已过和剩余，再点或移出三秒复原', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(now);

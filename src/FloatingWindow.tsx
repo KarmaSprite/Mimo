@@ -220,7 +220,8 @@ function DailyWidget({ view, stamp, onMain, clock, openClock, error }: {
   const expanded = mode === 'next';
   const { countdownMinutes, riseMinutes, reduced } = useResident();
   const [now, setNow] = useState(Date.now);
-  const day = localDay(now);
+  // A native wake notification can arrive before the next minute tick or focus event.
+  const day = localDay();
   const week = useTeachingWeek(day);
   const taskIds = useWidgetTaskIds();
   const { items, loading, failed, refresh, remove } = useDayItems(day, stamp, taskIds);
@@ -276,7 +277,7 @@ function DailyWidget({ view, stamp, onMain, clock, openClock, error }: {
       window.removeEventListener('focus', update);
       window.removeEventListener('pageshow', update);
     };
-  }, [boundary]);
+  }, [boundary, stamp]);
 
   function gap(id: string | null, extra: boolean) {
     const tasks = gapTasks(id);
