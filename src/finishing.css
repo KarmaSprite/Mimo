@@ -16,7 +16,11 @@
 }
 :root .agenda .agenda-left .is-current .current-range { white-space: nowrap; font-variant-numeric: tabular-nums; }
 :root .agenda .current-track { height: 4px; border-radius: var(--radius-compact); }
-:root .agenda .current-remaining { font-variant-numeric: tabular-nums; line-height: 1.32; }
+:root .agenda .current-remaining { font-variant-numeric: tabular-nums; line-height: 1.32; gap: 2px; }
+:root .agenda .agenda-left .is-current .current-status[data-running=true] { color: var(--success); }
+:root .agenda .agenda-left .is-current .current-remaining small { color: var(--secondary); }
+:root .agenda .agenda-left .schedule-timeline .schedule-item-meta > span { color: var(--secondary); }
+:root .agenda .agenda-left .schedule-timeline .schedule-item-meta > span svg { flex: none; }
 :root .agenda .agenda-right .agenda-group > h3 {
   display: flex; align-items: baseline; gap: 8px; padding-bottom: 4px;
   color: var(--secondary); font-size: var(--type-control); letter-spacing: .035em; font-weight: 550;
@@ -65,6 +69,20 @@
 :root .quick-window .float-content .float-bar .float-fold[data-due] { color: var(--danger); }
 
 /* Completion only exposes the number just filed, never reads private archive contents. */
+@media (forced-colors: none) {
+  @supports selector(::-webkit-scrollbar) {
+    :root .quick-window .float-scroll:not([data-moving]) { scrollbar-width: auto; scrollbar-color: auto; }
+    .quick-window .float-scroll::-webkit-scrollbar { width: 8px; }
+    .quick-window .float-scroll::-webkit-scrollbar-button { display: none; }
+    .quick-window .float-scroll::-webkit-scrollbar-thumb {
+      background: color-mix(in srgb, var(--secondary) 36%, transparent);
+      background-clip: padding-box; border: 2px solid transparent; border-radius: 6px;
+    }
+    .quick-window .float-scroll::-webkit-scrollbar-thumb:hover {
+      background-color: color-mix(in srgb, var(--secondary) 64%, transparent);
+    }
+  }
+}
 .agenda-archive { position: relative; }
 .agenda-archive .archive-arrival { position: absolute; right: 85px; top: 50%; translate: 0 -50%; pointer-events: none; }
 .agenda-archive .archive-arrival {
@@ -76,12 +94,12 @@
 :root .quick-window .float-note .float-check { left: 5px; }
 :root .quick-window .float-note[data-saving] { pointer-events: none; }
 :root .quick-window .float-content .float-next { gap: 4px; padding-inline: 14px 8px; }
-:root .quick-window .float-content .float-next .float-summary { padding: 2px 2px 2px 7px; gap: 1px; }
+:root .quick-window .float-content .float-next .float-summary { padding: 2px 2px 2px 7px; gap: 3px; }
 :root .quick-window .float-content .float-next .float-summary strong {
   font-size: var(--type-item); letter-spacing: var(--reading-space); text-wrap: balance; line-height: 1.45; font-weight: 600;
 }
 :root .quick-window .float-content .float-next .float-summary time { font-size: var(--type-small); line-height: 1.5; }
-:root .quick-window .float-content .float-next .float-summary > span { font-size: var(--type-small); line-height: 1.5; }
+:root .quick-window .float-content .float-next .float-summary > span { font-size: var(--type-small); line-height: 1.5; color: var(--secondary); }
 :root .quick-window .float-content .course-time { padding-inline: 3px; min-width: 61px; }
 :root .quick-window .float-content .course-time:has(.course-detail) { min-width: 86px; }
 :root .quick-window .float-next .course-time .course-detail time { font-size: var(--type-control); }
@@ -92,11 +110,21 @@
 :root .quick-window .float-focus strong { font-size: var(--type-caption); font-weight: 400; color: var(--secondary); }
 :root .quick-window .float-content .float-bar .float-fold { color: var(--secondary); font-size: var(--type-caption); gap: 3px; }
 :root .quick-window .float-bar .float-fold:is(:hover,:focus-visible) { background: var(--hover); color: var(--ink); }
-:root .quick-window .float-content .float-follow .float-summary { gap: 2px 6px; padding-inline: 5px 8px; }
+:root .quick-window .float-content .float-follow .float-summary { gap: 3px 8px; padding-inline: 5px 8px; }
 :root .quick-window .float-content .float-follow .float-summary time { white-space: nowrap; }
 :root .quick-window .float-content .float-note { padding-inline: 3px 10px; }
 :root .quick-window .float-content .float-empty { padding-inline: 5px; }
 @media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion=reduced]) .quick-window .float-content :is(.float-summary,.float-read,.float-empty),
+  :root:not([data-motion=reduced]) .agenda .agenda-right .agenda-row-name {
+    transition: opacity 140ms ease-out, scale 170ms var(--ease-settle), color 120ms ease-out;
+    transform-origin: left center;
+  }
+  :root:not([data-motion=reduced]) .quick-window .float-content :is(.float-summary,.float-read,.float-empty):enabled:active,
+  :root:not([data-motion=reduced]) .agenda .agenda-right .agenda-row-name:enabled:active {
+    scale: .985;
+    transition-duration: 65ms;
+  }
   :root:not([data-motion=reduced]) :is(.agenda-check,.float-note) input:checked + svg path {
     stroke-dasharray: 25; animation: check-stroke 155ms 30ms var(--ease-settle) both;
   }

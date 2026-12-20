@@ -170,7 +170,7 @@ function ChangeItem({ item }: { item: ScheduleItem }) {
       <strong>{item.title}</strong>
       <span>{dayLabel(item.day)} · {timeRange(item, item.day)}</span>
       {item.place && <span><MapPin size={13} />{item.place}</span>}
-      {item.reminderMin !== null && <span><Bell size={13} />提前 {item.reminderMin} 分钟提醒</span>}
+      {item.reminderMin != null && <span><Bell size={13} />{item.reminderMin === 0 ? '开始时提醒' : '提前 ' + item.reminderMin + ' 分钟提醒'}</span>}
     </>
   );
 }

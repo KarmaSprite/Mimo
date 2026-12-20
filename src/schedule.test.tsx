@@ -298,7 +298,7 @@ describe('G04 日程页 DOM 交互', () => {
     await fill();
     expect(dialog().textContent).toContain('新增安排设计会议');
     expect(dialog().textContent).toContain('西厅');
-    expect(dialog().textContent).toContain('提前 0 分钟提醒');
+    expect(dialog().textContent).toContain('开始时提醒');
     expect(dialog().textContent).toContain('工作交接');
     expect(dialog().textContent).toContain('中厅');
     await click(button('取消', dialog().querySelector('.schedule-preview')!));

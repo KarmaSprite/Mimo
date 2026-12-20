@@ -242,10 +242,10 @@
   font-weight: 600;
   line-height: 1.42;
 }
-:root .agenda .agenda-left .schedule-timeline .schedule-timed-row.is-current .current-remaining { top: 26px; }
+:root .agenda .agenda-left .schedule-timeline .schedule-timed-row.is-current .current-remaining { top: 32px; }
 :root .agenda .agenda-left .schedule-timeline .schedule-timed-row.is-current .schedule-item-meta { margin-top: 1px; }
 @media (max-width: 820px), (max-height: 590px) {
-  :root .agenda .agenda-left .schedule-timeline .schedule-timed-row.is-current .current-remaining { top: 20px; }
+  :root .agenda .agenda-left .schedule-timeline .schedule-timed-row.is-current .current-remaining { top: 25px; }
 }
 
 /* Dense layouts keep the active appointment in focus. */

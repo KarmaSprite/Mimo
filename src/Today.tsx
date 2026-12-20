@@ -155,7 +155,7 @@ export function CurrentTime({ item, running, threshold, onBoundary }: {
   const progress = Math.min(1, Math.max(0, (time - start) / Math.max(1, end - start)));
   return <>
     <div className="current-status" data-running={running}>
-      <i />{running ? '现在 · 进行中' : '下一项'}
+      <i />{running ? '进行中' : '下一项'}
       {near && <div className="current-remaining">
         <small>{running ? '剩余' : '距开始'}</small><time data-long={end - time > 5_999_000 || undefined}><TimeDigits value={clockDuration(end - time)} /></time>
       </div>}

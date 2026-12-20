@@ -71,7 +71,7 @@ function ItemMeta({ item, current }: { item: ScheduleItem; current?: boolean }) 
     <div className="schedule-item-meta">
       {current && item.startMs != null && <time className="current-range">{localTime(item.startMs)}{item.endMs !== null && ' – ' + localTime(item.endMs)}</time>}
       {item.place && <span><MapPin size={14} />{item.place}</span>}
-      {item.reminderMin !== null && <span><Bell size={13} />提前 {item.reminderMin} 分钟提醒</span>}
+      {item.reminderMin != null && <span><Bell size={13} />{item.reminderMin === 0 ? '开始时提醒' : '提前 ' + item.reminderMin + ' 分钟提醒'}</span>}
     </div>
   );
 }
