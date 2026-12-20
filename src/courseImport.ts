@@ -312,7 +312,8 @@ function zhengfangCell(text: string, day: number, start: number, end: number): C
       check(nodes.length <= 32 && +nodes[0] === start && nodes.every((n, i) => /^\d{1,2}$/.test(n)
         && (order.length === 1 || +n === start + i)), unsupportedCell);
       last = numeric(nodes.at(-1)!, 32);
-      weeks = old[3].replace(/\|/g, '').replace(/第/g, '');
+      // Old exports use "|" both before a parity suffix and between week ranges.
+      weeks = old[3].replace(/\|(?=[单双])/g, '').replace(/\|/g, ',').replace(/第/g, '');
       teacher = parts[1] ?? '';
       room = parts[2] ?? '';
     } else if (modern) {
@@ -415,16 +416,13 @@ function parseHtml(text: string, browser = false) {
     }
     for (let y = h + 1; y < grid.length; y++) {
       const cells = grid[y];
-      if (browser) {
-        check(headings.every((_, i) => !!cells[first + i]), incompleteGrid);
-        check(cells.slice(0, first).some((c) => /^第?\s*\d{1,2}(?:\s*[-~－]\s*\d{1,2})?\s*节?$/.test(c.text.trim())), incompleteGrid);
-      }
+      const label = cells.slice(0, first).reverse().map((part) => part.text.normalize('NFKC').trim())
+        .map((s) => /^第?\s*(\d{1,2})(?:\s*[-~–—]\s*(\d{1,2}))?\s*节?$/.exec(s)).find(Boolean);
+      if (browser) check(label && headings.every((_, i) => !!cells[first + i]), incompleteGrid);
       for (let x = first; x < cells.length; x++) {
         const cell = cells[x];
         if (!cell || cell.origin !== y || !cell.text.trim()) continue;
         check(days[x] && cell.width === 1, badHtml);
-        const label = cells.slice(0, first).reverse().map((part) => part.text.trim())
-          .map((s) => /^第?\s*(\d{1,2})(?:\s*[-~－]\s*(\d{1,2}))?\s*节?$/.exec(s)).find(Boolean);
         check(label, badHtml);
         const start = numeric(label[1], 32);
         const end = integer(Math.max(+(label[2] || label[1]), start + cell.height - 1), 32);

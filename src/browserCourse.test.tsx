@@ -36,6 +36,17 @@ describe('从用户浏览器复制的正方课表', () => {
     expect(parseBrowserTable('', '时间\t周一\t周二\t周三\t周四\t周五\n1-2\t数学|教师甲|A201|1-15\t\t\t\t').rows[0].title).toBe('数学');
   });
 
+  it('旧版竖线分隔周次不拼接数字，全角节次与单双周可共存', () => {
+    const old = (weeks: string) => table('武术<br>周一第1,2节{' + weeks + '}<br>教师<br>操场')
+      .replace('第1节', '第１节').replace('<td>2</td>', '<td>２</td>');
+    const split = parseBrowserTable(old('第1周|第3周'), '');
+    expect(split.maxWeek).toBe(3);
+    expect(parseWeeks(split.rows[0].weeks).map(r => r.startWeek)).toEqual([1, 3]);
+    expect(parseWeeks(parseBrowserTable(old('第1-7周|单周｜第8-16周|双周'), '').rows[0].weeks))
+      .toEqual([{ startWeek: 1, endWeek: 7, type: 1 }, { startWeek: 8, endWeek: 16, type: 2 }]);
+    expect(() => parseBrowserTable(old('第1周|第54周'), '')).toThrow();
+  });
+
   it('拒绝不完整、多表、异常周次和有冲突的节次，不加载资源', () => {
     for (const html of [
       table(entry).replace('星期一', '周日'), table(entry) + table(entry), table('<img src="https://example.invalid/">'),
