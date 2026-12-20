@@ -1,7 +1,12 @@
 /* Treat a page change as a handoff within one stationary window. */
 @media (prefers-reduced-motion: no-preference) {
-  :root:not([data-motion=reduced]) .desktop-shell:not([data-arriving]) > :is(.schedule-view,.main-workspace,.understanding-settings) {
-    animation: page-enter 220ms var(--ease-settle);
+  :root:not([data-motion=reduced]) .desktop-shell:not([data-arriving]) > :is(.schedule-view,.main-workspace,.understanding-settings,.activity-page):not([hidden]) {
+    animation: page-enter 195ms var(--ease-settle);
+  }
+  /* Skip lateral travel through unrelated pages on a long jump. */
+  :root:not([data-motion=reduced]) .desktop-shell:has(.nav-track[data-jump]) > :is(.schedule-view,.main-workspace,.understanding-settings,.activity-page) {
+    --page-travel: 0px;
+    animation-duration: 155ms;
   }
   :root:not([data-motion=reduced]) .desktop-shell:has(.nav-track[data-direction=up]) {
     --page-travel: -6px;
@@ -52,15 +57,15 @@
   }
 }
 .shelf-trigger[aria-expanded=true] svg:last-child { rotate: 180deg; }
-@keyframes page-enter { from { opacity: .76; translate: 0 var(--page-travel, 3px); } }
+@keyframes page-enter { from { opacity: .86; translate: 0 var(--page-travel, 3px); } }
 @keyframes form-enter { from { opacity: .7; translate: var(--form-travel, -5px) 0; } }
 @keyframes selected-symbol {
   from { transform: scale(.94); }
   55% { transform: scale(1.055); }
 }
 @keyframes preference-enter { from { opacity: .66; translate: 4px 0; } }
-@keyframes pick-destination { from { opacity: .42; scale: .96; } }
-@keyframes repick-destination { from { opacity: .42; scale: .96; } }
+@keyframes pick-destination { from { opacity: .64; scale: .98; } }
+@keyframes repick-destination { from { opacity: .64; scale: .98; } }
 
 :root .main-window.desktop-shell .schedule-view.agenda {
   --memo-column: max(310px, 42.5532%);
