@@ -112,6 +112,7 @@ function TimePrompt({ question, close, onChanged }: {
   const [paused, pause] = useState(false);
   const [context, setContext] = useState<TimeDraft>(resume?.context ?? { day: question.day, period: question.period, range: question.range });
   const replyField = useRef<HTMLInputElement>(null);
+  const composing = useRef(false);
   const [manual, setManual] = useState(resume?.manual ?? !!question.range);
   const [picked, setPicked] = useState<TimeRange>(resume?.picked ?? question.range ?? { start: '', end: '' });
   const [reply, setReply] = useState(resume?.reply ?? question.ambiguous ?? '');
@@ -176,6 +177,7 @@ function TimePrompt({ question, close, onChanged }: {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (composing.current) return;
     if (!manual && parsed.partial && !pending.current) { advance(null); return; }
     if (pending.current || invalid || !range || result && !result.undoId) return;
     pending.current = true;
@@ -245,7 +247,10 @@ function TimePrompt({ question, close, onChanged }: {
       data-receipt={!!result} aria-busy={busy}
       onKeyDown={(event) => {
         if (event.defaultPrevented) return;
-        if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+        if (composing.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) {
+          if (event.key === 'Escape' || event.key === 'Enter') event.stopPropagation();
+          return;
+        }
         if (event.key === 'Enter' && (event.repeat || busy)) { event.preventDefault(); return; }
         if (event.key === 'Escape' && !busy) { event.preventDefault(); defer(); }
       }}>
@@ -290,6 +295,9 @@ function TimePrompt({ question, close, onChanged }: {
               onChange={(value) => { setError(''); setPicked(value ? { ...picked, end: value } : { start: picked.start, end: '' }); }} />
           </> : (
             <input ref={replyField} type="text" aria-label="补充时间" autoComplete="off" spellCheck={false} maxLength={50}
+              onCompositionStart={() => { composing.current = true; }}
+              onCompositionEnd={() => { composing.current = false; }}
+              onBlur={() => { composing.current = false; }}
               placeholder={context.range ? '到十点，或推迟半小时' : period ? '六点，或 6 到 10' : '几点开始？'} value={reply} readOnly={busy}
               onChange={(event) => { setError(''); setReply(event.target.value); }} />
           )}

@@ -183,6 +183,27 @@ describe('右侧补时间', () => {
   }
   async function click(label: string) { await act(async () => button(label).click()); }
 
+  it('选词时忽略隐式提交和 Esc，结束后只写一次', async () => {
+    await save();
+    const input = container.querySelector<HTMLInputElement>('input[aria-label="补充时间"]')!;
+    const form = input.form!;
+    const submit = () => form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await act(async () => { input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true })); });
+    await fill('六点');
+    await act(async () => {
+      submit();
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(input.isConnected).toBe(true);
+    expect(invoke).not.toHaveBeenCalled();
+    await act(async () => {
+      input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+      submit();
+      submit();
+    });
+    expect(vi.mocked(invoke).mock.calls.map(([command]) => command)).toEqual(['schedule_preview', 'schedule_confirm']);
+  });
+
   it('原文已有模糊钟点时直接显示两种读法，明确否定时不追问', async () => {
     await save({ ...memo, plain: '周六六点上班' });
     expect(button('06:00')).toBeTruthy();
