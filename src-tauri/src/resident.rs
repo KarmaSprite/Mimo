@@ -1,5 +1,6 @@
 mod game;
 mod geometry;
+pub(crate) use geometry::recover_main_position;
 #[cfg(windows)]
 mod glass;
 mod keys;

@@ -229,6 +229,7 @@ fn open_main(app: AppHandle, memo_id: Option<String>) -> tauri::Result<()> {
             main.unminimize()?;
         }
         if hidden {
+            resident::recover_main_position(&main);
             main.show()?;
         }
         resident::main_visibility(&app, true);

@@ -121,6 +121,47 @@ fn usable(work: Rect, scale: f64) -> bool {
     work.w > 0 && work.h > 0 && scale.is_finite() && scale > 0.0
 }
 
+fn title_reachable(window: Rect, work: Rect, scale: f64) -> bool {
+    let width = (96. * scale).round() as i32;
+    let height = (22. * scale).round() as i32;
+    let overlap = (window.x + window.w).min(work.x + work.w) - window.x.max(work.x);
+    overlap >= width
+        && window.y >= work.y - (8. * scale).round() as i32
+        && window.y + height <= work.y + work.h
+}
+
+// Only rescue hidden windows. Windows owns placement during taskbar restores and snaps.
+pub(crate) fn recover_main_position(window: &WebviewWindow) {
+    if window.is_maximized().unwrap_or(true) || window.is_minimized().unwrap_or(true) {
+        return;
+    }
+    let (Ok(old), Ok(screens)) = (bounds(window), window.available_monitors()) else {
+        return;
+    };
+    let valid = |m: &Monitor| usable(area(m), m.scale_factor());
+    if old.w <= 0
+        || old.h <= 0
+        || screens
+            .iter()
+            .any(|m| valid(m) && title_reachable(old, area(m), m.scale_factor()))
+    {
+        return;
+    }
+    let display = window
+        .primary_monitor()
+        .ok()
+        .flatten()
+        .filter(valid)
+        .or_else(|| screens.into_iter().find(valid));
+    if let Some(display) = display {
+        let work = area(&display);
+        let _ = window.set_position(PhysicalPosition::new(
+            work.x + (work.w - old.w).max(0) / 2,
+            work.y + (work.h - old.h).max(0) / 2,
+        ));
+    }
+}
+
 pub(super) fn capture(window: &WebviewWindow) -> Option<Anchor> {
     let monitor = window.current_monitor().ok()??;
     // During a display transition Windows can briefly report an empty work area.
@@ -163,6 +204,7 @@ pub(super) fn position(
         .filter(valid)
         .or_else(|| window.current_monitor().ok().flatten().filter(valid))
         .or_else(|| window.primary_monitor().ok().flatten().filter(valid))
+        .or_else(|| window.available_monitors().ok()?.into_iter().find(valid))
         .ok_or("monitor_unavailable")?;
     if !usable(area(&display), display.scale_factor()) {
         return Err("monitor_unavailable".into());
@@ -197,6 +239,38 @@ pub(super) fn position(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reachable_title_preserves_snapped_and_mixed_dpi_positions() {
+        let left = Rect {
+            x: -1920,
+            y: -200,
+            w: 1920,
+            h: 1040,
+        };
+        let right = Rect {
+            x: 0,
+            y: 40,
+            w: 2560,
+            h: 1400,
+        };
+        let main = Rect {
+            x: -1920,
+            y: -207,
+            w: 960,
+            h: 1040,
+        };
+        assert!(title_reachable(main, left, 1.0));
+        assert!(!title_reachable(main, right, 1.5));
+        let partial = Rect {
+            x: -800,
+            y: 85,
+            ..main
+        };
+        assert!(title_reachable(partial, right, 1.5));
+        assert!(!title_reachable(Rect { x: -940, ..partial }, right, 1.5));
+        assert!(!title_reachable(Rect { y: -40, ..partial }, right, 1.5));
+    }
 
     #[test]
     fn gentle_snap_preserves_flush_and_free_positions() {
