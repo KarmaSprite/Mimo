@@ -25,7 +25,7 @@ import { PlannerDragHandle, PlannerDrop, PlannerSuggestions, saveSuggestionPrefe
 
 import {
   currentMemo, editableMemo, placeInGap, requestMemoTime, returnToMemos, setAgendaIntent, useAgenda,
-  dueToday, eventStripe, retireSlot,
+  dueToday, eventStripe,
 } from './agenda';
 import { useTeachingWeek } from './teachingWeek';
 import { settleAgendaRow, trackAgendaPointer } from './agendaGesture';
@@ -294,7 +294,10 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
 
   useEffect(() => {
     function restored(e: Event) {
-      restoreOrderFocus.current = 'memo:' + (e as CustomEvent<string>).detail;
+      const detail = (e as CustomEvent<{ id: string; day: string | null; warning?: boolean }>).detail;
+      restoreOrderFocus.current = 'memo:' + detail.id;
+      setMessage({ reverted: true, text: detail.warning ? '已恢复，请核对位置' :
+        detail.day ? '已放回' + dayLabel(detail.day).split('星期')[0] + '的日程' : '已放回备忘' });
       setCollapsed(false);
     }
     function stop() {
@@ -421,13 +424,20 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
     if (!view) return;
     if (scroller.current) scroller.current.scrollTop = pendingScroll.current;
     if (restoreOrderFocus.current) {
-      const row = [...(rightList.current?.querySelectorAll<HTMLElement>('[data-memo-id]') ?? [])]
+      const row = [scroller.current, rightList.current].flatMap(list =>
+        [...(list?.querySelectorAll<HTMLElement>('[data-memo-id]') ?? [])])
         .find((element) => element.dataset.memoId === restoreOrderFocus.current);
       row?.scrollIntoView?.({ block: 'nearest' });
       row?.focus({ preventScroll: true });
       restoreOrderFocus.current = '';
     }
   }, [view]);
+
+  useEffect(() => {
+    if (!message?.reverted) return;
+    const timer = window.setTimeout(() => setMessage(null), 3000);
+    return () => window.clearTimeout(timer);
+  }, [message]);
 
   useLayoutEffect(() => {
     if (todayEntry && !busy) setHistoryDay('');
@@ -942,7 +952,6 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
           icon.animate([{ translate: '0 -3px' }, { translate: '0 1px' }, { translate: '0' }], { duration: 190 });
         }
       }
-      retireSlot(item);
     }, (error) => {
       if (!present.current) return;
       if (error === 'private' || error === 'stale_revision') refresh();

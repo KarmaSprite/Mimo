@@ -4,7 +4,8 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ScheduleView } from './ScheduleView';
-import { placeInGap, projectAgenda, setAgendaIntent } from './agenda';
+import { placeInGap, projectAgenda, restoreArchived, setAgendaIntent } from './agenda';
+import type { Memo } from './memos';
 import type { PlanDraft, PlanPreview, ScheduleDraft, ScheduleItem, SchedulePreview, ScheduleView as ScheduleData } from './schedule';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => false }));
@@ -746,7 +747,7 @@ describe('G09 空档待办', () => {
     expect(find('[role=alert]').textContent).toContain('顺序未保存');
   });
 
-  it('归档失败保留空档与待办，成功归档后恢复不遗留完成状态', async () => {
+  it('归档失败保留空档与待办，成功归档后恢复原空档和未勾状态', async () => {
     const a = memo('laundry');
     placeInGap(a, today, meeting());
     await render();
@@ -759,8 +760,30 @@ describe('G09 空档待办', () => {
     expect(container.querySelector('.agenda-gap')).toBeNull();
     entries.push({ ...a, sourceRev: 9 });
     await render(1);
-    expect(find<HTMLInputElement>('.agenda-right [data-memo-id="memo:laundry"] input').checked).toBe(false);
-    expect(container.querySelector('.agenda-gap')).toBeNull();
+    expect(find<HTMLInputElement>('.agenda-gap [aria-label="完成 买洗衣液"]').checked).toBe(false);
+    expect(container.querySelector('.agenda-right [data-memo-id="memo:laundry"]')).toBeNull();
+  });
+
+  it.each(['有效','时间已过','改期','已删除'] as const)('归档恢复核对原位置和同组顺序 %s', async reason => {
+    const anchor = meeting();
+    placeInGap(memo('laundry'), today, anchor);
+    placeInGap(memo('rust'), today, anchor);
+    if (reason === '时间已过') vi.setSystemTime(time(today,'11:00'));
+    if (reason === '改期') anchor.startMs = time(today,'10:30');
+    if (reason === '已删除') entries = entries.filter(e => e.id !== anchor.id);
+    const original = vi.mocked(invoke).getMockImplementation()!;
+    vi.mocked(invoke).mockImplementation(async (cmd, args) => {
+      if (cmd === 'memo_change') return { id:'laundry', archived:false } as never;
+      return original(cmd,args);
+    });
+    const { day } = await restoreArchived({id:'laundry',rev:8} as Memo);
+    expect(day).toBe(reason === '有效' ? today : null);
+    const agenda = projectAgenda(entries, today, Date.now());
+    if (day) expect(agenda.before(anchor.id).map(i => i.sourceId)).toEqual(['laundry','rust']);
+    else {
+      expect(agenda.tasks.some(i => i.sourceId === 'laundry')).toBe(true);
+      expect(agenda.before(anchor.id).some(i => i.sourceId === 'laundry')).toBe(false);
+    }
   });
 
   it('本地日期损坏时保留原备忘，遮挡或版本过期不提交归档', async () => {

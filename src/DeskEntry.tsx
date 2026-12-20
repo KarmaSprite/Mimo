@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObje
 import { FilePicker, PendingImages, type useComposer } from './Composer';
 import { addImages, memoTitle } from './memoUi';
 import { changeMemo, type Memo } from './memos';
+import { restoreArchived } from './agenda';
 import { useMemoCollection } from './MemoList';
 import { VoiceHelp, VoiceInput } from './VoiceInput';
 
@@ -181,12 +182,12 @@ export function ArchiveShelf({ onChange, onRead }: { onChange: () => void; onRea
     setBusy(true);
     setError('');
     try {
-      await changeMemo(item, action);
       if (action === 'unarchive') {
+        const { day, warning } = await restoreArchived(item);
         setOpen(false);
         trigger.current?.focus({ preventScroll: true });
-        window.dispatchEvent(new CustomEvent('mimo:restored', { detail: item.id }));
-      }
+        window.dispatchEvent(new CustomEvent('mimo:restored', { detail: { id: item.id, day, warning } }));
+      } else await changeMemo(item, action);
       onChange();
     } catch { setError('未能更新归档，请刷新后重试。'); }
     finally { collection.refresh(); setBusy(false); }
@@ -204,7 +205,7 @@ export function ArchiveShelf({ onChange, onRead }: { onChange: () => void; onRea
       {!collection.memos.length && <p>{collection.error ? '无法读取归档' : collection.ready ? '暂无归档' : '读取中…'}</p>}
       {collection.memos.map((m) => <div key={m.id} className="shelf-row">
         <button className="shelf-name" type="button" onClick={() => onRead(m.id)}>{memoTitle(m)}</button>
-        <button className="icon-button" type="button" title="恢复到备忘" aria-label="恢复到备忘" disabled={busy} onClick={() => void change(m, 'unarchive')}><ArchiveRestore size={17} /></button>
+        <button className="icon-button" type="button" title="恢复" aria-label="恢复" disabled={busy} onClick={() => void change(m, 'unarchive')}><ArchiveRestore size={17} /></button>
         <button className="icon-button" type="button" title="移到回收站" aria-label="移到回收站" disabled={busy} onClick={() => void change(m, 'trash')}><Trash2 size={16} /></button>
       </div>)}
     </section>}

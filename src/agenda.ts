@@ -1,7 +1,7 @@
 import { useMemo, useSyncExternalStore } from 'react';
 import { changeMemo, getMemo, type Memo } from './memos';
 import { localDay, shiftDay, stamp } from './ScheduleEditor';
-import type { ScheduleItem } from './schedule';
+import { listSchedule, type ScheduleItem } from './schedule';
 
 export interface AgendaIntent {
   kind: 'task' | 'note' | 'work';
@@ -124,10 +124,28 @@ export async function complete(item: ScheduleItem) {
   if (!result.archived || result.id !== memo.id) throw 'stale_revision';
 }
 
-export function retireSlot(item: ScheduleItem) {
-  // The database already accepted this archive. A failed preference write
-  // cannot turn it back into a failed save.
-  try { returnToMemos(item); } catch { /* Keep the durable result. */ }
+// Archived memos disappear from the active query. Keep their position in
+// the ordered hints until we know whether that gap can still be used.
+export async function restoreArchived(memo: Memo) {
+  const slot = read(snapshot()).find(r => r.id === memo.id)?.slot;
+  let usable = !!slot && slot.until > Date.now() && slot.day >= localDay();
+  if (slot && usable && slot.before !== null) {
+    const { items } = await listSchedule(slot.day);
+    usable = items.some(item => item.id === slot.before && !item.done &&
+      item.startMs === slot.until && ['fixed', 'course', 'block'].includes(item.kind));
+  }
+  const restored = await changeMemo(memo, 'unarchive');
+  if (slot && usable && slot.until > Date.now()) return { restored, day: slot.day };
+  if (slot) {
+    const records = read(snapshot());
+    const record = records.find(r => r.id === memo.id);
+    // A newer placement from another window wins.
+    if (record?.slot && record.slot.before === slot.before && record.slot.until === slot.until) {
+      delete record.slot;
+      try { save(records); } catch { return { restored, day: null, warning: true }; }
+    }
+  }
+  return { restored, day: null };
 }
 
 export function placeInGap(item: ScheduleItem, day: string, next: ScheduleItem | null, insertBefore?: string) {

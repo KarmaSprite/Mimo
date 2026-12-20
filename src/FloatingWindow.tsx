@@ -3,7 +3,7 @@ import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { ArrowUpRight, Check, ChevronDown, Pin, PinOff, X } from 'lucide-react';
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
-import { dueToday, eventStripe, retireSlot, useAgenda, useWidgetTaskIds } from './agenda';
+import { dueToday, eventStripe, useAgenda, useWidgetTaskIds } from './agenda';
 import { clockDuration, useClock, useDayItems } from './clock';
 import { useCompletion } from './useCompletion';
 import { ClockButton, ClockPanel } from './ClockControl';
@@ -192,7 +192,7 @@ function TaskList({ open, items, preview, complete, refresh, label, expanded, cl
         <input type="checkbox" aria-label={'完成并归档 ' + item.title} checked={pending(item)}
           disabled={pending(item)} onChange={(event) => {
             setError('');
-            void archive(item, event.currentTarget.closest('.float-note'), () => { refresh(item); retireSlot(item); },
+            void archive(item, event.currentTarget.closest('.float-note'), () => refresh(item),
               () => setError('未能归档，请刷新后重试。'));
           }} />
         {pending(item) && <Check className="float-check" size={12} aria-hidden="true" />}

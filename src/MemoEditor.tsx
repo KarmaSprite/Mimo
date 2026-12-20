@@ -6,6 +6,7 @@ import { ReferenceDate, ReviewPanel, validReference, type ReviewController } fro
 import type { MemoChange } from './MemoList';
 import { addImages, maskPreview, memoError } from './memoUi';
 import { changeMemo, getMemo, type Action, type Memo } from './memos';
+import { restoreArchived } from './agenda';
 import { useMemoDraft, type DraftReview, type MemoDraft } from './useMemoDraft';
 
 // Keep the editing engine out of startup, including the desktop widget.
@@ -175,7 +176,7 @@ const actionInfo = {
   pin: { label: '置顶', icon: Pin },
   unpin: { label: '取消置顶', icon: PinOff },
   archive: { label: '归档', icon: Archive },
-  unarchive: { label: '移回备忘', icon: ArchiveRestore },
+  unarchive: { label: '恢复', icon: ArchiveRestore },
   trash: { label: '移到回收站', icon: Trash2 },
   restore: { label: '恢复', icon: RotateCcw },
   purge: { label: '彻底删除', icon: Trash2 },
@@ -304,7 +305,7 @@ export function MemoEditor({ id, quick = false, editorRef, onBack, backLabel = '
     try {
       if (surface.current && !(await surface.current.flush())) return;
       const current = surface.current?.currentMemo() ?? entry.memo;
-      const result = await changeMemo(current, action);
+      const result = action === 'unarchive' ? (await restoreArchived(current)).restored : await changeMemo(current, action);
       surface.current?.adopt(result);
       setEntry((previous) => {
         if (previous && previous.memo.rev > result.rev) return previous;
