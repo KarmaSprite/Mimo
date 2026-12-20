@@ -1,10 +1,24 @@
 // @vitest-environment jsdom
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { checkpoint, draftSlot, readRecovery } from './recovery';
 import { savedPrefs } from './portable';
 
-afterEach(() => localStorage.clear());
-const draft = { text: '明早领书', images: [], selected: false, requestId: crypto.randomUUID() };
+afterEach(() => { localStorage.clear(); vi.useRealTimers(); });
+const draft = { text: '明早领书', images: [], selected: false, reference: '2026-12-31', requestId: crypto.randomUUID() };
+
+it('跨年重试保留原始参考日，旧快照使用暂存日，七天后过期', () => {
+  vi.useFakeTimers();
+  const at = Date.parse('2027-01-01T00:02:00+08:00');
+  vi.setSystemTime(at);
+  checkpoint(draft);
+  vi.setSystemTime(at + 86400000);
+  expect(readRecovery()).toMatchObject({ reference: '2026-12-31', requestId: draft.requestId });
+  localStorage.setItem(draftSlot, JSON.stringify({ ...readRecovery(), reference: undefined }));
+  expect(readRecovery()?.reference).toBe('2027-01-01');
+  vi.setSystemTime(at + 7 * 86400000);
+  expect(readRecovery()).toBeNull();
+  expect(localStorage.getItem(draftSlot)).toBeNull();
+});
 
 it('恢复未提交文本保留重试编号，不进入偏好备份，保存或丢弃后清除', () => {
   checkpoint(draft);

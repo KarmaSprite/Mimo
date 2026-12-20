@@ -45,7 +45,7 @@ export function useComposer(onSaved: (memo: Memo, context: SavedDraft) => void, 
   function resolveRecovery(restore: boolean) {
     if (!pending) return;
     setPending(null);
-    replace(restore ? { ...blankDraft(pending.text), requestId: pending.requestId } : blankDraft());
+    replace(restore ? { ...blankDraft(pending.text), reference: pending.reference, requestId: pending.requestId } : blankDraft());
   }
 
   // A preview can be dismissed or replaced by Alt+Q. A pending or failed write is retained.
@@ -67,7 +67,9 @@ export function useComposer(onSaved: (memo: Memo, context: SavedDraft) => void, 
   function update(change: Partial<Pick<Draft, 'text' | 'images' | 'selected'>>, expected?: Draft) {
     const previous = current.current;
     if (previous.status === 'saving' || (expected && expected !== previous)) return false;
-    replace({ ...previous, ...change, requestId: null, status: previous.status === 'failed' ? 'failed' : 'draft' });
+    const startsToday = recover && !previous.text.trim() && !previous.images.length && (change.text?.trim() || change.images?.length);
+    replace({ ...previous, ...change, reference: startsToday ? todayReference() : previous.reference,
+      requestId: null, status: previous.status === 'failed' ? 'failed' : 'draft' });
     return true;
   }
 

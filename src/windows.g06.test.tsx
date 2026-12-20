@@ -208,6 +208,32 @@ describe('G06 悬浮窗', () => {
     expect(invoke).toHaveBeenCalledWith('schedule_day', { day: event.day });
   });
 
+  it('常驻跨夜首次输入按新日期，次日重载恢复后仍按书写日保存', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(now);
+    await act(async () => root.render(<MainWindow desktop initialPage="schedule" />));
+    vi.setSystemTime(now + 86400000);
+    const field = find<HTMLTextAreaElement>('.entry textarea');
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, '明天上班');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => root.render(null));
+    vi.setSystemTime(now + 2 * 86400000);
+    await act(async () => root.render(<MainWindow desktop initialPage="schedule" />));
+    await click('恢复');
+    vi.mocked(invoke).mockRejectedValueOnce('storage_unavailable');
+    await click('保存');
+    const attempts = () => vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === 'memo_save');
+    expect(attempts()[0]?.[1]).toMatchObject({ input: { reference: '2026-12-15', plain: '明天上班' } });
+    await act(async () => root.render(null));
+    await act(async () => root.render(<MainWindow desktop initialPage="schedule" />));
+    await click('恢复');
+    vi.mocked(invoke).mockRejectedValueOnce('storage_unavailable');
+    await click('保存');
+    expect(attempts()[1]?.[1]).toEqual(attempts()[0]?.[1]);
+  });
+
   it('主窗划词进入右侧，保留原草稿，输入法确认不发送，回车成功才切回', async () => {
     const original = vi.mocked(invoke).getMockImplementation()!;
     vi.mocked(invoke).mockImplementation(async (cmd, args) => {
