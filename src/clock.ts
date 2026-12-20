@@ -30,7 +30,7 @@ export function clockDuration(ms: number) {
 export function useDayItems(day: string, stamp: number, widgetTaskIds?: string[]) {
   const [version, setVersion] = useState(0);
   const [view, setView] = useState<{ key: string; items: ScheduleItem[] | null }>();
-  const key = [day, stamp].join('/');
+  const key = JSON.stringify([day, stamp, widgetTaskIds]);
   const refresh = useCallback(() => setVersion((value) => value + 1), []);
   useEffect(() => {
     if (!day) {
@@ -38,14 +38,27 @@ export function useDayItems(day: string, stamp: number, widgetTaskIds?: string[]
       return;
     }
     let active = true;
-    if (!document.hidden) void listSchedule(day, widgetTaskIds).then(
-      (result) => { if (active && !document.hidden) setView({ key, items: result.items }); },
-      () => { if (active && !document.hidden) setView({ key, items: null }); },
-    );
+    let reading = false;
+    let ticket = 0;
+    function read() {
+      if (document.hidden || reading) return;
+      reading = true;
+      const id = ++ticket;
+      function finish(items: ScheduleItem[] | null) {
+        if (!active || id !== ticket) return;
+        reading = false;
+        if (!document.hidden) setView({ key, items });
+      }
+      void listSchedule(day, widgetTaskIds).then(result => finish(result.items), () => finish(null));
+    }
+    read();
     const wake = () => {
-      active = false;
-      if (document.hidden) setView(undefined);
-      else refresh();
+      // Ignore late reads from before hiding. Let the date owner render first
+      // on wake (the day may have changed while the WebView was hidden).
+      if (document.hidden) {
+        ticket++;
+        reading = false;
+      } else if (!reading) refresh();
     };
     document.addEventListener('visibilitychange', wake);
     window.addEventListener('focus', wake);

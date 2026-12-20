@@ -507,7 +507,7 @@ export function QuickWindow({ initialMode = 'quick' }: { initialMode?: 'capsule'
   const editor = useRef<MemoEditorHandle>(null);
   const navigation = useRef(0);
   const { busy, error, clearError, run } = useWindowAction();
-  const { interpretation, refreshStamp, changed, reset } = useWindowInterpretation('quick');
+  const { interpretation, refreshStamp, changed } = useWindowInterpretation('quick');
   const clearInterpretation = interpretation.clear;
   const modeChanged = useCallback(() => {
     editor.current?.revoke();
@@ -535,7 +535,8 @@ export function QuickWindow({ initialMode = 'quick' }: { initialMode?: 'capsule'
     const previous = editor.current;
     previous?.revoke();
     setClockOpen(false);
-    reset();
+    // A dismiss is not a schedule change. Keep the compact view warm.
+    clearInterpretation();
     setPreviewActive(capture !== null);
     clearError();
 
@@ -548,7 +549,7 @@ export function QuickWindow({ initialMode = 'quick' }: { initialMode?: 'capsule'
       setSession(capture ? { kind: capture.kind, retained: !replaced } : null);
       if (capture) refresh();
     })();
-  }, [clearError, loadPreview, refresh, reset, setClockOpen]);
+  }, [clearError, clearInterpretation, loadPreview, refresh, setClockOpen]);
 
   useEffect(() => listenForQuickInput(
     displayComposer,

@@ -229,6 +229,8 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
   const [now, setNow] = useState(Date.now);
   const [visible, setVisible] = useState(() => !document.hidden);
   const [generation, setGeneration] = useState(0);
+  // A wake requests a fresh read, but does not by itself revoke a matching day.
+  const [wake, setWake] = useState(0);
   const [result, setResult] = useState<DayResult | null>(null);
   const [activePanel, setActivePanel] = useState<{ key: string; panel: Panel } | null>(null);
   const [standalone, setStandalone] = useState(false);
@@ -337,7 +339,8 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
       setTurn(null);
       setVisible(false);
       setActivePanel(null);
-      setResult(null);
+      // Hide the DOM immediately. Only the matching day/revision can be reused.
+      if (scroller.current) pendingScroll.current = scroller.current.scrollTop;
       setAnnouncement('');
       setDragTarget(null);
       setPlanningDrag(null);
@@ -346,7 +349,7 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
     }
     function show() {
       setNow(Date.now());
-      setGeneration((value) => value + 1);
+      setWake((value) => value + 1);
       setVisible(true);
     }
     function visibilityChanged() {
@@ -402,7 +405,7 @@ export function ScheduleView({ onSource, onCompose, refreshStamp, quickNote, arc
     }
     void listSchedule(day).then(commit, () => commit(null));
     return () => { live = false; };
-  }, [day, key, visible, refreshStamp]);
+  }, [day, key, visible, refreshStamp, wake]);
 
   useEffect(() => {
     if (!suggestionEntry) { setSuggestions(null); return; }

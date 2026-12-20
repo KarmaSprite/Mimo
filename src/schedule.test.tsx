@@ -226,6 +226,33 @@ afterEach(async () => {
 });
 
 describe('G04 日程页 DOM 交互', () => {
+  it('短暂隐藏后同一日程直接可见，修订变化则立即撤下旧标题', async () => {
+    await render();
+    await click(button('今天'));
+    const hidden = vi.spyOn(document, 'hidden', 'get');
+    const toggle = async (value: boolean) => {
+      hidden.mockReturnValue(value);
+      await act(async () => document.dispatchEvent(new Event('visibilitychange')));
+    };
+    const reads: Array<(data: ScheduleData) => void> = [];
+    dayRequest = () => new Promise(resolve => reads.push(resolve));
+    try {
+      await toggle(true);
+      expect(container.textContent).not.toContain('工作交接');
+      await toggle(false);
+      expect(reads).toHaveLength(1);
+      expect(container.textContent).toContain('工作交接');
+      expect(container.querySelector('.day-loading')).toBeNull();
+      await toggle(true);
+      await render(3);
+      await toggle(false);
+      await act(async () => reads[0](readDay(today)));
+      expect(container.textContent).not.toContain('工作交接');
+      await act(async () => reads[1]({ day: today, items: [] }));
+      expect(container.querySelector('.day-loading')).toBeNull();
+    } finally { hidden.mockRestore(); }
+  });
+
   it('跨午夜唤醒跟随今天，主动翻到的日期在恢复时保持不动', async () => {
     await render();
     await click(button('今天'));

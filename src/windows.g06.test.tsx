@@ -90,6 +90,42 @@ afterEach(async () => {
 });
 
 describe('G06 悬浮窗', () => {
+  it('小窗回切不闪读取，合并唤醒，遮挡通知撤回旧数据并丢弃前次读取', async () => {
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    await act(async () => root.render(<QuickWindow initialMode="capsule" />));
+    const original = vi.mocked(invoke).getMockImplementation()!;
+    const pending: Array<() => void> = [];
+    vi.mocked(invoke).mockImplementation(async (name, args) => {
+      if (name === 'schedule_day') {
+        const items = entries;
+        await new Promise<void>(resolve => pending.push(resolve));
+        return { items } as never;
+      }
+      return original(name, args);
+    });
+    const toggle = async (value: boolean) => {
+      hidden.mockReturnValue(value);
+      await act(async () => document.dispatchEvent(new Event('visibilitychange')));
+    };
+    await toggle(true);
+    await emit('dismiss');
+    await toggle(false);
+    await act(async () => window.dispatchEvent(new Event('focus')));
+    await act(async () => window.dispatchEvent(new Event('pageshow')));
+    expect(pending).toHaveLength(1);
+    expect(host.textContent).toContain('排练');
+    expect(host.textContent).not.toContain('正在读取');
+    await toggle(true);
+    entries = [{ ...event, title: '忙碌' }];
+    await emit('memo-changed', { id: 'm1', rev: 3, masked: true, source: 'main' });
+    await toggle(false);
+    expect(host.textContent).not.toContain('排练');
+    await act(async () => pending[1]());
+    await act(async () => pending[0]());
+    expect(host.textContent).toContain('忙碌');
+    expect(host.textContent).not.toContain('排练');
+  });
+
   it('唤醒风暴合并为一次读取和一次追读，隐藏再显示后丢弃迟到的结果', async () => {
     const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
     await act(async () => root.render(<QuickWindow initialMode="capsule" />));
