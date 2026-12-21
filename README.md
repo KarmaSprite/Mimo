@@ -1,6 +1,6 @@
 # 弥墨 Mimo
 
-[![CC BY-NC-SA 4.0](https://img.shields.io/badge/license-CC%20BY--NC--SA%204.0-507567)](https://creativecommons.org/licenses/by-nc-sa/4.0/)
+[![CC BY-NC-SA 4.0](https://img.shields.io/badge/License-CC%20BY--NC--SA%204.0-lightgrey.svg)](https://creativecommons.org/licenses/by-nc-sa/4.0/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)](https://github.com/KarmaSprite/Mimo/tree/main/src)
 [![Rust](https://img.shields.io/badge/Rust-292929?logo=rust&logoColor=white)](https://github.com/KarmaSprite/Mimo/tree/main/crates)
 [![Commits](https://img.shields.io/github/commit-activity/t/KarmaSprite/Mimo?label=commits)](https://github.com/KarmaSprite/Mimo/commits/main/)
