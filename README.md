@@ -1,10 +1,10 @@
 # 弥墨 Mimo
 
-[![CC BY-NC-SA 4.0](https://img.shields.io/badge/license-CC%20BY--NC--SA%204.0-507567)](https://creativecommons.org/licenses/by-nc-sa/4.0/)
+[![License: CC BY-NC-SA 4.0](https://img.shields.io/badge/License-CC%20BY--NC--SA%204.0-lightgrey.svg)](LICENSE)
 [![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)](https://github.com/KarmaSprite/Mimo/tree/main/src)
 [![Rust](https://img.shields.io/badge/Rust-292929?logo=rust&logoColor=white)](https://github.com/KarmaSprite/Mimo/tree/main/crates)
-[![Commits](https://img.shields.io/github/commit-activity/t/KarmaSprite/Mimo?label=commits)](https://github.com/KarmaSprite/Mimo/commits/main/)
-[![Stars](https://img.shields.io/github/stars/KarmaSprite/Mimo?style=flat&label=stars)](https://github.com/KarmaSprite/Mimo/stargazers)
+[![Commits](https://img.shields.io/github/commit-activity/t/KarmaSprite/Mimo?label=Commits&color=5aa9ff)](https://github.com/KarmaSprite/Mimo/commits/main)
+[![Stars](https://img.shields.io/github/stars/KarmaSprite/Mimo?label=Stars&color=f5c518)](https://github.com/KarmaSprite/Mimo/stargazers)
 
 弥墨是一款 Windows 桌面日程与备忘应用。打开「今天」，左边是课表和日程，右边放着待办与随手记。收起主窗口，桌面右上角的小窗会告诉你下一节课在哪儿、还有多久开始。
 
