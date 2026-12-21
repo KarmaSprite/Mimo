@@ -36,3 +36,24 @@ target/
 .vite/
 coverage/
 .DS_Store
+
+# 本地计划、验收记录和录屏工具
+/AGENTS.md
+/DESIGN.md
+/GOAL.md
+/PRODUCT.md
+/α*.md
+/G[0-9]*.md
+/Mimo-*-*任务书.md
+/C04-*.csv
+/docs/*.md
+/docs/visuals/
+/examples/g[0-9]*
+/examples/candidate.schema.json
+/scripts/check-stage.ps1
+/scripts/check-window-motion.ps1
+/scripts/dev-env.ps1
+/scripts/measure-resident.ps1
+/scripts/record-window.mjs
+/scripts/summarize-resident.ps1
+/scripts/validate-window-evidence.ps1
