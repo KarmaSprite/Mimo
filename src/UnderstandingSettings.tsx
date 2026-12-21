@@ -164,6 +164,7 @@ export function UnderstandingSettings({ onBack, onChanged }: { onBack: () => voi
       </form>}
       </div>
       {isTauri() && <div className="settings-actions preferences-exit">
+        <small>{import.meta.env.MIMO_VERSION}</small>
         <button type="button" className="button subtle" disabled={busy} onClick={() => {
           void invoke('request_exit').catch(() => { setSection('intelligence'); setError('退出失败，请从托盘重试。'); });
         }}>彻底退出</button>

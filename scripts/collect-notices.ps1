@@ -33,7 +33,8 @@ try {
             Add-MimoNotice (($entry.Key -split 'node_modules/')[-1]+' v'+$entry.Value.version) $entry.Value.license $entry.Key
         }
     }
-    $output=@('mimo 0.1.0 / Windows x64','Third-party components from the locked dependency trees. Some dependencies are optional.','')
+    $display=$web.version -replace '-alpha\.(\d+)$','（α$1）'
+    $output=@("mimo $display / Windows x64",'Third-party components from the locked dependency trees. Some dependencies are optional.','')
     $output+=@($names|Sort-Object -Unique)
     foreach ($item in $notices.GetEnumerator()) {
         $output+=@('',('==== '+$item.Key+' ===='),$item.Value)

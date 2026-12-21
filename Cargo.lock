@@ -610,7 +610,7 @@ dependencies = [
 
 [[package]]
 name = "deskplan"
-version = "0.1.0"
+version = "1.0.0-alpha.108"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -630,7 +630,7 @@ dependencies = [
 
 [[package]]
 name = "deskplan-core"
-version = "0.1.0"
+version = "1.0.0-alpha.108"
 dependencies = [
  "chrono",
  "chrono-tz",
@@ -641,7 +641,7 @@ dependencies = [
 
 [[package]]
 name = "deskplan-storage"
-version = "0.1.0"
+version = "1.0.0-alpha.108"
 dependencies = [
  "deskplan-core",
  "image",

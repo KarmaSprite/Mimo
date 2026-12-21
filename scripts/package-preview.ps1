@@ -1,11 +1,19 @@
 #requires -Version 7.2
 param(
     [string]$Source = 'target\g08',
-    [string]$Destination = 'release\mimo-0.1.0-preview',
-    [string]$Compiler = '..\.toolchain\nsis-3.13\makensis.exe'
+    [string]$Destination,
+    [string]$Compiler = '..\.toolchain\nsis-3.13\Bin\makensis.exe'
 )
 $ErrorActionPreference='Stop'
 $payload=(Resolve-Path -LiteralPath $Source).Path
+$version=(Get-Content -LiteralPath "$PSScriptRoot/../package.json" -Raw -Encoding utf8 | ConvertFrom-Json).version
+if ($version -notmatch '^(\d+\.\d+\.\d+)-alpha\.(\d+)$') {throw 'Expected an alpha version'}
+$display="$($Matches[1])（α$($Matches[2])）"
+$numeric="$($Matches[1]).$($Matches[2])"
+if (!$Destination) { $Destination="release/mimo-$version" }
+if ((Get-Item -LiteralPath "$payload/mimo.exe").VersionInfo.ProductVersion -ne $version) {
+    throw "Expected mimo.exe $version. Rebuild before packaging."
+}
 $nsis=(Resolve-Path -LiteralPath $Compiler).Path
 $revision=(Get-Content -LiteralPath "$payload\commit.txt" -Raw).Trim()
 if ($revision -notmatch '^[a-f0-9]{40}$') {throw 'Missing source revision'}
@@ -21,7 +29,7 @@ if (Test-Path -LiteralPath $Destination) {throw 'Choose an unused output directo
 $out=(New-Item -ItemType Directory -Path $Destination).FullName
 $portable=(New-Item -ItemType Directory -Path "$payload\bundle-$([guid]::NewGuid())").FullName
 $note=@"
-mimo 0.1.0  |  Windows x64  |  本地预览
+mimo $display  |  Windows x64  |  本地预览
 构建源码 $revision
 
 仅供本人验收。需要 Microsoft Edge WebView2 运行时。先彻底退出旧版本，一次运行一份。
@@ -45,15 +53,15 @@ foreach ($file in 'mimo.exe','THIRD-PARTY.txt') {
     Copy-Item -LiteralPath "$payload\$file" -Destination $portable
 }
 Set-Content -LiteralPath "$portable\portable.flag" -Value 'mimo' -Encoding ascii
-$zip="$out\mimo-0.1.0-preview-x64-portable.zip"
-$exe="$out\mimo-0.1.0-preview-x64-setup.exe"
+$zip="$out\mimo-$version-x64-portable.zip"
+$exe="$out\mimo-$version-x64-setup.exe"
 $previousTemp=$env:TEMP
 $previousTmp=$env:TMP
 try {
     $stage=(New-Item -ItemType Directory -Path (Join-Path $env:TEMP "mimo-setup-$([guid]::NewGuid())")).FullName
     $env:TMP=$env:TEMP=$stage
     $setup=Join-Path $stage 'mimo-setup.exe'
-    & $nsis /INPUTCHARSET UTF8 /V2 "/DPAYLOAD=$portable" "/DOUTPUT=$setup" "$PSScriptRoot\mimo.nsi"
+    & $nsis /INPUTCHARSET UTF8 /V2 "/DDISPLAY_VERSION=$display" "/DNUMERIC_VERSION=$numeric" "/DPAYLOAD=$portable" "/DOUTPUT=$setup" "$PSScriptRoot\mimo.nsi"
     if ($LASTEXITCODE -or !(Test-Path -LiteralPath $setup)) {throw "NSIS failed $LASTEXITCODE"}
     Copy-Item -LiteralPath $setup -Destination $exe
 } finally {

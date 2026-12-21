@@ -212,7 +212,8 @@
 }
 .desktop-shell .preferences-nav button:hover { background: var(--hover); }
 .desktop-shell .preferences-nav [aria-current] { background: var(--selected); color: var(--accent); font-weight: 600; }
-.preferences-exit { grid-area: exit; padding: 15px; }
+.desktop-shell .preferences-exit { grid-area: exit; padding: 15px; flex-direction: column; align-items: flex-start; gap: 6px; }
+.preferences-exit small { color: var(--muted); font-size: 12px; white-space: nowrap; }
 .preferences-pane {
   grid-area: pane;
   overflow: auto;
@@ -249,7 +250,7 @@
   .preferences-nav { flex-direction: row; flex-wrap: wrap; gap: 2px; padding: 4px 12px; }
   .desktop-shell .preferences-nav button { padding: 6px 8px; font-size: 13px; }
   .preferences-nav svg { display: none; }
-  .preferences-exit { padding: 6px 14px; }
+  .desktop-shell .preferences-exit { padding: 6px 14px; flex-direction: row; align-items: center; flex-wrap: wrap; }
   .preferences-pane { border: none; padding: 0 18px 28px; }
   .preferences-pane :is(h2,.resident-settings legend) { min-height: 52px; }
 }

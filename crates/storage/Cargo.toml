@@ -1,6 +1,6 @@
 [package]
 name = "deskplan-storage"
-version = "0.1.0"
+version = "1.0.0-alpha.108"
 edition = "2021"
 publish = false
 
